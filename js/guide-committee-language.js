@@ -11,11 +11,10 @@ document.querySelectorAll('.menu-item').forEach(btn=>btn.addEventListener('click
 
 
 document.addEventListener('bms-guide-role-ready',()=>{
+  document.querySelector('.guide-menu .menu-head')?.remove();
   if(document.body.dataset.guideRole!=='observer')return;
   const title=document.querySelector('.guide-header h1');
-  const menuTitle=document.querySelector('.guide-menu .menu-head h2');
   if(title)title.textContent='Observer Guide';
-  if(menuTitle)menuTitle.textContent='Observer Menu';
   document.querySelectorAll('.role-pill').forEach(el=>el.textContent='OBSERVER');
 
   const purpose=document.querySelector('#quotes .quote-purpose');
