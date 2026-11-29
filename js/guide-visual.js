@@ -2,6 +2,7 @@
 (() => {
   'use strict';
 
+  function initGuide() {
   const TOPICS = {
     announcements:{icon:'📢',title:'Announcements',route:'/pages/announcements.html',desc:'Read current building notices.',flow:['Active / Archived','Open notice','Read details'],steps:[
       'Choose <strong>Active</strong> or <strong>Archived</strong>.',
@@ -10,8 +11,8 @@
     ]},
     requests:{icon:'📬',title:'Resident Requests',route:'/pages/complaints.html',desc:'Submit a repair or issue report.',flow:['New Request','Complete form','Submit'],steps:[
       'Select <strong>+ New Request</strong>.',
-      'Complete Category, Unit, Subject and Details. Add a photo if useful.',
-      'Select <strong>Submit</strong>. Open your request later to check its status.'
+      'Choose a <strong>Category</strong>. Your unit may appear automatically; select a unit only if the page asks.',
+      'Enter the <strong>Subject</strong> and <strong>Details</strong>. Add a photo if needed, then select <strong>Submit</strong>.'
     ]},
     ac:{icon:'❄️',title:'A/C Request',route:'/pages/hvac.html',desc:'Adjust your tenancy temperature.',flow:['Confirm unit','Adjust 0.5°C','Request'],steps:[
       'Check <strong>Your Locations</strong>. Your unit is shown automatically. If no unit is linked, select your <strong>Floor</strong> and <strong>Tenancy</strong>.',
@@ -20,8 +21,8 @@
     ]},
     parking:{icon:'🚗',title:'Parking Management',route:'/pages/parking.html',desc:'Report parking issues or check a plate.',flow:['Number plate','Location / issue','Report Now'],steps:[
       'Enter the vehicle <strong>Number Plate</strong>.',
-      'Choose the location and violation type. Add a comment or photo if needed.',
-      'Select <strong>Report Now</strong>. Add a comment or photo if needed, then select Report Now.'
+      'Choose <strong>Entry, Ground Floor, B1</strong> or <strong>B2</strong>. The violation choices then appear below. Select one.',
+      'Add a comment or photo if needed, then select <strong>Report Now</strong>.'
     ]},
     emergency:{icon:'📞',title:'Emergency Contacts',route:'/pages/emergency.html',desc:'Find emergency and service contacts.',flow:['Call 000','Building contact','Service contact'],steps:[
       'For a life-threatening emergency, call <strong>000</strong> first.',
@@ -138,13 +139,11 @@
         rect(329,172,350,58,'#f8fbff','#dce7f2',8)+txt(348,193,'CURRENT SETPOINT',9,'#7c91a7',800)+txt(348,218,'21.0°C',24,'#183d67',900)+
         txt(329,254,'ADJUST TARGET',10,'#72879e',800)+
         rect(329,265,350,12,'#dce8f4','#dce8f4',7)+rect(488,265,12,12,'#2563eb','#2563eb',6)+
-        txt(329,295,'Allowed range shown here',9,'#7c91a7',600)+
+        txt(329,295,'Allowed range shown on screen',9,'#7c91a7',600)+
         rect(329,307,38,31,'#f1f6fb','#dce7f2',7)+txt(348,328,'−',20,'#365675',800).replace('<text ','<text text-anchor="middle" ')+
         txt(504,328,'0.5°C per step',10,'#637a93',700).replace('<text ','<text text-anchor="middle" ')+
         rect(641,307,38,31,'#eaf3ff','#bfd8f3',7)+txt(660,328,'+',20,'#2563eb',800).replace('<text ','<text text-anchor="middle" ')+
-        rect(329,344,350,0,'none','none',0)+
-        txt(329,359,'Request temperature after changing the target ↓',9,'#7c91a7',600)+
-        rect(527,368,152,0,'none','none',0)+
+        rect(329,344,350,20,'#2563eb','#2563eb',6)+txt(504,358,'Request 21.5°C  →',12,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
         circ(48,174,1)+circ(693,269,2)+circ(693,352,3);
     } else if(id==='parking'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
@@ -156,12 +155,12 @@
         rect(592,115,100,39,'#2563eb','#2563eb',8)+txt(642,140,'Report Now',13,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
         circ(92,130,1)+circ(91,211,2)+circ(643,134,3);
     } else if(id==='emergency'){
-      b = rect(44,92,672,67,'#fff1f1','#fecaca',10)+txt(66,120,'LIFE-THREATENING EMERGENCY',12,'#a32020',900)+txt(66,148,'000',29,'#b91c1c',900)+
+      b = rect(44,92,672,67,'#fff1f1','#fecaca',10)+txt(66,120,'LIFE-THREATENING EMERGENCY?',12,'#a32020',900)+txt(66,148,'Call 000 immediately',20,'#b91c1c',900)+pill(586,108,108,'Call 000',true)+
         rect(44,174,326,92,'#f8fbff','#dce7f2',10)+txt(64,201,'BUILDING MANAGEMENT',12,'#284d72',800)+txt(64,226,'Building Manager',14,'#365675',700)+pill(260,214,86,'Call / Email')+
-        rect(388,174,328,92,'#f8fbff','#dce7f2',10)+txt(408,201,'SCA EMERGENCY LINE',12,'#284d72',800)+txt(408,226,'After-hours contact',14,'#365675',700)+pill(606,214,88,'Call')+
+        rect(388,174,328,92,'#f8fbff','#dce7f2',10)+txt(408,201,'STRATA MANAGER',12,'#284d72',800)+txt(408,226,'Owners Corporation',13,'#365675',700)+pill(606,214,88,'Call / Email')+
         txt(48,302,'BUILDING SERVICES',12,'#71889f',900)+rect(48,311,660,34,'#fff','#d7e3ef',7)+txt(64,333,'Search services or contractors…',11,'#8aa0b5',500)+
         pill(48,356,135,'Lift & Elevator')+pill(191,356,144,'Air Conditioning')+pill(343,356,76,'Fire')+pill(427,356,96,'Garage')+
-        circ(73,110,1)+circ(75,195,2)+circ(74,326,3);
+        circ(34,120,1)+circ(34,195,2)+circ(34,326,3);
     } else if(id==='works'){
       b = rect(44,95,672,285,'#f8fbff','#dce7f2',12)+
         rect(64,115,632,94,'#fff','#dbe5ef',9)+txt(84,143,'PROJECT / WORK DESCRIPTION',13,'#294d70',800)+txt(84,166,'Contractor · Start date · Category',11,'#7d91a6',500)+pill(568,126,108,'In Progress',true)+
@@ -231,7 +230,7 @@
   const grid=document.getElementById('guideGrid');
   const dialog=document.getElementById('guideDialog');
   const mount=document.getElementById('dialogMount');
-  const role=document.body.dataset.guideRole||'tenant';
+  const role=window.__bmsCtx?.role || document.body.dataset.guideRole || 'tenant';
   const topics=ROLE_TOPICS[role]||ROLE_TOPICS.tenant;
   if(!grid||!dialog||!mount)return;
 
@@ -297,4 +296,12 @@
     if(event.target===dialog||event.target.closest('[data-close]'))dialog.close();
   });
   dialog.addEventListener('close',()=>{mount.innerHTML='';});
+  }
+
+  if (window.__bmsCtx?.role) {
+    document.body.dataset.guideRole = window.__bmsCtx.role;
+    initGuide();
+  } else {
+    document.addEventListener('bms-guide-role-ready', initGuide, { once: true });
+  }
 })();
