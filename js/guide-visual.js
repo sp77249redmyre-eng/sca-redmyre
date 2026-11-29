@@ -103,12 +103,12 @@
         rect(60,190,169,54,'#fff','#dce7f2',7)+txt(72,213,'Noise / Vibration',12,'#345370',700)+txt(72,232,'Open · request status',10,'#8295a9',500)+
         rect(60,254,169,54,'#fff','#dce7f2',7)+txt(72,277,'Plumbing issue',12,'#345370',700)+txt(72,296,'Submitted · request status',10,'#8295a9',500)+
         rect(270,94,444,286,'#f8fbff','#cbdced',10)+txt(290,121,'NEW REQUEST',14,'#244a70',800)+
-        field(290,139,180,'CATEGORY','Choose a category')+field(484,139,210,'SELECT YOUR UNIT','Select unit')+
+        field(290,139,180,'CATEGORY','Choose a category')+field(484,139,210,'YOUR LOCATION / UNIT','Auto-filled or select unit')+
         field(290,198,404,'SUBJECT','Brief description of the issue')+
         txt(290,260,'DETAILS',11,'#74889e',700)+rect(290,269,404,48,'#fff','#d9e4ef',6)+txt(302,290,'Location, time, frequency…',11,'#71869e',500)+
         pill(290,329,104,'📷 Camera')+pill(403,329,116,'📁 Photo / PDF')+
         rect(594,329,100,34,'#2563eb','#2563eb',7)+txt(644,351,'Submit →',12,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
-        circ(144,155,1)+circ(308,151,2)+circ(678,345,3);
+        circ(48,155,1)+circ(257,150,2)+circ(709,345,3);
     } else if(id==='ac'){
       b = rect(44,96,672,286,'#f8fbff','#dce7f2',12)+
         txt(66,127,'SELECTED TENANCY',11,'#71889f',800)+rect(66,138,190,40,'#fff','#d7e3ef',7)+txt(80,164,'Your unit',14,'#365675',700)+
@@ -176,11 +176,13 @@
         circ(80,108,1)+circ(80,172,2)+circ(630,306,3);
     } else if(id==='quotes'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
-        rect(65,139,630,94,'#fff','#dce7f2',9)+txt(84,166,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+txt(84,189,'Vendor · amount · scope · attachments',11,'#7c91a7',500)+pill(586,151,88,'View Details',true)+
-        rect(65,246,630,112,'#fff','#dce7f2',9)+txt(84,272,'YOUR VOTE',12,'#294f74',900)+
-        pill(84,288,105,'Approve',true)+pill(197,288,86,'Hold')+pill(291,288,106,'Decline')+
-        txt(84,337,'Check that your vote is recorded.',11,'#8295a9',600)+
-        circ(665,164,1)+circ(93,262,2)+circ(139,304,3);
+        rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
+        txt(84,188,'Vendor · amount · scope · attachments',11,'#7c91a7',500)+pill(586,151,88,'View Details',true)+
+        txt(84,218,'Select a vendor first when more than one quote is listed.',10,'#71879e',600)+
+        rect(65,248,630,112,'#fff','#dce7f2',9)+txt(84,273,'YOUR VOTE',12,'#294f74',900)+
+        rect(84,282,588,62,'#fff7f7','#f1c9c9',7)+txt(100,306,'YOU HAVE NOT VOTED YET',11,'#9e3030',900)+
+        pill(100,313,100,'Approve',true)+pill(210,313,78,'Hold')+pill(298,313,100,'Decline')+
+        circ(48,165,1)+circ(48,268,2)+circ(690,328,3);
     }
 
     return base(TOPICS[id].title,b);
