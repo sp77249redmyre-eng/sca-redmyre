@@ -218,6 +218,7 @@
         rect(84,282,588,62,'#fff7f7','#f1c9c9',7)+txt(100,306,'YOU HAVE NOT VOTED YET',11,'#9e3030',900)+
         pill(100,313,100,'Approve',true)+pill(210,313,78,'Hold')+pill(298,313,100,'Decline')+
         circ(48,165,1)+circ(48,268,2)+circ(690,328,3);
+    }
 
     return base(TOPICS[id].title,b);
   }
