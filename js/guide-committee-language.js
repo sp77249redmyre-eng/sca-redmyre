@@ -10,8 +10,15 @@ function showPanel(id){document.querySelectorAll('.guide-panel').forEach(x=>x.cl
 document.querySelectorAll('.menu-item').forEach(btn=>btn.addEventListener('click',()=>showPanel(btn.dataset.target)));
 
 
+function removeDuplicateGuideMenuTitle(){
+ document.querySelectorAll('.guide-main aside.guide-menu .menu-head').forEach(node=>node.remove());
+}
+removeDuplicateGuideMenuTitle();
+document.addEventListener('DOMContentLoaded',removeDuplicateGuideMenuTitle);
+document.addEventListener('bms-guide-role-ready',removeDuplicateGuideMenuTitle);
+
 document.addEventListener('bms-guide-role-ready',()=>{
-  document.querySelector('.guide-menu .menu-head')?.remove();
+  removeDuplicateGuideMenuTitle();
   if(document.body.dataset.guideRole!=='observer')return;
   const title=document.querySelector('.guide-header h1');
   if(title)title.textContent='Observer Guide';
