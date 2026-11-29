@@ -59,7 +59,8 @@
   const ROLE_TOPICS = {
     tenant:['announcements','requests','ac','parking','emergency','works'],
     owner:['announcements','requests','ac','parking','emergency','works','completed','cost','service'],
-    committee:['announcements','requests','ac','parking','emergency','quotes','works','completed','cost','service']
+    committee:['announcements','requests','ac','parking','emergency','quotes','works','completed','cost','service'],
+    observer:['announcements','requests','ac','parking','emergency','quotes','works','completed','cost','service']
   };
 
   const esc = value => String(value).replace(/[&<>"']/g, ch => ({
