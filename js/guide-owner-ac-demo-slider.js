@@ -1,30 +1,55 @@
 
 (function(){
-  const slider=document.querySelector('#ac .ac-demo-slider');
-  const dot=document.querySelector('#ac .ac-slider-dot');
-  const bubble=document.querySelector('#ac .ac-bubble');
-  const status=document.querySelector('#ac #acDemoStatus');
-  if(!slider||!dot||!bubble||!status) return;
+  const root=document.querySelector('#ac');
+  if(!root)return;
+  const slider=root.querySelector('.ac-demo-slider');
+  const dot=root.querySelector('.ac-slider-dot');
+  const bubble=root.querySelector('.ac-bubble');
+  const status=root.querySelector('#acDemoStatus');
+  const request=root.querySelector('.ac-request-btn');
+  if(!slider||!dot||!bubble||!status||!request)return;
+
+  const CURRENT=20.0;
+  const MIN=18.0;
+  const MAX=22.0;
+
   function update(){
-    const min=18,max=22,v=Number(slider.value);
-    const pct=((v-min)/(max-min))*100;
+    const value=Number(slider.value);
+    const pct=((value-MIN)/(MAX-MIN))*100;
+    const delta=value-CURRENT;
+    const colour=delta>0?'#d94f49':delta<0?'#2878d3':'#73869a';
+
     dot.style.left=pct+'%';
+    dot.style.background=colour;
     bubble.style.left=pct+'%';
-    bubble.textContent=v.toFixed(1)+'°C';
-    if(v>20){
-      dot.style.background='#e52a20'; bubble.style.background='#e52a20';
-      status.classList.add('heat-text');
-    }else if(v<20){
-      dot.style.background='#176cf2'; bubble.style.background='#176cf2';
-      status.classList.remove('heat-text');
-    }else{
-      dot.style.background='#64748b'; bubble.style.background='#64748b';
-      status.classList.remove('heat-text');
-    }
-    status.childNodes[0].nodeValue=(v>20?'Heating target: ':v<20?'Cooling target: ':'Target: ')+v.toFixed(1)+'°C ';
-    status.classList.toggle('is-focused', v!==21);
+    bubble.style.background=colour;
+    bubble.textContent=value.toFixed(1)+'°C';
+
+    request.textContent='Request '+value.toFixed(1)+'°C →';
+    request.style.background=colour;
+    request.style.boxShadow='0 3px 8px '+(delta>0?'rgba(217,79,73,.18)':delta<0?'rgba(40,120,211,.18)':'rgba(115,134,154,.12)');
+    request.disabled=Math.abs(delta)<0.001;
+    request.setAttribute('aria-disabled',String(request.disabled));
+
+    status.textContent=delta>0
+      ? 'Heating target · '+value.toFixed(1)+'°C'
+      : delta<0
+        ? 'Cooling target · '+value.toFixed(1)+'°C'
+        : 'Target matches the current setpoint';
+    status.style.color=colour;
+    root.querySelector('.ac-pro-target')?.style.setProperty('--target-colour',colour);
+    slider.setAttribute('aria-valuetext',value.toFixed(1)+' degrees Celsius');
   }
+
+  function step(change){
+    const next=Math.max(MIN,Math.min(MAX,Number(slider.value)+change));
+    slider.value=next.toFixed(1);
+    update();
+  }
+
   slider.addEventListener('input',update);
   slider.addEventListener('change',update);
+  root.querySelector('.ac-demo-minus')?.addEventListener('click',()=>step(-0.5));
+  root.querySelector('.ac-demo-plus')?.addEventListener('click',()=>step(0.5));
   update();
 })();
