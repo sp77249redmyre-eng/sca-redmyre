@@ -35,7 +35,7 @@ document.addEventListener('bms-guide-role-ready',()=>{
 
 const serviceGuideDescriptions={
  overview:'Overview — see the building service groups and open their records.',
- lift:'Lift — check Lift 1 and Lift 2 maintenance, callouts and repair history.',
+ lift:'Lift — filter All, Lift 1, Lift 2 or Callouts only to review the service history.',
  hvac:'HVAC — check cooling tower, water treatment and Legionella service records.',
  fire:'Fire — review monthly and 6-monthly fire inspection records.',
  garage:'Garage — review roller shutter and sectional door service records.'
