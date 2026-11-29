@@ -127,16 +127,16 @@
         circ(48,146,1)+circ(318,169,2)+circ(700,278,3);
     } else if(id==='ac'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
-        rect(60,112,228,254,'#fff','#dbe5ef',10)+
+        rect(60,112,228,274,'#fff','#dbe5ef',10)+
         txt(78,139,'YOUR LOCATIONS',12,'#284d72',900)+
         rect(78,151,192,53,'#eaf3ff','#c9def3',8)+txt(92,175,'Unit 3A',14,'#244b72',800)+txt(92,192,'Level 3 · Tenancy A',10,'#70869e',600)+
         txt(78,218,'OR SELECT MANUALLY',9,'#8094a8',800)+
         txt(78,237,'FLOOR',9,'#8396a9',800)+
         pill(78,244,55,'L1')+pill(139,244,55,'L2',true)+pill(200,244,55,'L3')+
         pill(78,276,55,'L4')+pill(139,276,55,'L5')+pill(200,276,55,'L6')+
-        txt(78,319,'TENANCY',9,'#8396a9',800)+
-        pill(78,326,35,'A',true)+pill(119,326,35,'B')+pill(160,326,35,'C')+pill(201,326,35,'D')+
-        pill(78,359,35,'E')+pill(119,359,35,'F')+pill(160,359,35,'G')+pill(201,359,35,'H')+
+        txt(78,307,'TENANCY',9,'#8396a9',800)+
+        pill(78,314,35,'A',true)+pill(119,314,35,'B')+pill(160,314,35,'C')+pill(201,314,35,'D')+
+        pill(78,346,35,'E')+pill(119,346,35,'F')+pill(160,346,35,'G')+pill(201,346,35,'H')+
         rect(309,112,391,254,'#fff','#dbe5ef',10)+
         txt(329,139,'TEMPERATURE ADJUSTMENT',13,'#284d72',900)+txt(329,159,'Drag the slider to adjust the temperature',10,'#8295a9',600)+
         rect(329,172,350,58,'#f8fbff','#dce7f2',8)+txt(348,193,'CURRENT SETPOINT',9,'#7c91a7',800)+txt(348,218,'21.0°C',24,'#183d67',900)+
