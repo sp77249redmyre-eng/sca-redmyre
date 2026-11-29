@@ -55,7 +55,10 @@ document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
    tab.setAttribute('aria-selected',String(active));
   });
   const description=document.getElementById('serviceGuideTabDescription');
-  if(description)description.textContent=serviceGuideDescriptions[selected]||serviceGuideDescriptions.overview;
+  if(description){
+   description.textContent=serviceGuideDescriptions[selected]||serviceGuideDescriptions.overview;
+   description.dataset.serviceTab=selected;
+  }
  });
 });
 
