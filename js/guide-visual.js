@@ -16,7 +16,7 @@
     ac:{icon:'❄️',title:'A/C Request',route:'/pages/hvac.html',desc:'Adjust your tenancy temperature.',flow:['Select tenancy','Set target','Request'],steps:[
       'Select your tenancy and check the <strong>Current Setpoint</strong>.',
       'Move the slider or use − / +. The target changes in <strong>0.5°C</strong> steps.',
-      'Check the target shown on the request button, then select it. Range: 18–25°C.'
+      'Check the request target, then select it. It is within ±2.0°C of the current setpoint and limited to 18–25°C.'
     ]},
     parking:{icon:'🚗',title:'Parking Management',route:'/pages/parking.html',desc:'Report parking issues or check a plate.',flow:['Number plate','Location / issue','Report Now'],steps:[
       'Enter the vehicle <strong>Number Plate</strong>.',
@@ -118,7 +118,7 @@
         rect(66,251,626,18,'#dce8f4','#dce8f4',9)+rect(66+626*0.5,251,12,18,'#2563eb','#2563eb',7)+
         txt(66,289,'18°C',11,'#71889f',700)+txt(346,289,'−   0.5°C   +',14,'#365675',800).replace('<text ','<text text-anchor="middle" ')+txt(668,289,'25°C',11,'#71889f',700).replace('<text ','<text text-anchor="end" ')+
         rect(432,315,260,42,'#2563eb','#2563eb',9)+txt(562,342,'Request 21.5°C  →',15,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
-        txt(66,343,'Target changes in 0.5°C steps',11,'#8194a7',600)+circ(165,252,1)+circ(570,158,2)+circ(562,335,3);
+        txt(66,343,'0.5°C steps · current setpoint ±2.0°C (18–25°C)',11,'#8194a7',600)+circ(165,252,1)+circ(570,158,2)+circ(562,335,3);
     } else if(id==='parking'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
         field(68,117,280,'NUMBER PLATE','ABC 123')+
