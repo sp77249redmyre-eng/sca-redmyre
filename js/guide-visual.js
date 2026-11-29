@@ -15,7 +15,7 @@
       'Enter the <strong>Subject</strong> and <strong>Details</strong>. Add a photo if needed, then select <strong>Submit</strong>.'
     ]},
     ac:{icon:'❄️',title:'A/C Request',route:'/pages/hvac.html',desc:'Adjust your tenancy temperature.',flow:['Confirm unit','Adjust 0.5°C','Request'],steps:[
-      'Check <strong>Your Locations</strong>. Your unit is shown automatically. If no unit is linked, select your <strong>Floor</strong> and <strong>Tenancy</strong>.',
+      'Check <strong>Your Locations</strong> and choose your suite if more than one is listed. If no unit is linked, select your <strong>Floor</strong> and <strong>Tenancy</strong>.',
       'Check the <strong>Current Setpoint</strong>. Move the slider or tap − / +. Each step is <strong>0.5°C</strong>. The allowed range is shown on screen.',
       'When the target is correct, tap <strong>Request [temperature]°C</strong>. Check the status message.'
     ]},
@@ -118,6 +118,7 @@
         pill(64,174,78,'Level 4')+pill(148,174,78,'Level 5')+pill(232,174,78,'Level 6')+
         txt(64,239,'TENANCY',11,'#71889f',800)+
         pill(64,252,48,'A',true)+pill(120,252,48,'B')+pill(176,252,48,'C')+pill(232,252,48,'D')+
+        pill(64,288,48,'E')+pill(120,288,48,'F')+pill(176,288,48,'G')+pill(232,288,48,'H')+
         rect(338,112,354,128,'#fff','#dbe5ef',10)+txt(360,139,'SUITE CURRENT SETTING',12,'#284d72',800)+
         txt(360,191,'21.0°C',38,'#183d67',900)+
         rect(338,255,354,96,'#fff','#dbe5ef',10)+txt(360,282,'TEMPERATURE LIMITS',12,'#284d72',800)+
@@ -129,11 +130,13 @@
         rect(60,112,228,254,'#fff','#dbe5ef',10)+
         txt(78,139,'YOUR LOCATIONS',12,'#284d72',900)+
         rect(78,151,192,53,'#eaf3ff','#c9def3',8)+txt(92,175,'Unit 3A',14,'#244b72',800)+txt(92,192,'Level 3 · Tenancy A',10,'#70869e',600)+
-        txt(78,231,'OR SELECT MANUALLY',10,'#8094a8',800)+
-        txt(78,252,'FLOOR',9,'#8396a9',800)+
-        pill(78,260,55,'L1')+pill(139,260,55,'L2',true)+pill(200,260,55,'L3')+
-        txt(78,316,'TENANCY',9,'#8396a9',800)+
-        pill(78,324,35,'A',true)+pill(119,324,35,'B')+pill(160,324,35,'C')+pill(201,324,35,'D')+
+        txt(78,218,'OR SELECT MANUALLY',9,'#8094a8',800)+
+        txt(78,237,'FLOOR',9,'#8396a9',800)+
+        pill(78,244,55,'L1')+pill(139,244,55,'L2',true)+pill(200,244,55,'L3')+
+        pill(78,276,55,'L4')+pill(139,276,55,'L5')+pill(200,276,55,'L6')+
+        txt(78,319,'TENANCY',9,'#8396a9',800)+
+        pill(78,326,35,'A',true)+pill(119,326,35,'B')+pill(160,326,35,'C')+pill(201,326,35,'D')+
+        pill(78,359,35,'E')+pill(119,359,35,'F')+pill(160,359,35,'G')+pill(201,359,35,'H')+
         rect(309,112,391,254,'#fff','#dbe5ef',10)+
         txt(329,139,'TEMPERATURE ADJUSTMENT',13,'#284d72',900)+txt(329,159,'Drag the slider to adjust the temperature',10,'#8295a9',600)+
         rect(329,172,350,58,'#f8fbff','#dce7f2',8)+txt(348,193,'CURRENT SETPOINT',9,'#7c91a7',800)+txt(348,218,'21.0°C',24,'#183d67',900)+
