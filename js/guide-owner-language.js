@@ -9,21 +9,27 @@ document.addEventListener('click',e=>{const s=document.querySelector('.lang');if
 function showPanel(id){document.querySelectorAll('.guide-panel').forEach(x=>x.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.menu-item').forEach(x=>x.classList.toggle('active',x.dataset.target===id));document.querySelector('.guide-content')?.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.menu-item').forEach(btn=>btn.addEventListener('click',()=>showPanel(btn.dataset.target)));
 
+
 document.addEventListener('bms-guide-role-ready',()=>{
-  const role=document.body.dataset.guideRole||'';
-  if(role!=='observer')return;
+  if(document.body.dataset.guideRole!=='observer')return;
   const title=document.querySelector('.guide-header h1');
   const menuTitle=document.querySelector('.guide-menu .menu-head h2');
   if(title)title.textContent='Observer Guide';
   if(menuTitle)menuTitle.textContent='Observer Menu';
   document.querySelectorAll('.role-pill').forEach(el=>el.textContent='OBSERVER');
-  const quoteHeading=document.querySelector('#quotes .section-top h3');
-  if(quoteHeading)quoteHeading.textContent='Review quotes and voting status.';
-  const voteStep=[...document.querySelectorAll('#quotes .key-tutorial > .key-step')]
-    .find(el=>el.querySelector('.key-step-title')?.textContent.includes('Record your vote'));
-  if(voteStep)voteStep.remove();
-  const acSteps=document.querySelector('#ac .ac-steps');
-  if(acSteps)acSteps.innerHTML='<div class="observer-ac-note">Read the current setpoint and temperature range. Observer access is view-only.</div>';
+
+  const purpose=document.querySelector('#quotes .quote-purpose');
+  if(purpose)purpose.textContent='Review contractor quotes, attached documents and committee voting status. Observer access is view-only.';
+  const voteTitle=document.querySelector('#quotes .quote-vote-box:first-child .quote-workspace-title');
+  if(voteTitle)voteTitle.innerHTML='VOTING PERMISSIONS <small>VIEW ONLY</small>';
+  const voteActions=document.querySelector('#quotes .quote-vote-actions');
+  if(voteActions)voteActions.remove();
+  const voteHint=document.querySelector('#quotes .quote-change-hint');
+  if(voteHint)voteHint.textContent='Committee members record votes here. Observers can review the result only.';
+  const acPurpose=document.querySelector('#ac .hero p');
+  if(acPurpose)acPurpose.textContent='View the selected unit and current temperature setting. Requests are not available to Observers.';
+  document.querySelectorAll('#ac .ac-quick-steps').forEach(el=>el.remove());
 });
+
 
 renderLang();
