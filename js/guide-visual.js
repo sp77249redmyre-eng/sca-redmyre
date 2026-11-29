@@ -97,7 +97,7 @@
         rect(407,94,307,208,'#f8fbff','#cbdced',10)+txt(426,120,'NOTICE DETAILS',13,'#244a70',800)+
         field(426,141,126,'DATE','Notice date')+field(568,141,126,'TIME','Scheduled time')+
         field(426,201,126,'AREA','Affected area')+field(568,201,126,'FILES','Photos / PDF')+
-        circ(80,108,1)+circ(80,170,2)+circ(438,113,3)+
+        circ(38,108,1)+circ(38,170,2)+circ(390,113,3)+
         txt(49,346,'Select a notice to open its detail view.',13,'#607b96',600);
     } else if(id==='requests'){
       b = rect(42,94,205,286,'#f8fbff','#dce7f2',10)+txt(60,121,'MY REQUESTS',14,'#244a70',800)+
@@ -156,7 +156,7 @@
         pill(68,270,174,'Someone else’s bay')+pill(250,270,128,'Disabled bay')+pill(386,270,122,'Loading bay')+
         field(68,325,310,'COMMENTS (OPTIONAL)','Add details')+pill(394,333,108,'📷 Camera')+pill(510,333,125,'📁 Photo / PDF')+
         rect(592,115,100,39,'#2563eb','#2563eb',8)+txt(642,140,'Report Now',13,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
-        circ(92,130,1)+circ(91,211,2)+circ(643,134,3);
+        circ(50,130,1)+circ(48,211,2)+circ(705,134,3);
     } else if(id==='emergency'){
       b = rect(44,92,672,67,'#fff1f1','#fecaca',10)+txt(66,120,'LIFE-THREATENING EMERGENCY?',12,'#a32020',900)+txt(66,148,'Call 000 immediately',20,'#b91c1c',900)+pill(586,108,108,'Call 000',true)+
         rect(44,174,326,92,'#f8fbff','#dce7f2',10)+txt(64,201,'BUILDING MANAGEMENT',12,'#284d72',800)+txt(64,226,'Building Manager',14,'#365675',700)+pill(260,214,86,'Call / Email')+
@@ -173,7 +173,7 @@
         '<circle cx="130" cy="294" r="15" fill="#2563eb"/><circle cx="375" cy="294" r="15" fill="#2563eb"/><circle cx="620" cy="294" r="15" fill="#e5edf5" stroke="#b6c8da" stroke-width="2"/>'+
         txt(130,328,'Scheduled',11,'#456581',700).replace('<text ','<text text-anchor="middle" ')+txt(375,328,'In Progress',11,'#456581',700).replace('<text ','<text text-anchor="middle" ')+txt(620,328,'Completed',11,'#7f93a8',700).replace('<text ','<text text-anchor="middle" ')+
         txt(84,365,'Open a work card to read its scope and supporting details.',11,'#7d91a6',600)+
-        circ(674,132,1)+circ(95,250,2)+circ(620,294,3);
+        circ(705,132,1)+circ(48,250,2)+circ(705,294,3);
     } else if(id==='completed'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
         txt(65,122,'FILTER COMPLETED WORKS',11,'#71889f',800)+
@@ -185,7 +185,7 @@
         txt(575,208,'TOTAL INC GST',10,'#8296aa',800)+txt(575,234,'$—',23,'#1f4d7a',900)+
         rect(65,266,630,35,'#eaf1f8','#dbe5ef',6)+txt(82,289,'DATE',10,'#69819b',800)+txt(220,289,'PROJECT',10,'#69819b',800)+txt(450,289,'VENDOR',10,'#69819b',800)+txt(615,289,'AMOUNT',10,'#69819b',800)+
         rect(65,304,630,54,'#fff','#dbe5ef',6)+txt(82,326,'Date',11,'#536f8b',600)+txt(220,326,'Completed work',12,'#345675',700)+txt(450,326,'Contractor',11,'#536f8b',600)+pill(612,313,68,'View')+
-        circ(80,146,1)+circ(83,203,2)+circ(647,330,3);
+        circ(48,146,1)+circ(48,203,2)+circ(700,330,3);
     } else if(id==='cost'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
         txt(64,120,'REPORTING PERIOD',11,'#72879e',800)+pill(64,132,125,'This Year',true)+pill(198,132,82,'Refresh')+
@@ -196,13 +196,13 @@
         rect(64,244,631,122,'#fff','#dbe5ef',8)+txt(82,267,'MONTHLY SPEND',11,'#365675',800)+pill(527,250,72,'Inc GST',true)+pill(605,250,72,'Ex GST')+
         line(92,343,668,343,'#dfe7ef',1)+
         '<rect x="120" y="310" width="30" height="33" rx="4" fill="#9fc6f0"/><rect x="195" y="290" width="30" height="53" rx="4" fill="#9fc6f0"/><rect x="270" y="300" width="30" height="43" rx="4" fill="#9fc6f0"/><rect x="345" y="275" width="30" height="68" rx="4" fill="#4d91da"/><rect x="420" y="295" width="30" height="48" rx="4" fill="#9fc6f0"/><rect x="495" y="286" width="30" height="57" rx="4" fill="#9fc6f0"/>'+
-        txt(360,360,'Jan    Feb    Mar    Apr    May    Jun',9,'#8598ab',600).replace('<text ','<text text-anchor="middle" ')+circ(107,144,1)+circ(340,269,2)+circ(360,280,3);
+        txt(360,360,'Jan    Feb    Mar    Apr    May    Jun',9,'#8598ab',600).replace('<text ','<text text-anchor="middle" ')+circ(48,144,1)+circ(48,267,2)+circ(700,280,3);
     } else if(id==='service'){
       b = pill(48,96,105,'Overview',true)+pill(162,96,72,'Lift')+pill(243,96,76,'HVAC')+pill(328,96,70,'Fire')+pill(407,96,92,'Garage')+
         rect(48,145,664,78,'#f8fbff','#dce7f2',10)+txt(68,173,'UPCOMING SERVICE',12,'#284d72',800)+txt(68,198,'Select a report to see its details.',11,'#7c91a7',600)+
         rect(48,239,664,112,'#fff','#dce7f2',10)+txt(68,267,'RECENT SERVICE REPORTS',12,'#284d72',800)+
         rect(68,280,624,52,'#f8fbff','#e0e8f1',7)+txt(84,302,'Service report title',13,'#365675',700)+txt(84,320,'Date · contractor · category',10,'#8195a9',500)+pill(592,290,84,'View')+
-        circ(80,108,1)+circ(80,172,2)+circ(630,306,3);
+        circ(34,108,1)+circ(34,172,2)+circ(700,306,3);
     } else if(id==='quotes' && readOnly){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
         rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
@@ -214,7 +214,7 @@
         txt(445,326,'Committee member 2',11,'#45627e',600)+pill(624,310,62,'Pending')+
         txt(84,349,'Committee member 3',11,'#45627e',600)+pill(320,333,90,'Hold')+
         txt(445,349,'Observer view only · no voting controls',9,'#8799ac',600)+
-        circ(48,165,1)+circ(48,268,2)+circ(690,325,3);
+        circ(48,165,1)+circ(48,268,2)+circ(704,325,3);
     } else if(id==='quotes'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
         rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
