@@ -13,15 +13,15 @@
       'Complete Category, Unit, Subject and Details. Add a photo if useful.',
       'Select <strong>Submit</strong>. Open your request later to check its status.'
     ]},
-    ac:{icon:'❄️',title:'A/C Request',route:'/pages/hvac.html',desc:'Adjust your tenancy temperature.',flow:['Select tenancy','Set target','Request'],steps:[
-      'Select your tenancy and check the <strong>Current Setpoint</strong>.',
-      'Move the slider or use − / +. The target changes in <strong>0.5°C</strong> steps.',
-      'Check the request target, then select it. It is within ±2.0°C of the current setpoint and limited to 18–25°C.'
+    ac:{icon:'❄️',title:'A/C Request',route:'/pages/hvac.html',desc:'Adjust your tenancy temperature.',flow:['Confirm unit','Adjust 0.5°C','Request'],steps:[
+      'Check <strong>Your Locations</strong>. Your unit is shown automatically. If no unit is linked, select your <strong>Floor</strong> and <strong>Tenancy</strong>.',
+      'Check the <strong>Current Setpoint</strong>. Move the slider or tap − / +. Each step is <strong>0.5°C</strong>. The allowed range is shown on screen.',
+      'When the target is correct, tap <strong>Request [temperature]°C</strong>. Check the status message.'
     ]},
     parking:{icon:'🚗',title:'Parking Management',route:'/pages/parking.html',desc:'Report parking issues or check a plate.',flow:['Number plate','Location / issue','Report Now'],steps:[
       'Enter the vehicle <strong>Number Plate</strong>.',
       'Choose the location and violation type. Add a comment or photo if needed.',
-      'Select <strong>Report Now</strong>. Use Search Vehicle to check a plate.'
+      'Select <strong>Report Now</strong>. Add a comment or photo if needed, then select Report Now.'
     ]},
     emergency:{icon:'📞',title:'Emergency Contacts',route:'/pages/emergency.html',desc:'Find emergency and service contacts.',flow:['Call 000','Building contact','Service contact'],steps:[
       'For a life-threatening emergency, call <strong>000</strong> first.',
@@ -72,7 +72,8 @@
   const txt = (x,y,value,size=14,color='#36516f',weight=600) =>
     '<text x="'+x+'" y="'+y+'" font-family="Arial,sans-serif" font-size="'+size+'" font-weight="'+weight+'" fill="'+color+'">'+esc(value)+'</text>';
   const circ = (x,y,n) =>
-    '<circle cx="'+x+'" cy="'+y+'" r="16" fill="#2169d8" stroke="#fff" stroke-width="3"/>'+txt(x,y+5,String(n),14,'#fff',800).replace('text-anchor="start"','text-anchor="middle"');
+    '<circle cx="'+x+'" cy="'+y+'" r="16" fill="#2169d8" stroke="#fff" stroke-width="3"/>'+
+    '<text x="'+x+'" y="'+(y+5)+'" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="800" fill="#fff">'+n+'</text>';
   const pill = (x,y,w,label,active=false) =>
     rect(x,y,w,30,active?'#2563eb':'#fff',active?'#2563eb':'#cddbea',15)+txt(x+w/2,y+20,label,12,active?'#fff':'#516b87',700).replace('<text ','<text text-anchor="middle" ');
   const field = (x,y,w,label,value) =>
@@ -86,7 +87,7 @@
     txt(100,49,'REDMYRE BMS  /  '+title.toUpperCase(),15,'#244a70',800)+
     body+'</svg>';
 
-  function diagram(id) {
+  function diagram(id, readOnly=false) {
     let b='';
     if(id==='announcements'){
       b = pill(48,94,90,'Active',true)+pill(146,94,105,'Archived')+
@@ -109,16 +110,42 @@
         pill(290,329,104,'📷 Camera')+pill(403,329,116,'📁 Photo / PDF')+
         rect(594,329,100,34,'#2563eb','#2563eb',7)+txt(644,351,'Submit →',12,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
         circ(48,155,1)+circ(257,150,2)+circ(709,345,3);
+    } else if(id==='ac' && readOnly){
+      b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
+        txt(64,122,'FLOOR',11,'#71889f',800)+
+        pill(64,136,78,'Level 1')+pill(148,136,78,'Level 2',true)+pill(232,136,78,'Level 3')+
+        pill(64,174,78,'Level 4')+pill(148,174,78,'Level 5')+pill(232,174,78,'Level 6')+
+        txt(64,239,'TENANCY',11,'#71889f',800)+
+        pill(64,252,48,'A',true)+pill(120,252,48,'B')+pill(176,252,48,'C')+pill(232,252,48,'D')+
+        rect(338,112,354,128,'#fff','#dbe5ef',10)+txt(360,139,'SUITE CURRENT SETTING',12,'#284d72',800)+
+        txt(360,191,'21.0°C',38,'#183d67',900)+
+        rect(338,255,354,96,'#fff','#dbe5ef',10)+txt(360,282,'TEMPERATURE LIMITS',12,'#284d72',800)+
+        field(360,296,135,'MIN','18°C')+field(515,296,155,'MAX','25°C')+
+        txt(64,334,'Read-only view · no request button',11,'#7c91a7',600)+
+        circ(48,146,1)+circ(318,169,2)+circ(700,278,3);
     } else if(id==='ac'){
-      b = rect(44,96,672,286,'#f8fbff','#dce7f2',12)+
-        txt(66,127,'SELECTED TENANCY',11,'#71889f',800)+rect(66,138,190,40,'#fff','#d7e3ef',7)+txt(80,164,'Your unit',14,'#365675',700)+
-        rect(278,104,204,102,'#fff','#dce7ef',10)+txt(296,130,'CURRENT SETPOINT',11,'#71889f',800)+txt(296,174,'21.0°C',34,'#183d67',800)+
-        rect(502,104,190,102,'#eaf3ff','#bfd8f3',10)+txt(520,130,'TARGET TEMPERATURE',11,'#4679ad',800)+txt(520,174,'21.5°C',34,'#2167bb',800)+
-        txt(66,234,'ADJUST TARGET',12,'#6e8298',800)+
-        rect(66,251,626,18,'#dce8f4','#dce8f4',9)+rect(66+626*0.5,251,12,18,'#2563eb','#2563eb',7)+
-        txt(66,289,'18°C',11,'#71889f',700)+txt(346,289,'−   0.5°C   +',14,'#365675',800).replace('<text ','<text text-anchor="middle" ')+txt(668,289,'25°C',11,'#71889f',700).replace('<text ','<text text-anchor="end" ')+
-        rect(432,315,260,42,'#2563eb','#2563eb',9)+txt(562,342,'Request 21.5°C  →',15,'#fff',800).replace('<text ','<text text-anchor="middle" ')+
-        txt(66,343,'0.5°C steps · current setpoint ±2.0°C (18–25°C)',11,'#8194a7',600)+circ(165,252,1)+circ(570,158,2)+circ(562,335,3);
+      b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
+        rect(60,112,228,254,'#fff','#dbe5ef',10)+
+        txt(78,139,'YOUR LOCATIONS',12,'#284d72',900)+
+        rect(78,151,192,53,'#eaf3ff','#c9def3',8)+txt(92,175,'Unit 3A',14,'#244b72',800)+txt(92,192,'Level 3 · Tenancy A',10,'#70869e',600)+
+        txt(78,231,'OR SELECT MANUALLY',10,'#8094a8',800)+
+        txt(78,252,'FLOOR',9,'#8396a9',800)+
+        pill(78,260,55,'L1')+pill(139,260,55,'L2',true)+pill(200,260,55,'L3')+
+        txt(78,316,'TENANCY',9,'#8396a9',800)+
+        pill(78,324,35,'A',true)+pill(119,324,35,'B')+pill(160,324,35,'C')+pill(201,324,35,'D')+
+        rect(309,112,391,254,'#fff','#dbe5ef',10)+
+        txt(329,139,'TEMPERATURE ADJUSTMENT',13,'#284d72',900)+txt(329,159,'Drag the slider to adjust the temperature',10,'#8295a9',600)+
+        rect(329,172,350,58,'#f8fbff','#dce7f2',8)+txt(348,193,'CURRENT SETPOINT',9,'#7c91a7',800)+txt(348,218,'21.0°C',24,'#183d67',900)+
+        txt(329,254,'ADJUST TARGET',10,'#72879e',800)+
+        rect(329,265,350,12,'#dce8f4','#dce8f4',7)+rect(488,265,12,12,'#2563eb','#2563eb',6)+
+        txt(329,295,'Allowed range shown here',9,'#7c91a7',600)+
+        rect(329,307,38,31,'#f1f6fb','#dce7f2',7)+txt(348,328,'−',20,'#365675',800).replace('<text ','<text text-anchor="middle" ')+
+        txt(504,328,'0.5°C per step',10,'#637a93',700).replace('<text ','<text text-anchor="middle" ')+
+        rect(641,307,38,31,'#eaf3ff','#bfd8f3',7)+txt(660,328,'+',20,'#2563eb',800).replace('<text ','<text text-anchor="middle" ')+
+        rect(329,344,350,0,'none','none',0)+
+        txt(329,359,'Request temperature after changing the target ↓',9,'#7c91a7',600)+
+        rect(527,368,152,0,'none','none',0)+
+        circ(48,174,1)+circ(693,269,2)+circ(693,352,3);
     } else if(id==='parking'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+
         field(68,117,280,'NUMBER PLATE','ABC 123')+
@@ -174,6 +201,14 @@
         rect(48,239,664,112,'#fff','#dce7f2',10)+txt(68,267,'RECENT SERVICE REPORTS',12,'#284d72',800)+
         rect(68,280,624,52,'#f8fbff','#e0e8f1',7)+txt(84,302,'Service report title',13,'#365675',700)+txt(84,320,'Date · contractor · category',10,'#8195a9',500)+pill(592,290,84,'View')+
         circ(80,108,1)+circ(80,172,2)+circ(630,306,3);
+    } else if(id==='quotes' && readOnly){
+      b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
+        rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
+        txt(84,188,'Vendor · amount · scope · attachments',11,'#7c91a7',500)+pill(586,151,88,'View Details',true)+
+        rect(65,248,630,112,'#fff','#dce7f2',9)+txt(84,273,'COMMITTEE VOTING STATUS',12,'#294f74',900)+
+        pill(84,291,91,'Approve')+pill(181,291,72,'Hold')+pill(259,291,91,'Decline')+
+        txt(84,337,'View-only · voting is available to Committee members.',11,'#8295a9',600)+
+        circ(48,165,1)+circ(48,268,2)+circ(690,325,3);
     } else if(id==='quotes'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
         rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
@@ -183,7 +218,6 @@
         rect(84,282,588,62,'#fff7f7','#f1c9c9',7)+txt(100,306,'YOU HAVE NOT VOTED YET',11,'#9e3030',900)+
         pill(100,313,100,'Approve',true)+pill(210,313,78,'Hold')+pill(298,313,100,'Decline')+
         circ(48,165,1)+circ(48,268,2)+circ(690,328,3);
-    }
 
     return base(TOPICS[id].title,b);
   }
@@ -202,7 +236,7 @@
 
   grid.innerHTML=topics.map(id=>{
     const item=TOPICS[id];
-    const mini=diagram(id);
+    const mini=diagram(id,role==='observer');
     const preview=mini.replace('<svg ','<svg preserveAspectRatio="xMidYMid slice" ');
     return '<button class="guide-card" type="button" data-topic="'+id+'" aria-label="Open '+esc(item.title)+' guide">'+
       '<span class="guide-card-top"><span class="guide-card-icon" aria-hidden="true">'+item.icon+'</span><span><span class="guide-card-title">'+esc(item.title)+'</span><span class="guide-card-desc">'+esc(item.desc)+'</span></span></span>'+
@@ -223,10 +257,28 @@
     }
     const item=TOPICS[id];
     if(!item)return;
-    const steps=item.steps.map((step,i)=>'<div class="guide-step"><span class="guide-step-number">'+(i+1)+'</span><div class="guide-step-text">'+step+'</div></div>').join('');
+    let roleSteps=item.steps.slice();
+    let roleDesc=item.desc;
+    if(role==='observer' && id==='ac'){
+      roleDesc='View floor temperature information. Observer access is read-only.';
+      roleSteps=[
+        'Choose a <strong>Floor</strong> and <strong>Tenancy</strong> to view.',
+        'Read the <strong>Suite Current Setting</strong> and the temperature limits.',
+        'Observer access is <strong>view-only</strong>. There is no temperature request button.'
+      ];
+    }
+    if(role==='observer' && id==='quotes'){
+      roleDesc='Review quotes and committee voting progress. Observer access is read-only.';
+      roleSteps=[
+        'Open a project in <strong>Current Voting</strong>.',
+        'Select <strong>View Details</strong> to review the quote and attachments.',
+        'Read the committee vote status. <strong>Observers cannot cast a vote.</strong>'
+      ];
+    }
+    const steps=roleSteps.map((step,i)=>'<div class="guide-step"><span class="guide-step-number">'+(i+1)+'</span><div class="guide-step-text">'+step+'</div></div>').join('');
     mount.innerHTML='<div class="guide-dialog-head"><div><div class="guide-dialog-kicker">VISUAL WALKTHROUGH</div><div class="guide-dialog-title">'+item.icon+' '+esc(item.title)+'</div><div class="guide-dialog-sub">'+esc(item.desc)+'</div></div><button class="guide-close" type="button" data-close aria-label="Close">×</button></div>'+
-      '<div class="guide-dialog-body"><div><div class="guide-diagram-caption">SCREEN MAP · NUMBERED ACTIONS</div><div class="guide-diagram-wrap">'+diagram(id)+'</div></div>'+
-      '<div class="guide-step-list"><div class="guide-step-heading">Follow these 3 steps</div>'+steps+'</div></div>'+
+      '<div class="guide-dialog-body"><div><div class="guide-diagram-caption">SCREEN MAP · NUMBERED ACTIONS</div><div class="guide-diagram-wrap">'+diagram(id,role==='observer')+'</div></div>'+
+      '<div class="guide-step-list"><div class="guide-step-heading">Follow these steps</div>'+steps+'</div></div>'+
       '<div class="guide-dialog-actions"><span class="guide-dialog-tip">Illustration follows the controls on the live BMS page.</span><a class="guide-open-link" href="'+item.route+'">Open '+esc(item.title)+' →</a></div>';
   }
 
