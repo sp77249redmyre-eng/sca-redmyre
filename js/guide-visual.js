@@ -204,9 +204,13 @@
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
         rect(65,139,630,96,'#fff','#dce7f2',9)+txt(84,165,'PROJECT / WORKS DESCRIPTION',13,'#294f74',800)+
         txt(84,188,'Vendor · amount · scope · attachments',11,'#7c91a7',500)+pill(586,151,88,'View Details',true)+
-        rect(65,248,630,112,'#fff','#dce7f2',9)+txt(84,273,'COMMITTEE VOTING STATUS',12,'#294f74',900)+
-        pill(84,291,91,'Approve')+pill(181,291,72,'Hold')+pill(259,291,91,'Decline')+
-        txt(84,337,'View-only · voting is available to Committee members.',11,'#8295a9',600)+
+        rect(65,248,630,112,'#fff','#dce7f2',9)+txt(84,273,'COMMITTEE VOTE STATUS',12,'#294f74',900)+
+        txt(84,297,'MEMBER',9,'#8295a9',800)+txt(340,297,'VOTE',9,'#8295a9',800)+
+        line(84,304,670,304,'#e1e9f1',1)+
+        txt(84,326,'Committee member 1',11,'#45627e',600)+pill(320,310,90,'Approve')+
+        txt(445,326,'Committee member 2',11,'#45627e',600)+pill(624,310,62,'Pending')+
+        txt(84,349,'Committee member 3',11,'#45627e',600)+pill(320,333,90,'Hold')+
+        txt(445,349,'Observer view only · no voting controls',9,'#8799ac',600)+
         circ(48,165,1)+circ(48,268,2)+circ(690,325,3);
     } else if(id==='quotes'){
       b = rect(44,94,672,292,'#f8fbff','#dce7f2',12)+txt(65,121,'CURRENT VOTING',12,'#294f74',900)+
