@@ -32,4 +32,26 @@ document.addEventListener('bms-guide-role-ready',()=>{
 });
 
 
+
+const serviceGuideDescriptions={
+ overview:'Overview — see the building service groups and open their records.',
+ lift:'Lift — check Lift 1 and Lift 2 maintenance, callouts and repair history.',
+ hvac:'HVAC — check cooling tower, water treatment and Legionella service records.',
+ fire:'Fire — review monthly and 6-monthly fire inspection records.',
+ garage:'Garage — review roller shutter and sectional door service records.'
+};
+document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
+ button.addEventListener('click',()=>{
+  const selected=button.dataset.guideServiceTab;
+  document.querySelectorAll('[data-guide-service-tab]').forEach(tab=>{
+   const active=tab===button;
+   tab.classList.toggle('active',active);
+   tab.setAttribute('aria-selected',String(active));
+  });
+  const description=document.getElementById('serviceGuideTabDescription');
+  if(description)description.textContent=serviceGuideDescriptions[selected]||serviceGuideDescriptions.overview;
+ });
+});
+
+
 renderLang();
