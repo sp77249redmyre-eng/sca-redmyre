@@ -1776,7 +1776,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
   const overlay = document.createElement('div');
   overlay.setAttribute('data-quotes-review', '1');
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:12px';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;flex-direction:column;align-items:stretch;overflow:auto;padding:12px';
   overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
 
   const closeBtn = document.createElement('button');
