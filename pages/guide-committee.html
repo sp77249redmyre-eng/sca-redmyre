@@ -1544,8 +1544,10 @@ renderLang();
 <script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
 <script type="module">
 import { initLayout } from '/js/layout.js';
+import { syncGuidePermissions } from '/js/guide-permissions.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
+await syncGuidePermissions(ctx.supabase, ctx.role);
 document.getElementById('sidebarPlaceholder')?.setAttribute('translate','no');
 document.getElementById('topbarPlaceholder')?.setAttribute('translate','no');
 document.getElementById('sidebarPlaceholder')?.classList.add('notranslate');
@@ -1966,6 +1968,20 @@ document.getElementById('topbarPlaceholder')?.classList.add('notranslate');
 
 #emergency .service-name{font-size:16px !important}
 #emergency .service-sub{font-size:13px !important;line-height:1.4 !important}
+</style>
+<style id="observer-guide-readonly">
+/* Observer role: Quote Approvals voting demo and A/C Request demo controls become view-only. Purely additive. */
+body[data-guide-role="observer"] #quotes .mini-actions{pointer-events:none;opacity:.45}
+body[data-guide-role="observer"] #quotes .role-pill{font-size:0}
+body[data-guide-role="observer"] #quotes .role-pill::after{content:"OBSERVER \00b7 VIEW ONLY";font-size:12px;font-weight:900}
+
+body[data-guide-role="observer"] #ac .ac-slider-wrap,
+body[data-guide-role="observer"] #ac .ac-controls,
+body[data-guide-role="observer"] #ac .ac-request-btn,
+body[data-guide-role="observer"] #ac .ac-guide-button-card,
+body[data-guide-role="observer"] #ac #acGuideSubmitDemo{pointer-events:none;opacity:.45}
+body[data-guide-role="observer"] #ac .role-pill{font-size:0}
+body[data-guide-role="observer"] #ac .role-pill::after{content:"OBSERVER \00b7 VIEW ONLY";font-size:12px;font-weight:900}
 </style>
 <style id="parking-readable-typography">
 /* Parking Management typography only. No layout, spacing, colours, icons, or functions changed. */
