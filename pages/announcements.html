@@ -373,6 +373,16 @@ min-height:190px !important;
 .ann-html-overlay-insert{
   padding:9px 18px;border:none;border-radius:5px;background:#2563EB;color:#ffffff;cursor:pointer;font-weight:bold;font-size:13px;
 }
+.ann-html-preview{margin-top:4px;}
+.ann-html-preview-frame{
+  width:100%;height:340px;border:1px solid #bfdbfe;border-radius:6px;background:#ffffff;
+}
+.ann-html-preview-exit{
+  margin-top:8px;padding:7px 14px;border:1px solid #dddddd;border-radius:5px;
+  background:#ffffff;color:#a32d2d;cursor:pointer;font-size:12px;font-weight:bold;
+}
+.ann-html-preview-exit:hover{background:#fdf1ef;}
+
 
 .ann-editor-toolbar.ql-toolbar.ql-snow{
 position:relative;
@@ -1043,8 +1053,7 @@ htmlOverlayCancel.addEventListener('click', () => {
 htmlOverlayInsert.addEventListener('click', () => {
   const html = htmlOverlayTextarea.value;
   if (html && html.trim()) {
-    annContentQuill.root.innerHTML = html;
-    annContentField.value = annContentQuill.root.innerHTML;
+    enterRawHtmlMode(html);
   }
   htmlOverlay.classList.remove('open');
 });
@@ -1054,15 +1063,78 @@ htmlOverlay.addEventListener('click', event => {
 
 
 annContentQuill.on('text-change', () => {
+  if (annRawHtml !== null) return; // raw-HTML mode: Quill's own DOM is not the source of truth
   annContentField.value = annContentQuill.root.innerHTML;
 });
+
+// Raw-HTML mode: Quill only understands the formats it has blots for (bold/italic/
+// color/size). Anything else — tables, divs with inline layout styles, images,
+// links — gets silently stripped the moment Quill re-syncs its DOM from its
+// internal model (e.g. on save). So real HTML notices are kept OUTSIDE Quill
+// entirely: stored in annRawHtml and shown read-only in annHtmlPreview, while
+// the Quill editor itself stays hidden until raw mode is exited.
+let annRawHtml = null;
+const annHtmlPreview = document.createElement('div');
+annHtmlPreview.className = 'ann-html-preview';
+annHtmlPreview.style.display = 'none';
+annContentQuill.root.parentElement.insertAdjacentElement('afterend', annHtmlPreview);
+
+const annHtmlPreviewFrame = document.createElement('iframe');
+annHtmlPreviewFrame.className = 'ann-html-preview-frame';
+annHtmlPreviewFrame.setAttribute('sandbox', '');
+annHtmlPreview.appendChild(annHtmlPreviewFrame);
+
+const annHtmlPreviewExit = document.createElement('button');
+annHtmlPreviewExit.type = 'button';
+annHtmlPreviewExit.className = 'ann-html-preview-exit';
+annHtmlPreviewExit.textContent = '일반 텍스트 편집으로 전환 (HTML 내용 삭제됨)';
+annHtmlPreview.appendChild(annHtmlPreviewExit);
+
+function enterRawHtmlMode(html) {
+  annRawHtml = html;
+  annContentField.value = html;
+  annContentQuill.root.parentElement.style.display = 'none';
+  annToolbar.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = html;
+  annHtmlPreview.style.display = 'block';
+}
+function exitRawHtmlMode() {
+  annRawHtml = null;
+  annContentQuill.root.parentElement.style.display = '';
+  annToolbar.style.display = '';
+  annHtmlPreview.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = '';
+  setAnnouncementContent('');
+}
+annHtmlPreviewExit.addEventListener('click', exitRawHtmlMode);
+
+function looksLikeRawHtml(value) {
+  return /<table[\s>]|<div[^>]*style=/i.test(value || '');
+}
+
 function setAnnouncementContent(value = '') {
+  if (looksLikeRawHtml(value)) {
+    enterRawHtmlMode(value);
+    return;
+  }
+  exitRawHtmlModeSilently();
   annContentQuill.root.innerHTML = value || '';
   annContentField.value = value || '';
   annLastRange = { index: 0, length: 0 };
   annFontSize.value = '14px';
 }
+function exitRawHtmlModeSilently() {
+  annRawHtml = null;
+  annContentQuill.root.parentElement.style.display = '';
+  annToolbar.style.display = '';
+  annHtmlPreview.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = '';
+}
 function getAnnouncementContent() {
+  if (annRawHtml !== null) {
+    annContentField.value = annRawHtml;
+    return annRawHtml.trim();
+  }
   annContentField.value = annContentQuill.root.innerHTML;
   return annContentField.value.trim();
 }
