@@ -444,11 +444,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       badge.textContent = 'Draft';
       headerRight.appendChild(badge);
       if (role === 'admin') {
-        const sendBtn = document.createElement('button');
-        sendBtn.className = 'send-btn';
-        sendBtn.textContent = 'Send to Committee';
-        sendBtn.onclick = () => sendToCommittee(group, sendBtn, projectKey);
-        headerRight.appendChild(sendBtn);
+        const reviewBtn = document.createElement('button');
+        reviewBtn.type = 'button';
+        reviewBtn.className = 'send-btn';
+        reviewBtn.textContent = '👁 Review & Send';
+        reviewBtn.title = 'Check everything first — Send to Committee is inside the review screen';
+        reviewBtn.onclick = () => openVotingPreview(group, first.project || first.project_title || 'Project', cat, parsed.priority || 'Normal', projectKey);
+        headerRight.appendChild(reviewBtn);
 
         const holdBtn = document.createElement('button');
         holdBtn.className = 'quote-place-hold-btn';
@@ -1360,15 +1362,16 @@ function renderOnHoldQuotes(quotes) {
       };
       actions.appendChild(expireBtn);
 
-      const sendBtn = document.createElement('button');
-      sendBtn.type = 'button';
-      sendBtn.className = 'send-btn';
-      sendBtn.textContent = 'Send to Committee';
-      sendBtn.onclick = (e) => {
+      const reviewBtn = document.createElement('button');
+      reviewBtn.type = 'button';
+      reviewBtn.className = 'send-btn';
+      reviewBtn.textContent = '👁 Review & Send';
+      reviewBtn.title = 'Check everything first — Send to Committee is inside the review screen';
+      reviewBtn.onclick = (e) => {
         e.stopPropagation();
-        sendToCommittee(group, sendBtn, projectKey);
+        openVotingPreview(group, projectName, category, priority, projectKey);
       };
-      actions.appendChild(sendBtn);
+      actions.appendChild(reviewBtn);
 
       const editForm = document.createElement('div');
       editForm.className = 'edit-project-form onhold-edit-form';
@@ -1765,21 +1768,180 @@ async function doUpsert(projectId, fields, triggerBtn, btnOrigText, onSuccess) {
   }
 }
 
-// Send Draft or On Hold project → Committee voting
-async function sendToCommittee(group, btn, projectKey) {
-  if (!requireAdmin('send projects to Committee')) return;
+// Review-and-send screen: a fully interactive mock-up of what the Committee will see
+// (View Details etc. all work for real), with the REAL "Send to Committee" button living
+// inside it. Nothing is written to the DB, pushed, or emailed until that button is clicked.
+function openVotingPreview(group, projectName, category, priority, projectKey) {
   if (!Array.isArray(group) || !group.length) return;
+
+  const overlay = document.createElement('div');
+  overlay.setAttribute('data-quotes-review', '1');
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:32px 16px';
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '✕ Cancel';
+  closeBtn.style.cssText = 'position:sticky;top:0;margin:0 0 12px auto;display:block;background:#0f1b33;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer';
+  closeBtn.onclick = () => overlay.remove();
+
+  const wrap = document.createElement('div');
+  wrap.id = 'currentVotingList';
+  wrap.style.cssText = 'width:100%;max-width:1200px';
+
+  const banner = document.createElement('div');
+  banner.style.cssText = 'background:#fff3cd;border:1.5px solid #f0c75e;color:#7a5600;border-radius:10px;padding:12px 18px;margin-bottom:14px;font-size:14px;font-weight:700';
+  banner.textContent = '👁 Check everything below (click View Details on each vendor). Nothing is sent until you press "Send to Committee".';
+
+  const catNumClass = {'General':'pnum-blue','HVAC':'pnum-amber','Fire':'pnum-red','Electrical':'pnum-yellow','Security':'pnum-purple','Plumbing':'pnum-teal','Lift':'pnum-green','Legal':'pnum-pink','Other':'pnum-gray'}[category] || 'pnum-gray';
+
+  const card = document.createElement('div');
+  card.className = 'project-card';
+  card.setAttribute('data-cat', category || 'General');
+
+  const header = document.createElement('div');
+  header.className = 'project-header';
+  header.innerHTML = '<div class="project-header-left">' +
+    '<span class="pnum ' + catNumClass + '">01</span>' +
+    '<div style="width:36px;height:36px;border-radius:10px;background:#f1f5f9"></div>' +
+    '<div><span class="project-title">' + escHtml(projectName || 'Project') + '</span>' +
+    '<span class="project-meta">' + escHtml(category || 'General') + ' · ' + group.length + ' vendor' + (group.length !== 1 ? 's' : '') + '</span></div></div>' +
+    '<span class="voting-badge" style="background:#fef3c7;color:#92400e">REVIEW BEFORE SENDING</span>';
+  card.appendChild(header);
+
+  const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
+  const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
+
+  const stepTitle = document.createElement('div');
+  stepTitle.className = 'step-title';
+  stepTitle.innerHTML = '<span class="step-num">1</span>Quotes (' + group.length + ') · Choose a vendor';
+  if (group.length > 1) qcMain.appendChild(stepTitle);
+
+  const isMulti = group.length > 1;
+  const vendorList = document.createElement('div');
+  vendorList.className = 'vendor-list' + (isMulti ? ' multi-vendor-voting' : '');
+
+  group.forEach(q => {
+    const qParsed = parseComment(q.comment);
+    const item = document.createElement('div');
+    item.className = 'vendor-item';
+    const vendorHeader = document.createElement('div');
+    vendorHeader.className = 'vendor-header';
+    const submittedDate = q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' }) : '';
+    const vendorContent = document.createElement('div');
+    vendorContent.className = 'vendor-content';
+    vendorContent.innerHTML =
+      '<div class="vendor-name">' + escHtml(q.vendor || 'Unknown Vendor') + '</div>' +
+      (isMulti && submittedDate ? '<div class="vendor-quote-date">' + escHtml(submittedDate) + '</div>' : '') +
+      '<div class="vendor-meta-row"><div class="vendor-amount">$' + Number(q.amount || 0).toLocaleString('en-AU') + ' + GST</div></div>';
+    vendorHeader.appendChild(vendorContent);
+
+    const statusDiv = document.createElement('div');
+    statusDiv.className = 'vendor-status';
+    if (isMulti) {
+      const radio = document.createElement('input');
+      radio.type = 'radio'; radio.disabled = true; radio.className = 'vendor-choice-radio';
+      statusDiv.appendChild(radio);
+    }
+    vendorHeader.appendChild(statusDiv);
+    item.appendChild(vendorHeader);
+
+    const viewBtn = document.createElement('button');
+    viewBtn.type = 'button';
+    viewBtn.className = 'btn-view-details';
+    viewBtn.innerHTML = '<span>View Details</span>';
+    const detailsDiv = document.createElement('div');
+    detailsDiv.className = 'vendor-details';
+    const mkLine = (label, val) => '<div class="detail-line"><span class="detail-label">' + label + '</span><span>' + escHtml(val) + '</span></div>';
+    detailsDiv.innerHTML =
+      mkLine('Notes:', q.notes || '—') +
+      mkLine('Internal:', qParsed.note || '—') +
+      mkLine('Category:', q.category || qParsed.category || '—') +
+      mkLine('Priority:', qParsed.priority || '—') +
+      '<div class="detail-line"><span class="detail-label">Files:</span></div>' +
+      '<div style="color:#94a3b8;font-size:13px;padding:0 0 4px">' + ((qParsed.files || []).length ? (qParsed.files.length + ' file(s) attached') : 'No files attached') + '</div>';
+    viewBtn.onclick = () => {
+      const opened = !detailsDiv.classList.contains('show');
+      detailsDiv.classList.toggle('show', opened);
+      viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
+    };
+    item.appendChild(viewBtn);
+    item.appendChild(detailsDiv);
+    vendorList.appendChild(item);
+  });
+  qcMain.appendChild(vendorList);
+
+  const votingSection = document.createElement('div');
+  votingSection.className = 'voting-section qc-side';
+  votingSection.innerHTML =
+    '<div class="step-title step-vote"><span class="step-num">2</span>Ready to send?</div>' +
+    '<div style="color:#64748b;font-size:13px;margin-bottom:16px;line-height:1.5">This sends a real email and push notification to the committee and opens voting. This cannot be undone from here.</div>';
+
+  const sendBtn = document.createElement('button');
+  sendBtn.type = 'button';
+  sendBtn.className = 'send-btn';
+  sendBtn.style.cssText = 'width:100%;margin-bottom:20px';
+  sendBtn.textContent = 'Send to Committee';
+  sendBtn.onclick = async () => {
+    const ok = await sendToCommittee(group, sendBtn, projectKey);
+    if (ok) overlay.remove();
+  };
+  votingSection.appendChild(sendBtn);
+
+  votingSection.insertAdjacentHTML('beforeend', '<div class="roster-title">Will notify</div>');
+  const voteGrid = document.createElement('div');
+  voteGrid.className = 'voting-grid';
+  if (committeeMembers.length) {
+    committeeMembers.forEach(member => {
+      const shortRole = (member.committeeRole || '').replace('Committee Member', 'Committee');
+      const cell = document.createElement('div');
+      cell.className = 'vote-cell';
+      cell.innerHTML = '<span class="vote-who"><span class="vote-name">' + escHtml(member.name) + '</span>' +
+        (shortRole ? '<span class="vote-role">' + escHtml(shortRole) + '</span>' : '') + '</span>' +
+        '<span class="vote-value v-pending">Pending</span>';
+      voteGrid.appendChild(cell);
+    });
+  } else {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:#94a3b8;padding:12px;text-align:center;grid-column:1/-1';
+    empty.textContent = 'No committee members on file yet';
+    voteGrid.appendChild(empty);
+  }
+  votingSection.appendChild(voteGrid);
+
+  qcBody.appendChild(qcMain);
+  qcBody.appendChild(votingSection);
+  card.appendChild(qcBody);
+
+  const qcDisc = document.createElement('div');
+  qcDisc.className = 'qc-discuss';
+  qcDisc.innerHTML = '<div class="section-title">Discussion</div><div style="color:#94a3b8;text-align:center;padding:10px;font-size:13px">No comments yet</div>';
+  card.appendChild(qcDisc);
+
+  wrap.appendChild(banner);
+  wrap.appendChild(closeBtn);
+  wrap.appendChild(card);
+  overlay.appendChild(wrap);
+  document.body.appendChild(overlay);
+}
+
+// Send Draft or On Hold project → Committee voting
+// Returns true on a successful send, false otherwise (cancelled, blocked, or failed) —
+// callers (e.g. the review screen) use this to know whether to close themselves.
+async function sendToCommittee(group, btn, projectKey) {
+  if (!requireAdmin('send projects to Committee')) return false;
+  if (!Array.isArray(group) || !group.length) return false;
   const isDraftProject = group.every(q => q.status === 'draft');
   const isOnHoldProject = group.every(q => q.status === 'onhold');
   if (!isDraftProject && !isOnHoldProject) {
     showToast('This project is not in Draft or On Hold', true);
-    return;
+    return false;
   }
   const projectName = group[0].project || group[0].project_title || 'this project';
   const prompt = isOnHoldProject
     ? 'Send all On Hold quotes for "' + projectName + '" to Committee and start a new voting round? Previous votes for this project will be cleared.'
     : 'Send these quotes to committee for voting?';
-  if (!confirm(prompt)) return;
+  if (!confirm(prompt)) return false;
 
   if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
   try {
@@ -1814,10 +1976,12 @@ async function sendToCommittee(group, btn, projectKey) {
     } catch(pushErr) {}
     await loadData();
     renderQuotes();
+    return true;
   } catch(e) {
     console.error('sendToCommittee error:', e);
     showToast('Failed to send', true);
     if (btn) { btn.disabled = false; btn.textContent = 'Send to Committee'; }
+    return false;
   }
 }
 
