@@ -2588,11 +2588,11 @@ function renderHero() {
   const roller = garage.filter(c => /roller|shutter/i.test(c.name));
   const sect = garage.filter(c => !roller.includes(c));
   const defs = [
-    { tab: 'hvac', fx: 'hvac',   title: 'HVAC',           col: '#2c7a7b', cats: getCategoriesForGroup('HVAC'), x: 10,   y: 30,  w: 370, dx: 890, dy: 130, ex: 380,  ey: 85 },
-    { tab: 'fire', fx: 'fire',   title: 'Fire',           col: '#b5543c', cats: getCategoriesForGroup('Fire'), x: 10,   y: 800, w: 370, dx: 730,  dy: 745, ex: 380,  ey: 855 },
-    { tab: 'lift', fx: 'lift',   title: 'Lift 1 and 2',   col: '#3d5a99', cats: getCategoriesForGroup('Lift'), x: 1800, y: 40,  w: 520, dx: 1065, dy: 330, ex: 1800, ey: 95, last: true },
-    { tab: 'garage', fx: 'roller', title: 'Roller Shutter', col: '#6f5f2e', cats: roller,                         x: 1800, y: 360, w: 520, dx: 1670, dy: 420, ex: 1800, ey: 415 },
-    { tab: 'garage', fx: 'sect', title: 'Sectional Door', col: '#6f5f2e', cats: sect,                           x: 1800, y: 870, w: 520, dx: 1150, dy: 820, ex: 1800, ey: 925 },
+    { tab: 'hvac', fx: 'hvac',   title: 'HVAC',           col: '#2c7a7b', cats: getCategoriesForGroup('HVAC'), x: 10,   y: 30,  w: 370, dx: 865, dy: 171, ex: 380,  ey: 85 },
+    { tab: 'fire', fx: 'fire',   title: 'Fire',           col: '#b5543c', cats: getCategoriesForGroup('Fire'), x: 10,   y: 800, w: 370, dx: 709,  dy: 776, ex: 380,  ey: 855 },
+    { tab: 'lift', fx: 'lift',   title: 'Lift 1 and 2',   col: '#3d5a99', cats: getCategoriesForGroup('Lift'), x: 1800, y: 40,  w: 520, dx: 1032, dy: 316, ex: 1800, ey: 95, last: true },
+    { tab: 'garage', fx: 'roller', title: 'Roller Shutter', col: '#6f5f2e', cats: roller,                         x: 1800, y: 360, w: 520, dx: 1617, dy: 451, ex: 1800, ey: 415 },
+    { tab: 'garage', fx: 'sect', title: 'Sectional Door', col: '#6f5f2e', cats: sect,                           x: 1800, y: 870, w: 520, dx: 1113, dy: 838, ex: 1800, ey: 925 },
   ];
   const fx = heroEffects();
   let svg = '', list = '';

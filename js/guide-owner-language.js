@@ -33,13 +33,64 @@ document.addEventListener('bms-guide-role-ready',()=>{
 
 
 
-const serviceGuideDescriptions={
- overview:'Overview — see the building service groups and open their records.',
- lift:'Lift — filter All, Lift 1, Lift 2 or Callouts only to review the service history.',
- hvac:'HVAC — check cooling tower, water treatment and Legionella service records.',
- fire:'Fire — review monthly and 6-monthly fire inspection records.',
- garage:'Garage — review roller shutter and sectional door service records.'
+const serviceGuideTabs={
+ overview:{
+  description:"Overview — see the building service groups and open their records.",
+  eyebrow:"OVERVIEW",title:"Service categories",
+  cards:[
+   ["Lift","Lift 1 and Lift 2 service records, including maintenance and callouts."],
+   ["HVAC","Cooling tower, water treatment and Legionella service records."],
+   ["Fire","Monthly and 6-monthly fire inspection records."],
+   ["Garage","Roller Shutter and Sectional Door service records."]
+  ]
+ },
+ lift:{
+  description:"Lift — review the service history for Lift 1 and Lift 2.",
+  eyebrow:"LIFT",title:"Lift service activity",
+  cards:[
+   ["Lift 1 and Lift 2","Choose the lift to review its service records."],
+   ["Service types","Review planned maintenance, callouts, repairs and investigations."],
+   ["Service matrix","Use the year and monthly matrix to review completed work, issues, critical events and investigations."]
+  ]
+ },
+ hvac:{
+  description:"HVAC — review cooling tower, water treatment and Legionella service records.",
+  eyebrow:"HVAC",title:"HVAC service records",
+  cards:[
+   ["Cooling tower","Review the cooling tower service and inspection records."],
+   ["Water treatment","Review water treatment service records."],
+   ["Legionella","Review Legionella-related service records and reports."]
+  ]
+ },
+ fire:{
+  description:"Fire — review monthly and 6-monthly fire inspection records.",
+  eyebrow:"FIRE",title:"Fire service records",
+  cards:[
+   ["Monthly checks","Review the monthly fire inspection record."],
+   ["6-monthly checks","Review the 6-monthly inspection record."],
+   ["Attachments","Open the report to review the uploaded service documents."]
+  ]
+ },
+ garage:{
+  description:"Garage — review Roller Shutter and Sectional Door service records.",
+  eyebrow:"GARAGE",title:"Garage service records",
+  cards:[
+   ["Roller Shutter","Review service records for the roller shutter."],
+   ["Sectional Door","Review service records for the sectional garage door."]
+  ]
+ }
 };
+function renderServiceGuideTab(selected){
+ const config=serviceGuideTabs[selected]||serviceGuideTabs.overview;
+ const description=document.getElementById("serviceGuideTabDescription");
+ const content=document.getElementById("serviceGuideTabContent");
+ if(description)description.textContent=config.description;
+ if(content){
+  content.innerHTML='<div class="service-guide-detail-head"><div><span>'+config.eyebrow+'</span><strong>'+config.title+'</strong></div><p>'+config.description+'</p></div><div class="service-guide-detail-grid">'+
+   config.cards.map(card=>'<div class="service-guide-detail-card '+selected+'"><b>'+card[0]+'</b><span>'+card[1]+'</span></div>').join('')+
+   '</div>';
+ }
+}
 document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
  button.addEventListener('click',()=>{
   const selected=button.dataset.guideServiceTab;
@@ -48,10 +99,9 @@ document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
    tab.classList.toggle('active',active);
    tab.setAttribute('aria-selected',String(active));
   });
-  const description=document.getElementById('serviceGuideTabDescription');
-  if(description)description.textContent=serviceGuideDescriptions[selected]||serviceGuideDescriptions.overview;
+  renderServiceGuideTab(selected);
  });
 });
-
+renderServiceGuideTab("overview");
 
 renderLang();
