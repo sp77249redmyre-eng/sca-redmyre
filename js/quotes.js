@@ -1246,6 +1246,12 @@ function renderOnHoldQuotes(quotes) {
 
   const projects = Object.values(projectMap);
 
+  // Keep project-level priority and hold-date ordering unchanged.
+  // Within each On Hold project, show contractor quotations from lowest to highest amount.
+  projects.forEach(group => {
+    group.sort((a, b) => Number(a.amount || 0) - Number(b.amount || 0));
+  });
+
   // Priority always takes precedence; within each priority, older holds appear first.
   const getProjectPriorityRank = group => {
     const priority = String(parseComment(group[0]?.comment)?.priority || 'Normal').trim().toLowerCase();
