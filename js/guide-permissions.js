@@ -92,7 +92,16 @@ function makeGuideLink(link, label) {
   const anchor = document.createElement('a');
   anchor.className = 'menu-item';
   anchor.href = link;
-  anchor.textContent = label;
+  anchor.style.textDecoration = 'none';
+
+  const icon = document.createElement('span');
+  icon.className = 'ico';
+  icon.textContent = '📘';
+
+  const text = document.createElement('span');
+  text.textContent = label;
+
+  anchor.append(icon, text);
   return anchor;
 }
 
@@ -217,9 +226,16 @@ export async function syncGuidePermissions(_supabase, role) {
 
     const heading = document.createElement('div');
     heading.className = 'menu-group-title ' + groupStyleClass(groupInfo.label);
+    const icon = document.createElement('span');
+    const groupName = String(groupInfo.label || '').toUpperCase();
+    icon.textContent = groupName.includes('BUILDING') ? '🏠'
+      : groupName.includes('OPERAT') ? '📊'
+      : groupName.includes('GUIDE') ? '📘'
+      : '⚙️';
+
     const label = document.createElement('span');
     label.textContent = groupInfo.label;
-    heading.append(label);
+    heading.append(icon, label);
     group.append(heading);
 
     groupInfo.entries.forEach(entry => {
