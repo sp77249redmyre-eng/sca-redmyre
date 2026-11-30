@@ -153,7 +153,7 @@ function makeGenericGuidePanel(target, label, page, groupLabel, href, role) {
   return panel;
 }
 
-export async function syncGuidePermissions(_supabase, role) {
+export async function syncGuidePermissions(supabase, sessionRole) {
   const sidebar = document.querySelector('#appSidebar .sb-nav');
   const guideMenu = document.querySelector('.guide-menu');
   const guideContent = document.querySelector('.guide-content');
@@ -164,6 +164,36 @@ export async function syncGuidePermissions(_supabase, role) {
   }
 
   const currentPage = (window.location.pathname.split('/').pop() || '').replace('.html', '');
+
+  // The guide must reflect the role it documents, not the role of the
+  // administrator who may be opening it to review the content.
+  const guideRole = currentPage === 'guide-owner' ? 'owner'
+    : currentPage === 'guide-tenant' ? 'tenant'
+    : currentPage === 'guide-committee'
+      ? (sessionRole === 'observer' ? 'observer' : 'committee')
+      : sessionRole;
+
+  let allowedPages = new Set();
+  if (guideRole === 'admin') {
+    allowedPages = new Set(Object.keys(GUIDE_TARGET_BY_PAGE));
+  } else {
+    const { data, error } = await supabase
+      .from('sidebar_permissions')
+      .select('page, allowed')
+      .eq('role', guideRole);
+
+    if (error) {
+      console.error('[guide-permissions] Could not load permissions for guide role:', guideRole, error);
+      return false;
+    }
+
+    allowedPages = new Set(
+      (data || [])
+        .filter(row => row.allowed === true)
+        .map(row => row.page)
+    );
+  }
+
   const oldActive = guideMenu.querySelector('.menu-item.active[data-target]')?.dataset.target || '';
 
   const oldButtons = new Map(
@@ -180,11 +210,17 @@ export async function syncGuidePermissions(_supabase, role) {
   const groups = [];
 
   sidebar.querySelectorAll('.nav-group').forEach(navGroup => {
+    // Admin-only links must never appear in an Owner, Tenant or Committee guide.
+    if (navGroup.classList.contains('nav-admin-only')) return;
     if (navGroup.style.display === 'none') return;
 
     const groupLabel = navGroup.querySelector('.nav-group-label')?.textContent?.trim() || 'BMS';
     const links = [...navGroup.querySelectorAll('.nav-item[data-page]')]
-      .filter(link => link.style.display !== 'none' && link.closest('.nav-group') === navGroup);
+      .filter(link =>
+        link.style.display !== 'none' &&
+        link.closest('.nav-group') === navGroup &&
+        allowedPages.has(link.dataset.page)
+      );
 
     if (!links.length) return;
 
@@ -203,18 +239,21 @@ export async function syncGuidePermissions(_supabase, role) {
     if (entries.length) groups.push({label: groupLabel, entries});
   });
 
-  // Remove guide sections for pages the live BMS sidebar does not show.
+  // Hide any detailed guide panel whose underlying BMS page is not allowed
+  // for the role this guide represents.
   existingPanels.forEach((panel, target) => {
     const page = Object.keys(GUIDE_TARGET_BY_PAGE)
       .find(key => GUIDE_TARGET_BY_PAGE[key] === target);
-    if (page && !visiblePages.has(page)) {
+
+    if (page && !allowedPages.has(page)) {
       panel.style.display = 'none';
+      panel.classList.add('hidden');
     } else {
       panel.style.display = '';
     }
   });
 
-  // Rebuild the guide menu in the same group order as the live BMS sidebar.
+  // Rebuild the guide navigation in the same group order as the shared BMS sidebar.
   guideMenu.querySelectorAll('.menu-group').forEach(group => group.remove());
 
   const validTargets = new Set();
@@ -226,6 +265,7 @@ export async function syncGuidePermissions(_supabase, role) {
 
     const heading = document.createElement('div');
     heading.className = 'menu-group-title ' + groupStyleClass(groupInfo.label);
+
     const icon = document.createElement('span');
     const groupName = String(groupInfo.label || '').toUpperCase();
     icon.textContent = groupName.includes('BUILDING') ? '🏠'
@@ -241,10 +281,10 @@ export async function syncGuidePermissions(_supabase, role) {
     groupInfo.entries.forEach(entry => {
       const {page, label: itemLabel, href} = entry;
 
-      // Do not repeat the guide page that the user is already reading.
+      // Do not repeat the guide page currently being read.
       if (page === currentPage) return;
 
-      // Other role guides are real sidebar destinations, not local guide panels.
+      // Other role guides appear only if the documented role has permission.
       if (page.startsWith('guide-')) {
         group.append(makeGuideLink(href, itemLabel));
         return;
@@ -267,7 +307,7 @@ export async function syncGuidePermissions(_supabase, role) {
 
       let panel = existingPanels.get(target);
       if (!panel) {
-        panel = makeGenericGuidePanel(target, itemLabel, page, groupInfo.label, href, role);
+        panel = makeGenericGuidePanel(target, itemLabel, page, groupInfo.label, href, guideRole);
         guideContent.append(panel);
         existingPanels.set(target, panel);
       }
@@ -277,7 +317,6 @@ export async function syncGuidePermissions(_supabase, role) {
     if (group.children.length > 1) guideMenu.append(group);
   });
 
-  // Hide stale guide sections and remove their menu buttons.
   guideMenu.querySelectorAll('.menu-item[data-target]').forEach(item => {
     item.style.display = validTargets.has(item.dataset.target) ? '' : 'none';
   });
@@ -289,12 +328,14 @@ export async function syncGuidePermissions(_supabase, role) {
     }
   });
 
-  // Keep the currently selected panel when it remains available; otherwise use
-  // the first page in the real sidebar.
-  let activeTarget = visibleButtonTargets.includes(oldActive) ? oldActive : visibleButtonTargets[0];
+  const activeTarget = visibleButtonTargets.includes(oldActive)
+    ? oldActive
+    : visibleButtonTargets[0];
+
   guideMenu.querySelectorAll('.menu-item[data-target]').forEach(item => {
     item.classList.toggle('active', item.dataset.target === activeTarget);
   });
+
   guideContent.querySelectorAll('.guide-panel[id]').forEach(panel => {
     if (panel.id !== 'install') panel.classList.add('hidden');
   });
@@ -309,6 +350,11 @@ export async function syncGuidePermissions(_supabase, role) {
     pageCount.textContent = (visibleButtonTargets.length + installCount) + ' PAGES';
   }
 
-  console.info('[guide-permissions] Guide navigation synced with live sidebar:', [...visiblePages]);
+  console.info('[guide-permissions] Guide synced:', {
+    guideRole,
+    allowedPages: [...allowedPages],
+    visiblePages: [...visiblePages]
+  });
+
   return true;
 }
