@@ -246,9 +246,20 @@ export async function syncGuidePermissions(supabase, sessionRole) {
   );
 
   const existingPanels = new Map(
-    [...guideContent.querySelectorAll('.guide-panel[id]')]
+    [...document.querySelectorAll('.guide-content .guide-panel[id]')]
       .map(panel => [panel.id, panel])
   );
+
+  // Prefer the full, hand-built Service Reports guide panel over any
+  // automatically generated placeholder for the same target.
+  const detailedServicePanel = [...document.querySelectorAll('.guide-panel#service')]
+    .find(panel => panel.querySelector('.service-guide-card'));
+  if (detailedServicePanel) {
+    existingPanels.set('service', detailedServicePanel);
+    document.querySelectorAll('.guide-panel#service').forEach(panel => {
+      if (panel !== detailedServicePanel) panel.remove();
+    });
+  }
 
   const visiblePages = new Set();
   const groups = [];
@@ -350,9 +361,22 @@ export async function syncGuidePermissions(supabase, sessionRole) {
       visibleButtonTargets.push(target);
 
       let panel = existingPanels.get(target);
-      if (!panel) {
+
+      if (target === 'service') {
+        const detailed = [...document.querySelectorAll('.guide-panel#service')]
+          .find(candidate => candidate.querySelector('.service-guide-card'));
+        if (detailed) panel = detailed;
+      }
+
+      if (!panel && target !== 'service') {
         panel = makeGenericGuidePanel(target, itemLabel, page, groupInfo.label, href, guideRole);
         guideContent.append(panel);
+        existingPanels.set(target, panel);
+      }
+
+      if (panel && target === 'service') {
+        panel.style.display = '';
+        panel.classList.remove('hidden');
         existingPanels.set(target, panel);
       }
       panel.style.display = '';
