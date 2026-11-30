@@ -1,89 +1,298 @@
-// Keep role-guide menus aligned with the live BMS sidebar permissions.
-const GUIDE_PERMISSION_BY_TARGET = Object.freeze({
+// Build the role guide navigation from the same sidebar that initLayout has
+// already filtered for the signed-in user. This keeps the guide in sync with
+// the exact links and group order shown in the live BMS sidebar.
+const GUIDE_TARGET_BY_PAGE = Object.freeze({
   announcements: 'announcements',
-  requests: 'complaints',
-  ac: 'hvac',
+  complaints: 'requests',
+  hvac: 'ac',
   parking: 'parking',
   emergency: 'emergency',
   quotes: 'quotes',
   works: 'works',
-  completed: 'reports',
-  cost: 'cost-dashboard',
-  service: 'service-reports'
+  reports: 'completed',
+  'cost-dashboard': 'cost',
+  history: 'history',
+  'service-reports': 'service',
+  documents: 'documents',
+  occupants: 'occupants',
+  building: 'building',
+  signboard: 'signboard',
+  users: 'users',
+  system: 'system'
 });
 
-export async function syncGuidePermissions(supabase, role) {
-  const menuItems = [...document.querySelectorAll('.guide-menu .menu-item[data-target]')];
-  const panels = [...document.querySelectorAll('.guide-panel[id]')];
+const GUIDE_ICONS = Object.freeze({
+  announcements: '📢',
+  complaints: '📬',
+  hvac: '❄️',
+  parking: '🚗',
+  emergency: '📞',
+  quotes: '💰',
+  works: '🔧',
+  reports: '✓',
+  'cost-dashboard': '💹',
+  history: '🌡️',
+  'service-reports': '🧾',
+  documents: '📁',
+  occupants: '🏢',
+  building: '🏠',
+  signboard: '📺',
+  users: '👥',
+  system: '⚙️'
+});
 
-  let allowedPages;
+const GUIDE_DESCRIPTIONS = Object.freeze({
+  building: 'View the building overview and current building information.',
+  history: 'Review building-wide A/C temperature request history and trends.',
+  documents: 'Open the building documents and records available to your role.',
+  occupants: 'View occupant details and suite information.',
+  signboard: 'Manage the digital directory and building display content.',
+  users: 'Review user accounts and access information.',
+  system: 'Review building system settings and connected services.'
+});
 
-  if (role === 'admin') {
-    allowedPages = new Set(Object.values(GUIDE_PERMISSION_BY_TARGET));
-  } else {
-    const { data, error } = await supabase
-      .from('sidebar_permissions')
-      .select('page, allowed')
-      .eq('role', role);
+function groupStyleClass(label) {
+  const value = String(label || '').toLowerCase();
+  if (value.includes('building')) return 'building';
+  if (value.includes('operat')) return 'operations';
+  return 'other';
+}
 
-    if (error) {
-      console.error('[guide-permissions] Could not load sidebar permissions:', error);
-      allowedPages = new Set();
-    } else {
-      allowedPages = new Set(
-        (data || [])
-          .filter(row => row.allowed === true)
-          .map(row => row.page)
-      );
+function makeGuideMenuButton(target, label, page) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'menu-item';
+  button.dataset.target = target;
+
+  const icon = document.createElement('span');
+  icon.className = 'ico';
+  icon.textContent = GUIDE_ICONS[page] || '📄';
+
+  const text = document.createElement('span');
+  text.textContent = label;
+
+  button.append(icon, text);
+  button.addEventListener('click', () => {
+    if (typeof window.showPanel === 'function') {
+      window.showPanel(target);
+      return;
     }
+
+    document.querySelectorAll('.guide-panel').forEach(panel => panel.classList.add('hidden'));
+    document.getElementById(target)?.classList.remove('hidden');
+    document.querySelectorAll('.guide-menu .menu-item[data-target]').forEach(item => {
+      item.classList.toggle('active', item.dataset.target === target);
+    });
+  });
+
+  return button;
+}
+
+function makeGuideLink(link, label) {
+  const anchor = document.createElement('a');
+  anchor.className = 'menu-item';
+  anchor.href = link;
+  anchor.textContent = label;
+  return anchor;
+}
+
+function makeGenericGuidePanel(target, label, page, groupLabel, href, role) {
+  const panel = document.createElement('div');
+  panel.className = 'guide-panel hidden';
+  panel.id = target;
+
+  const card = document.createElement('div');
+  card.className = 'section-card';
+  card.style.marginTop = '0';
+
+  const top = document.createElement('div');
+  top.className = 'section-top';
+
+  const titleWrap = document.createElement('div');
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  tag.textContent = groupLabel || 'BMS';
+  const heading = document.createElement('h3');
+  heading.textContent = label;
+  const description = document.createElement('p');
+  description.textContent = GUIDE_DESCRIPTIONS[page] ||
+    'This page is available in your BMS sidebar. Open it to view the current information and tools for this section.';
+  titleWrap.append(tag, heading, description);
+
+  const rolePill = document.createElement('span');
+  rolePill.className = 'role-pill';
+  rolePill.textContent = String(role || '').toUpperCase() || 'AVAILABLE';
+
+  top.append(titleWrap, rolePill);
+
+  const body = document.createElement('div');
+  body.className = 'section-body';
+
+  const note = document.createElement('p');
+  note.textContent = 'This item is included in the sidebar for your role. The live page contains the current records and available actions.';
+
+  const open = document.createElement('a');
+  open.href = href || '#';
+  open.className = 'guide-open-page';
+  open.textContent = 'Open ' + label + ' in BMS';
+  open.target = '_blank';
+  open.rel = 'noopener noreferrer';
+
+  body.append(note, open);
+  card.append(top, body);
+  panel.append(card);
+  return panel;
+}
+
+export async function syncGuidePermissions(_supabase, role) {
+  const sidebar = document.querySelector('#appSidebar .sb-nav');
+  const guideMenu = document.querySelector('.guide-menu');
+  const guideContent = document.querySelector('.guide-content');
+
+  if (!sidebar || !guideMenu || !guideContent) {
+    console.error('[guide-permissions] The live sidebar or guide navigation was not found.');
+    return false;
   }
 
-  const isPageAllowed = target => {
-    const page = GUIDE_PERMISSION_BY_TARGET[target];
-    return !page || allowedPages.has(page);
-  };
+  const currentPage = (window.location.pathname.split('/').pop() || '').replace('.html', '');
+  const oldActive = guideMenu.querySelector('.menu-item.active[data-target]')?.dataset.target || '';
 
-  menuItems.forEach(item => {
-    item.style.display = isPageAllowed(item.dataset.target) ? '' : 'none';
+  const oldButtons = new Map(
+    [...guideMenu.querySelectorAll('.menu-item[data-target]')]
+      .map(item => [item.dataset.target, item])
+  );
+
+  const existingPanels = new Map(
+    [...guideContent.querySelectorAll('.guide-panel[id]')]
+      .map(panel => [panel.id, panel])
+  );
+
+  const visiblePages = new Set();
+  const groups = [];
+
+  sidebar.querySelectorAll('.nav-group').forEach(navGroup => {
+    if (navGroup.style.display === 'none') return;
+
+    const groupLabel = navGroup.querySelector('.nav-group-label')?.textContent?.trim() || 'BMS';
+    const links = [...navGroup.querySelectorAll('.nav-item[data-page]')]
+      .filter(link => link.style.display !== 'none' && link.closest('.nav-group') === navGroup);
+
+    if (!links.length) return;
+
+    const entries = [];
+    links.forEach(link => {
+      const page = link.dataset.page;
+      if (!page) return;
+      visiblePages.add(page);
+      entries.push({
+        page,
+        label: link.querySelector('.nav-label')?.textContent?.trim() || link.textContent.trim(),
+        href: link.getAttribute('href') || '#'
+      });
+    });
+
+    if (entries.length) groups.push({label: groupLabel, entries});
   });
 
-  panels.forEach(panel => {
-    const page = GUIDE_PERMISSION_BY_TARGET[panel.id];
-    if (page) panel.style.display = allowedPages.has(page) ? '' : 'none';
-  });
-
-  document.querySelectorAll('.guide-menu .menu-group').forEach(group => {
-    const hasVisibleItem = [...group.querySelectorAll('.menu-item')]
-      .some(item => item.style.display !== 'none');
-    group.style.display = hasVisibleItem ? '' : 'none';
-  });
-
-  const visibleItems = menuItems.filter(item => item.style.display !== 'none');
-  const activeItem = menuItems.find(item => item.classList.contains('active'));
-
-  if (!activeItem || activeItem.style.display === 'none') {
-    document.querySelectorAll('.guide-panel').forEach(panel => panel.classList.add('hidden'));
-    menuItems.forEach(item => item.classList.remove('active'));
-
-    const nextItem = visibleItems[0];
-    if (nextItem) {
-      const nextPanel = document.getElementById(nextItem.dataset.target);
-      if (nextPanel) nextPanel.classList.remove('hidden');
-      nextItem.classList.add('active');
+  // Remove guide sections for pages the live BMS sidebar does not show.
+  existingPanels.forEach((panel, target) => {
+    const page = Object.keys(GUIDE_TARGET_BY_PAGE)
+      .find(key => GUIDE_TARGET_BY_PAGE[key] === target);
+    if (page && !visiblePages.has(page)) {
+      panel.style.display = 'none';
     } else {
-      const installPanel = document.getElementById('install');
-      if (installPanel) installPanel.classList.remove('hidden');
+      panel.style.display = '';
     }
+  });
+
+  // Rebuild the guide menu in the same group order as the live BMS sidebar.
+  guideMenu.querySelectorAll('.menu-group').forEach(group => group.remove());
+
+  const validTargets = new Set();
+  const visibleButtonTargets = [];
+
+  groups.forEach(groupInfo => {
+    const group = document.createElement('div');
+    group.className = 'menu-group';
+
+    const heading = document.createElement('div');
+    heading.className = 'menu-group-title ' + groupStyleClass(groupInfo.label);
+    const label = document.createElement('span');
+    label.textContent = groupInfo.label;
+    heading.append(label);
+    group.append(heading);
+
+    groupInfo.entries.forEach(entry => {
+      const {page, label: itemLabel, href} = entry;
+
+      // Do not repeat the guide page that the user is already reading.
+      if (page === currentPage) return;
+
+      // Other role guides are real sidebar destinations, not local guide panels.
+      if (page.startsWith('guide-')) {
+        group.append(makeGuideLink(href, itemLabel));
+        return;
+      }
+
+      const target = GUIDE_TARGET_BY_PAGE[page] || ('auto-' + page);
+      validTargets.add(target);
+
+      let button = oldButtons.get(target);
+      if (!button) {
+        button = makeGuideMenuButton(target, itemLabel, page);
+      } else {
+        const labelNode = [...button.children].find(node => !node.classList.contains('ico'));
+        if (labelNode) labelNode.textContent = itemLabel;
+      }
+
+      button.style.display = '';
+      group.append(button);
+      visibleButtonTargets.push(target);
+
+      let panel = existingPanels.get(target);
+      if (!panel) {
+        panel = makeGenericGuidePanel(target, itemLabel, page, groupInfo.label, href, role);
+        guideContent.append(panel);
+        existingPanels.set(target, panel);
+      }
+      panel.style.display = '';
+    });
+
+    if (group.children.length > 1) guideMenu.append(group);
+  });
+
+  // Hide stale guide sections and remove their menu buttons.
+  guideMenu.querySelectorAll('.menu-item[data-target]').forEach(item => {
+    item.style.display = validTargets.has(item.dataset.target) ? '' : 'none';
+  });
+
+  existingPanels.forEach((panel, target) => {
+    if (target !== 'install' && !validTargets.has(target)) {
+      panel.style.display = 'none';
+      panel.classList.add('hidden');
+    }
+  });
+
+  // Keep the currently selected panel when it remains available; otherwise use
+  // the first page in the real sidebar.
+  let activeTarget = visibleButtonTargets.includes(oldActive) ? oldActive : visibleButtonTargets[0];
+  guideMenu.querySelectorAll('.menu-item[data-target]').forEach(item => {
+    item.classList.toggle('active', item.dataset.target === activeTarget);
+  });
+  guideContent.querySelectorAll('.guide-panel[id]').forEach(panel => {
+    if (panel.id !== 'install') panel.classList.add('hidden');
+  });
+
+  if (activeTarget) {
+    document.getElementById(activeTarget)?.classList.remove('hidden');
   }
 
   const pageCount = document.querySelector('.guide-page-count');
   if (pageCount) {
-    const visiblePanelCount = panels.filter(panel => {
-      const page = GUIDE_PERMISSION_BY_TARGET[panel.id];
-      return !page || allowedPages.has(page);
-    }).length;
-    pageCount.textContent = visiblePanelCount + ' PAGES';
+    const installCount = existingPanels.has('install') ? 1 : 0;
+    pageCount.textContent = (visibleButtonTargets.length + installCount) + ' PAGES';
   }
 
+  console.info('[guide-permissions] Guide navigation synced with live sidebar:', [...visiblePages]);
   return true;
 }
