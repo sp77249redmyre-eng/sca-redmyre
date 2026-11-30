@@ -90,7 +90,7 @@ function renderServiceGuideTab(selected){
  const config=serviceGuideTabs[selected]||serviceGuideTabs.overview;
  const description=document.getElementById("serviceGuideTabDescription");
  const content=document.getElementById("serviceGuideTabContent");
- if(description)description.textContent=config.description;
+ if(description){description.textContent=config.description;description.dataset.serviceTab=selected;}
  if(content){
   content.innerHTML='<div class="service-guide-detail-head"><div><span>'+config.eyebrow+'</span><strong>'+config.title+'</strong></div><p>'+config.description+'</p></div><div class="service-guide-detail-grid">'+
    config.cards.map(card=>'<div class="service-guide-detail-card '+selected+'"><b>'+card[0]+'</b><span>'+card[1]+'</span></div>').join('')+
@@ -109,5 +109,37 @@ document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
  });
 });
 renderServiceGuideTab("overview");
+
+
+/* Quote guide tabs and vendor comparison — static guide demo only. */
+document.querySelectorAll("[data-qguide-tab]").forEach(button=>{
+  button.addEventListener("click",()=>{
+    const selected=button.dataset.qguideTab;
+    document.querySelectorAll("[data-qguide-tab]").forEach(tab=>{
+      const active=tab===button;
+      tab.classList.toggle("active",active);
+      tab.setAttribute("aria-selected",String(active));
+    });
+    document.querySelectorAll("[data-qguide-pane]").forEach(pane=>{
+      pane.hidden=pane.dataset.qguidePane!==selected;
+    });
+  });
+});
+document.querySelectorAll("[data-qguide-vendor]").forEach(button=>{
+  button.addEventListener("click",()=>{
+    document.querySelectorAll("[data-qguide-vendor]").forEach(card=>{
+      const active=card===button;
+      card.classList.toggle("selected",active);
+      const tick=card.querySelector(".qguide-vendor-check");
+      const hint=card.querySelector(".qguide-vendor-info small");
+      if(tick)tick.textContent=active?"✓":"○";
+      if(hint)hint.textContent=active?"Selected vendor":"Select to compare";
+    });
+    const name=document.getElementById("qguideVendorName");
+    const amount=document.getElementById("qguideVendorAmount");
+    if(name)name.textContent=button.dataset.qguideVendor;
+    if(amount)amount.textContent=button.dataset.qguideAmount;
+  });
+});
 
 renderLang();

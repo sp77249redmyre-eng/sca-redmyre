@@ -84,7 +84,7 @@ function renderServiceGuideTab(selected){
  const config=serviceGuideTabs[selected]||serviceGuideTabs.overview;
  const description=document.getElementById("serviceGuideTabDescription");
  const content=document.getElementById("serviceGuideTabContent");
- if(description)description.textContent=config.description;
+ if(description){description.textContent=config.description;description.dataset.serviceTab=selected;}
  if(content){
   content.innerHTML='<div class="service-guide-detail-head"><div><span>'+config.eyebrow+'</span><strong>'+config.title+'</strong></div><p>'+config.description+'</p></div><div class="service-guide-detail-grid">'+
    config.cards.map(card=>'<div class="service-guide-detail-card '+selected+'"><b>'+card[0]+'</b><span>'+card[1]+'</span></div>').join('')+
