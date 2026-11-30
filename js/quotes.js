@@ -1852,10 +1852,13 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     viewBtn.innerHTML = '<span>View Details</span>';
     const detailsDiv = document.createElement('div');
     detailsDiv.className = 'vendor-details';
+    // Notes / Internal are rich text from Quill (stored as HTML) — render as HTML, same as the
+    // real list (see renderPendingQuotes ~line 654). Category/Priority are plain text — escape them.
     const mkLine = (label, val) => '<div class="detail-line"><span class="detail-label">' + label + '</span><span>' + escHtml(val) + '</span></div>';
+    const mkHtmlLine = (label, html) => '<div class="detail-line"><span class="detail-label">' + label + '</span><span>' + html + '</span></div>';
     detailsDiv.innerHTML =
-      mkLine('Notes:', q.notes || '—') +
-      mkLine('Internal:', qParsed.note || '—') +
+      mkHtmlLine('Notes:', q.notes || '—') +
+      mkHtmlLine('Internal:', qParsed.note || '—') +
       mkLine('Category:', q.category || qParsed.category || '—') +
       mkLine('Priority:', qParsed.priority || '—') +
       '<div class="detail-line"><span class="detail-label">Files:</span></div>' +
