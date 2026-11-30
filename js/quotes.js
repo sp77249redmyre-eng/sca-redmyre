@@ -1776,7 +1776,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
   const overlay = document.createElement('div');
   overlay.setAttribute('data-quotes-review', '1');
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:32px 16px';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px';
   overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
 
   const closeBtn = document.createElement('button');
@@ -1787,7 +1787,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
   const wrap = document.createElement('div');
   wrap.id = 'currentVotingList';
-  wrap.style.cssText = 'width:100%;max-width:1200px';
+  wrap.style.cssText = 'width:100%;max-width:1760px';
 
   const banner = document.createElement('div');
   banner.style.cssText = 'background:#fff3cd;border:1.5px solid #f0c75e;color:#7a5600;border-radius:10px;padding:12px 18px;margin-bottom:14px;font-size:14px;font-weight:700';
