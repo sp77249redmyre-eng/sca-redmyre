@@ -368,7 +368,7 @@ export async function syncGuidePermissions(supabase, sessionRole) {
         if (detailed) panel = detailed;
       }
 
-      if (!panel && target !== 'service') {
+      if (!panel) {
         panel = makeGenericGuidePanel(target, itemLabel, page, groupInfo.label, href, guideRole);
         guideContent.append(panel);
         existingPanels.set(target, panel);
