@@ -1149,7 +1149,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     // Insert the result row at the TOP of the voting section (before Voting Status)
     votingSection.insertBefore(resultRow, votingSection.firstChild);
 
-    // Layout (display only): left = vendors + discussion, right = vote panel
+    // Layout (display only): left = vote panel, right = vendor compare; discussion spans full width below both.
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
@@ -1158,7 +1158,6 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const qcDisc = document.createElement('div'); qcDisc.className = 'qc-discuss';
       [commTitle, thread, inputTitle].forEach(n => qcDisc.appendChild(n));
       const ia = votingSection.querySelector(':scope > .input-area'); if (ia) qcDisc.appendChild(ia);
-      qcMain.appendChild(qcDisc);
       votingSection.classList.add('qc-side');
       if (isDraft) {
         votingSection.classList.add('qc-draft');
@@ -1168,6 +1167,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       }
       qcBody.appendChild(qcMain); qcBody.appendChild(votingSection);
       card.appendChild(qcBody);
+      card.appendChild(qcDisc);
     }
     if (useProjectAccordion && isVoting) {
       const accordionBody = document.createElement('div');
