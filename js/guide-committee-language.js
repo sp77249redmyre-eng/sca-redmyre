@@ -143,3 +143,14 @@ document.querySelectorAll("[data-qguide-vendor]").forEach(button=>{
 });
 
 renderLang();
+
+/* Three expanded quote details for side-by-side guide comparison. */
+
+document.querySelectorAll("[data-qguide-tab]").forEach(button=>button.addEventListener("click",()=>{
+ const selected=button.dataset.qguideTab;
+ document.querySelectorAll("[data-qguide-tab]").forEach(tab=>{const active=tab===button;tab.classList.toggle("active",active);tab.setAttribute("aria-selected",String(active))});
+ document.querySelectorAll("[data-qguide-pane]").forEach(pane=>{pane.hidden=pane.dataset.qguidePane!==selected});
+}));
+document.querySelectorAll("[data-qguide-vendor]").forEach(card=>card.addEventListener("click",()=>{
+ document.querySelectorAll("[data-qguide-vendor]").forEach(other=>{const active=other===card;other.classList.toggle("selected",active);const mark=other.querySelector(".qguide-selected-mark"),tag=other.querySelector(".qguide-vendor-tag");if(mark)mark.textContent=active?"✓":"○";if(tag)tag.textContent=active?"SELECTED FOR VOTING":"COMPARE OFFER"});
+}));

@@ -614,7 +614,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         const details = vendorItem.querySelector('.vendor-details');
         if (!details) return;
         const opened = details.classList.toggle('show');
-        if (opened) closeOtherDetails();
+        // Keep other vendor detail panels open for side-by-side comparison.
         vendorHeader.classList.toggle('is-open', opened);
         viewBtn.classList.toggle('is-open', opened);
         viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
@@ -627,7 +627,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         const details = vendorItem.querySelector('.vendor-details');
         if (!details) return;
         const opened = details.classList.toggle('show');
-        if (opened) closeOtherDetails();
+        // Keep other vendor detail panels open for side-by-side comparison.
         vendorHeader.classList.toggle('is-open', opened);
         viewBtn.classList.toggle('is-open', opened);
         viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
