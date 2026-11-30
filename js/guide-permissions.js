@@ -105,6 +105,50 @@ function makeGuideLink(link, label) {
   return anchor;
 }
 
+function makeInstallMenuGroup() {
+  const group = document.createElement('div');
+  group.className = 'menu-group install-menu-group';
+
+  const heading = document.createElement('div');
+  heading.className = 'menu-group-title other';
+
+  const icon = document.createElement('span');
+  icon.textContent = '📱';
+
+  const label = document.createElement('span');
+  label.textContent = 'HELP';
+  heading.append(icon, label);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'menu-item';
+  button.dataset.target = 'install';
+
+  const buttonIcon = document.createElement('span');
+  buttonIcon.className = 'ico';
+  buttonIcon.textContent = '📱';
+
+  const buttonText = document.createElement('span');
+  buttonText.textContent = 'Install BMS on Phone';
+
+  button.append(buttonIcon, buttonText);
+  button.addEventListener('click', () => {
+    if (typeof window.showPanel === 'function') {
+      window.showPanel('install');
+      return;
+    }
+
+    document.querySelectorAll('.guide-panel').forEach(panel => panel.classList.add('hidden'));
+    document.getElementById('install')?.classList.remove('hidden');
+    document.querySelectorAll('.guide-menu .menu-item').forEach(item => {
+      item.classList.toggle('active', item.dataset.target === 'install');
+    });
+  });
+
+  group.append(heading, button);
+  return group;
+}
+
 function makeGenericGuidePanel(target, label, page, groupLabel, href, role) {
   const panel = document.createElement('div');
   panel.className = 'guide-panel hidden';
@@ -318,7 +362,7 @@ export async function syncGuidePermissions(supabase, sessionRole) {
   });
 
   guideMenu.querySelectorAll('.menu-item[data-target]').forEach(item => {
-    item.style.display = validTargets.has(item.dataset.target) ? '' : 'none';
+    item.style.display = item.dataset.target === 'install' || validTargets.has(item.dataset.target) ? '' : 'none';
   });
 
   existingPanels.forEach((panel, target) => {
@@ -327,6 +371,9 @@ export async function syncGuidePermissions(supabase, sessionRole) {
       panel.classList.add('hidden');
     }
   });
+
+  // Keep the phone-install guide visible for every role, regardless of permissions.
+  guideMenu.append(makeInstallMenuGroup());
 
   const activeTarget = visibleButtonTargets.includes(oldActive)
     ? oldActive
