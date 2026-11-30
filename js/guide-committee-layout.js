@@ -1,6 +1,6 @@
 
 import { initLayout } from '/js/layout.js';
-import { syncGuidePermissions } from '/js/guide-permissions.js?v=20261130-1452';
+import { syncGuidePermissions } from '/js/guide-permissions.js?v=20261130-2045';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 await syncGuidePermissions(ctx.supabase, ctx.role);
