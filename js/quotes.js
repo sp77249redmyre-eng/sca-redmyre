@@ -633,22 +633,22 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         selectBtn.setAttribute('aria-pressed', String(isSelected));
         selectBtn.setAttribute('aria-label', (isSelected ? 'Selected vendor: ' : 'Select vendor: ') + (q.vendor || 'vendor'));
 
-        if (isSelected) {
-          selectBtn.textContent = '✓ SELECTED';
-          selectBtn.disabled = true;
-          selectBtn.title = 'This is your selected vendor. Choose another vendor to change your selection before voting.';
-        } else if (role !== 'committee') {
+        if (role !== 'committee') {
           selectBtn.textContent = 'COMMITTEE ONLY';
           selectBtn.disabled = true;
           selectBtn.title = 'Only Committee members can select a vendor.';
         } else if (isLocked) {
-          selectBtn.textContent = 'VOTING CLOSED';
+          selectBtn.textContent = isSelected ? '✓ SELECTED' : 'VOTING CLOSED';
           selectBtn.disabled = true;
           selectBtn.title = 'Voting is closed for this project.';
         } else if (userAlreadyVoted) {
-          selectBtn.textContent = 'CHANGE VOTE FIRST';
+          selectBtn.textContent = isSelected ? '✓ SELECTED' : 'CHANGE VOTE FIRST';
           selectBtn.disabled = true;
           selectBtn.title = 'Select Change Vote before changing your vendor selection.';
+        } else if (isSelected) {
+          selectBtn.textContent = '✓ SELECTED';
+          selectBtn.disabled = false;
+          selectBtn.title = 'Click again to clear this vendor selection.';
         } else {
           selectBtn.textContent = 'SELECT VENDOR';
           selectBtn.disabled = false;
@@ -658,7 +658,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         selectBtn.onclick = (e) => {
           e.stopImmediatePropagation();
           if (selectBtn.disabled) return;
-          doUpsert(projectKey, { selected_quote_id: quoteId }, selectBtn, 'SELECT VENDOR');
+          const nextSelection = isSelected ? null : quoteId;
+          doUpsert(
+            projectKey,
+            { selected_quote_id: nextSelection },
+            selectBtn,
+            isSelected ? 'CLEAR SELECTION' : 'SELECT VENDOR'
+          );
         };
         vendorMetaRow.appendChild(selectBtn);
       }
