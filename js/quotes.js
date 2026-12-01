@@ -1793,120 +1793,287 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
   const overlay = document.createElement('div');
   overlay.setAttribute('data-quotes-review', '1');
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.55);display:flex;flex-direction:column;align-items:stretch;overflow:auto;padding:12px';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,27,51,.72);display:flex;flex-direction:column;align-items:stretch;overflow:auto;padding:14px;box-sizing:border-box';
   overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
 
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.textContent = '✕ Cancel';
-  closeBtn.style.cssText = 'position:sticky;top:0;margin:0 0 12px auto;display:block;background:#0f1b33;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer';
-  closeBtn.onclick = () => overlay.remove();
+  const previewBar = document.createElement('div');
+  previewBar.style.cssText = 'position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;width:100%;max-width:1600px;box-sizing:border-box;margin:0 auto 12px;padding:13px 16px;background:#fff8e7;border:1px solid #f2d28b;border-radius:12px;box-shadow:0 4px 18px rgba(15,27,51,.16)';
+  const previewText = document.createElement('div');
+  previewText.style.cssText = 'display:flex;flex-direction:column;gap:3px;min-width:220px;flex:1';
+  previewText.innerHTML = '<strong style="font-size:13px;font-weight:900;letter-spacing:.04em;color:#805500">COMMITTEE VOTING PREVIEW</strong><span style="font-size:12px;color:#765f35">This is how the committee will see the project after it is sent. Nothing has been sent yet.</span>';
+  previewBar.appendChild(previewText);
+
+  const previewActions = document.createElement('div');
+  previewActions.style.cssText = 'display:flex;align-items:center;gap:9px;flex-wrap:wrap';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.textContent = 'Cancel';
+  cancelBtn.style.cssText = 'padding:10px 17px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155;font-size:13px;font-weight:800;cursor:pointer';
+  cancelBtn.onclick = () => overlay.remove();
+
+  const sendBtn = document.createElement('button');
+  sendBtn.type = 'button';
+  sendBtn.className = 'send-btn';
+  sendBtn.textContent = 'Send to Committee';
+  sendBtn.style.cssText = 'padding:10px 18px;min-height:39px';
+  sendBtn.onclick = async () => {
+    const ok = await sendToCommittee(group, sendBtn, projectKey);
+    if (ok) overlay.remove();
+  };
+  previewActions.appendChild(cancelBtn);
+  previewActions.appendChild(sendBtn);
+  previewBar.appendChild(previewActions);
 
   const wrap = document.createElement('div');
   wrap.id = 'currentVotingList';
-  wrap.style.cssText = 'width:100%;max-width:none';
-
-  const banner = document.createElement('div');
-  banner.style.cssText = 'background:#fff3cd;border:1.5px solid #f0c75e;color:#7a5600;border-radius:10px;padding:12px 18px;margin-bottom:14px;font-size:14px;font-weight:700';
-  banner.textContent = '👁 Check everything below (click View Details on each vendor). Nothing is sent until you press "Send to Committee".';
-
-  const catNumClass = {'General':'pnum-blue','HVAC':'pnum-amber','Fire':'pnum-red','Electrical':'pnum-yellow','Security':'pnum-purple','Plumbing':'pnum-teal','Lift':'pnum-green','Legal':'pnum-pink','Other':'pnum-gray'}[category] || 'pnum-gray';
+  wrap.style.cssText = 'width:100%;max-width:1600px;margin:0 auto';
 
   const card = document.createElement('div');
   card.className = 'project-card';
   card.setAttribute('data-cat', category || 'General');
 
+  // Use the same project header as CURRENT VOTING and ON HOLD.
   const header = document.createElement('div');
-  header.className = 'project-header';
-  header.innerHTML = '<div class="project-header-left">' +
-    '<span class="pnum ' + catNumClass + '">01</span>' +
-    '<div style="width:36px;height:36px;border-radius:10px;background:#f1f5f9"></div>' +
-    '<div><span class="project-title">' + escHtml(projectName || 'Project') + '</span>' +
-    '<span class="project-meta">' + escHtml(category || 'General') + ' · ' + group.length + ' vendor' + (group.length !== 1 ? 's' : '') + '</span></div></div>' +
-    '<span class="voting-badge" style="background:#fef3c7;color:#92400e">REVIEW BEFORE SENDING</span>';
-  card.appendChild(header);
+  const priorityValue = String(priority || 'Normal').trim().toLowerCase();
+  const priorityClass = ['urgent', 'high', 'normal'].includes(priorityValue) ? priorityValue : 'normal';
+  const priorityLabel = priorityClass.toUpperCase();
+  const prioritySymbol = priorityClass === 'urgent' ? '!' : priorityClass === 'high' ? '↑↑' : '○';
+  header.className = 'project-header onhold-list-row current-voting-list-row';
+  header.style.cursor = 'default';
+  header.innerHTML = '<span class="project-header-left onhold-header-left">' +
+    '<span class="onhold-project-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.75h9l5 5v11.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1.5Z"/><path d="M14 3.75v5h5M8 13h8M8 16.5h8"/></svg></span>' +
+    '<span class="onhold-project-heading"><span class="onhold-project-name">' + escHtml(projectName || 'Project') + '</span>' +
+    '<span class="onhold-meta"><span>' + escHtml(category || 'General') + '</span><span class="onhold-meta-dot">·</span><span>' + group.length + ' contractor quotation' + (group.length === 1 ? '' : 's') + '</span></span></span></span>' +
+    '<span class="onhold-row-right">' +
+    '<span class="onhold-project-fact onhold-priority-fact onhold-priority-fact-' + priorityClass + '"><span>PRIORITY</span><strong><span class="onhold-priority-badge onhold-priority-' + priorityClass + '"><span class="onhold-priority-symbol" aria-hidden="true">' + prioritySymbol + '</span>' + priorityLabel + '</span></strong></span>' +
+    '<span class="onhold-status-pill current-voting-status-pill">VOTING</span></span>';
 
-  const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
-  const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
+  const projectContent = document.createElement('div');
+  projectContent.className = 'current-voting-project-content';
+  projectContent.hidden = false;
 
-  const stepTitle = document.createElement('div');
-  stepTitle.className = 'step-title';
-  stepTitle.innerHTML = '<span class="step-num">1</span>Quotes (' + group.length + ') · Choose a vendor';
-  if (group.length > 1) qcMain.appendChild(stepTitle);
+  const qcBody = document.createElement('div');
+  qcBody.className = 'qc-body';
+  const qcMain = document.createElement('div');
+  qcMain.className = 'qc-main';
 
   const isMulti = group.length > 1;
+  if (isMulti) {
+    const stepTitle = document.createElement('div');
+    stepTitle.className = 'step-title';
+    stepTitle.innerHTML = '<span class="step-num">1</span>Quotes (' + group.length + ') · Choose a vendor';
+    qcMain.appendChild(stepTitle);
+  }
+
   const vendorList = document.createElement('div');
   vendorList.className = 'vendor-list' + (isMulti ? ' multi-vendor-voting' : '');
+  let selectedPreviewQuoteId = isMulti ? null : (group[0]?.id || null);
+  const previewVendorItems = [];
 
   group.forEach(q => {
     const qParsed = parseComment(q.comment);
+    const files = Array.isArray(qParsed.files) ? qParsed.files : [];
     const item = document.createElement('div');
-    item.className = 'vendor-item';
+    item.className = 'vendor-item' + (!isMulti ? ' is-selected' : '');
+
     const vendorHeader = document.createElement('div');
-    vendorHeader.className = 'vendor-header';
-    const submittedDate = q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' }) : '';
+    vendorHeader.className = 'vendor-header' + (!isMulti ? ' hdr-selected' : '');
+
     const vendorContent = document.createElement('div');
     vendorContent.className = 'vendor-content';
+    const submittedDate = q.created_at
+      ? new Date(q.created_at).toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' })
+      : '';
+    const quoteFileReference = files.map(file => (file.name || '').match(/\bQ[- ]?\d{3,}\b/i)?.[0].replace(/\s/g, '-')).find(Boolean) || '';
+    const quoteReference = q.quote_number || q.quotation_number || q.reference ||
+      qParsed.quote_number || qParsed.quotation_number || qParsed.reference || quoteFileReference;
     vendorContent.innerHTML =
+      (!isMulti ? '<span class="vendor-selected-tag">✓ SELECTED</span>' : '') +
       '<div class="vendor-name">' + escHtml(q.vendor || 'Unknown Vendor') + '</div>' +
-      (isMulti && submittedDate ? '<div class="vendor-quote-date">' + escHtml(submittedDate) + '</div>' : '') +
+      (isMulti && (quoteReference || submittedDate)
+        ? '<div class="vendor-quote-date">' + (quoteReference ? 'Quote: ' + escHtml(quoteReference) : '') +
+          (quoteReference && submittedDate ? ' · ' : '') + (submittedDate ? escHtml(submittedDate) : '') + '</div>'
+        : '') +
       '<div class="vendor-meta-row"><div class="vendor-amount">$' + Number(q.amount || 0).toLocaleString('en-AU') + ' + GST</div></div>';
     vendorHeader.appendChild(vendorContent);
 
     const statusDiv = document.createElement('div');
     statusDiv.className = 'vendor-status';
+    let radio = null;
     if (isMulti) {
-      const radio = document.createElement('input');
-      radio.type = 'radio'; radio.disabled = true; radio.className = 'vendor-choice-radio';
+      radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'quote-preview-choice-' + projectKey;
+      radio.className = 'vendor-choice-radio';
+      radio.checked = false;
+      radio.setAttribute('aria-label', 'Preview selection: ' + (q.vendor || 'vendor'));
       statusDiv.appendChild(radio);
     }
     vendorHeader.appendChild(statusDiv);
-    item.appendChild(vendorHeader);
 
     const viewBtn = document.createElement('button');
     viewBtn.type = 'button';
     viewBtn.className = 'btn-view-details';
-    viewBtn.innerHTML = '<span>View Details</span>';
+    viewBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>View Details</span>';
+
     const detailsDiv = document.createElement('div');
     detailsDiv.className = 'vendor-details';
-    // Notes / Internal are rich text from Quill (stored as HTML) — render as HTML, same as the
-    // real list (see renderPendingQuotes ~line 654).
-    const mkLine = (label, val) => '<div class="detail-line"><span class="detail-label">' + label + '</span><span>' + escHtml(val) + '</span></div>';
-    const mkHtmlLine = (label, html) => '<div class="detail-line"><span class="detail-label">' + label + '</span><span>' + html + '</span></div>';
-    detailsDiv.innerHTML =
-      mkHtmlLine('Notes:', q.notes || '—') +
-      mkHtmlLine('Internal:', qParsed.note || '—') +
-      '<div class="detail-line"><span class="detail-label">Files:</span></div>' +
-      '<div style="color:#94a3b8;font-size:13px;padding:0 0 4px">' + ((qParsed.files || []).length ? (qParsed.files.length + ' file(s) attached') : 'No files attached') + '</div>';
-    viewBtn.onclick = () => {
-      const opened = !detailsDiv.classList.contains('show');
-      detailsDiv.classList.toggle('show', opened);
+    const notesLine = document.createElement('div');
+    notesLine.className = 'detail-line';
+    notesLine.innerHTML = '<span class="detail-label">Notes:</span><span>' + (q.notes || '—') + '</span>';
+    detailsDiv.appendChild(notesLine);
+
+    const internalLine = document.createElement('div');
+    internalLine.className = 'detail-line';
+    internalLine.innerHTML = '<span class="detail-label">Internal:</span><span>' + (qParsed.note || '—') + '</span>';
+    detailsDiv.appendChild(internalLine);
+
+    const filesLine = document.createElement('div');
+    filesLine.className = 'detail-line';
+    filesLine.innerHTML = '<span class="detail-label">Files:</span>';
+    if (files.length) {
+      const fileWrap = document.createElement('div');
+      fileWrap.className = 'detail-files attachment-grid';
+      files.forEach(file => {
+        const fileLink = document.createElement('a');
+        fileLink.className = 'detail-file-link attachment-card';
+        fileLink.href = '#';
+        const ext = (file.name || '').split('.').pop().toLowerCase();
+        const fileBadge = ext === 'pdf' ? 'PDF'
+          : ['doc','docx'].includes(ext) ? 'WORD'
+          : ['xls','xlsx'].includes(ext) ? 'XLS'
+          : ['jpg','jpeg','png','gif','webp','svg'].includes(ext) ? 'IMG' : 'FILE';
+        const badgeClass = fileBadge.toLowerCase();
+        const sizeLabel = file.size ? Math.round(Number(file.size) / 1024).toLocaleString('en-AU') + ' KB' : '';
+        fileLink.innerHTML = '<span class="attachment-badge attachment-badge-' + badgeClass + '">' + fileBadge + '</span>' +
+          '<span class="attachment-info"><span class="attachment-name">' + escHtml(file.name || 'Attachment') + '</span>' +
+          '<span class="attachment-size">' + escHtml(sizeLabel) + '</span></span><span class="attachment-open">OPEN ↗</span>';
+        fileLink.onclick = event => event.preventDefault();
+        fileWrap.appendChild(fileLink);
+      });
+      detailsDiv.appendChild(filesLine);
+      detailsDiv.appendChild(fileWrap);
+    } else {
+      filesLine.appendChild(document.createTextNode(' No files attached'));
+      detailsDiv.appendChild(filesLine);
+    }
+
+    const toggleDetails = () => {
+      const opened = detailsDiv.classList.toggle('show');
+      vendorHeader.classList.toggle('is-open', opened);
+      viewBtn.classList.toggle('is-open', opened);
       viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
     };
+    viewBtn.onclick = event => { event.stopPropagation(); toggleDetails(); };
+    vendorHeader.onclick = event => {
+      if (event.target.closest('button,input,label')) return;
+      toggleDetails();
+    };
+
+    item.appendChild(vendorHeader);
     item.appendChild(viewBtn);
     item.appendChild(detailsDiv);
     vendorList.appendChild(item);
+    previewVendorItems.push({ quote: q, item, vendorHeader, vendorContent, radio });
   });
+
+  let updatePreviewVoteActions;
+  const updatePreviewSelection = () => {
+    previewVendorItems.forEach(({ quote, item, vendorHeader, vendorContent, radio }) => {
+      const selected = quote.id === selectedPreviewQuoteId;
+      item.classList.toggle('is-selected', selected);
+      vendorHeader.classList.toggle('hdr-selected', selected);
+      if (radio) radio.checked = selected;
+      let tag = vendorContent.querySelector('.vendor-selected-tag');
+      if (selected && !tag) {
+        tag = document.createElement('span');
+        tag.className = 'vendor-selected-tag';
+        tag.textContent = '✓ SELECTED';
+        vendorContent.insertBefore(tag, vendorContent.firstChild);
+      } else if (!selected && tag) {
+        tag.remove();
+      }
+    });
+    if (updatePreviewVoteActions) updatePreviewVoteActions();
+  };
+  previewVendorItems.forEach(({ quote, radio }) => {
+    if (radio) radio.addEventListener('change', () => {
+      selectedPreviewQuoteId = quote.id;
+      updatePreviewSelection();
+    });
+  });
+
   qcMain.appendChild(vendorList);
 
   const votingSection = document.createElement('div');
   votingSection.className = 'voting-section qc-side';
-  votingSection.innerHTML =
-    '<div class="step-title step-vote"><span class="step-num">2</span>Ready to send?</div>' +
-    '<div style="color:#64748b;font-size:13px;margin-bottom:16px;line-height:1.5">This sends a real email and push notification to the committee and opens voting. This cannot be undone from here.</div>';
 
-  const sendBtn = document.createElement('button');
-  sendBtn.type = 'button';
-  sendBtn.className = 'send-btn';
-  sendBtn.style.cssText = 'width:100%;margin-bottom:20px';
-  sendBtn.textContent = 'Send to Committee';
-  sendBtn.onclick = async () => {
-    const ok = await sendToCommittee(group, sendBtn, projectKey);
-    if (ok) overlay.remove();
+  const resultRow = document.createElement('div');
+  resultRow.className = 'result-row';
+  const resultBox = document.createElement('div');
+  resultBox.className = 'result-box result-pending';
+  resultBox.textContent = 'RESULT: PENDING';
+  resultRow.appendChild(resultBox);
+  votingSection.appendChild(resultRow);
+
+  const voteTitle = document.createElement('div');
+  voteTitle.className = 'section-title';
+  voteTitle.innerHTML = 'Voting Status' +
+    '<span class="tally-inline"><span class="tally-pill" style="background:#dcfce7;color:#166534">0</span>' +
+    '<span class="tally-pill" style="background:#fee2e2;color:#991b1b">0</span>' +
+    '<span class="tally-pill" style="background:#fef3c7;color:#92400e">0</span></span>';
+  votingSection.appendChild(voteTitle);
+
+  const voteTop = document.createElement('div');
+  voteTop.className = 'vote-top';
+  const tallyBox = document.createElement('div');
+  tallyBox.className = 'tally-box';
+  const tallyRow = (cls, label, need) =>
+    '<div class="meter m-' + cls + '"><div class="m-row"><span class="m-name">' + label + '</span>' +
+    '<span class="m-count"><b>0</b> of ' + need + ' needed</span></div>' +
+    '<div class="m-track"><div class="m-fill" style="width:0%"></div></div></div>';
+  tallyBox.innerHTML = '<div class="m-lead">Not decided yet</div><div class="m-sub">' + TOTAL_VOTERS + ' of ' + TOTAL_VOTERS + ' members still to vote</div>' +
+    tallyRow('ok', 'Approve', 5) + tallyRow('hold', 'Hold', 4) + tallyRow('no', 'Decline', 5);
+  voteTop.appendChild(tallyBox);
+
+  const yourVoteWrap = document.createElement('div');
+  yourVoteWrap.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap';
+  const step2 = document.createElement('div');
+  step2.className = 'step-title step-vote';
+  const myVoteBanner = document.createElement('div');
+  myVoteBanner.style.cssText = 'padding:6px 12px;background:#fee2e2;border:1.5px solid #dc2626;border-radius:8px;font-size:13px;font-weight:800;color:#7f1d1d;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.02em;width:auto';
+  myVoteBanner.textContent = 'YOU HAVE NOT VOTED YET';
+  yourVoteWrap.appendChild(step2);
+  yourVoteWrap.appendChild(myVoteBanner);
+  const previewVoteActions = document.createElement('div');
+  previewVoteActions.className = 'preview-vote-actions';
+  previewVoteActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+  yourVoteWrap.appendChild(previewVoteActions);
+
+  updatePreviewVoteActions = () => {
+    const selected = selectedPreviewQuoteId ? group.find(q => q.id === selectedPreviewQuoteId) : null;
+    step2.innerHTML = '<span class="step-num">2</span>Your vote' + (selected ? ' on ' + escHtml(selected.vendor || 'Selected vendor') : '');
+    previewVoteActions.innerHTML = '';
+    if (selected) {
+      ['approve','hold','decline'].forEach(type => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-action btn-' + type;
+        btn.disabled = true;
+        btn.title = 'Voting is disabled in preview mode.';
+        btn.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+        previewVoteActions.appendChild(btn);
+      });
+    }
   };
-  votingSection.appendChild(sendBtn);
+  voteTop.appendChild(yourVoteWrap);
+  votingSection.appendChild(voteTop);
 
-  votingSection.insertAdjacentHTML('beforeend', '<div class="roster-title">Will notify</div>');
+  const rosterTitle = document.createElement('div');
+  rosterTitle.className = 'roster-title';
+  rosterTitle.textContent = 'Votes so far';
+  votingSection.appendChild(rosterTitle);
+
   const voteGrid = document.createElement('div');
   voteGrid.className = 'voting-grid';
   if (committeeMembers.length) {
@@ -1927,21 +2094,59 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   }
   votingSection.appendChild(voteGrid);
 
-  qcBody.appendChild(qcMain);
-  qcBody.appendChild(votingSection);
-  card.appendChild(qcBody);
-
   const qcDisc = document.createElement('div');
   qcDisc.className = 'qc-discuss';
-  qcDisc.innerHTML = '<div class="section-title">Discussion</div><div style="color:#94a3b8;text-align:center;padding:10px;font-size:13px">No comments yet</div>';
-  card.appendChild(qcDisc);
+  const commTitle = document.createElement('div');
+  commTitle.className = 'section-title';
+  commTitle.textContent = 'Discussion';
+  const thread = document.createElement('div');
+  thread.className = 'pc-thread';
+  thread.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:10px;font-size:13px">No comments yet</div>';
+  const inputTitle = document.createElement('div');
+  inputTitle.className = 'section-title';
+  inputTitle.textContent = 'Add Comment';
+  const inputArea = document.createElement('div');
+  inputArea.className = 'input-area';
+  const editor = document.createElement('div');
+  editor.className = 'preview-comment-editor';
+  editor.textContent = 'Type your comment...';
+  editor.style.cssText = 'min-height:84px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#94a3b8;font-size:14px;line-height:1.5';
+  const submitRow = document.createElement('div');
+  submitRow.className = 'submit-row';
+  const commentBtn = document.createElement('button');
+  commentBtn.type = 'button';
+  commentBtn.className = 'submit-btn';
+  commentBtn.disabled = true;
+  commentBtn.textContent = 'Send';
+  commentBtn.title = 'Comments are disabled in preview mode.';
+  submitRow.appendChild(commentBtn);
+  inputArea.appendChild(editor);
+  inputArea.appendChild(submitRow);
+  qcDisc.appendChild(commTitle);
+  qcDisc.appendChild(thread);
+  qcDisc.appendChild(inputTitle);
+  qcDisc.appendChild(inputArea);
 
-  wrap.appendChild(banner);
-  wrap.appendChild(closeBtn);
+  const previewFooter = document.createElement('div');
+  previewFooter.style.cssText = 'padding:12px 18px 16px;border-top:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.28);color:#6b7d94;font-size:12px;font-weight:600;text-align:center';
+  previewFooter.textContent = 'PREVIEW ONLY — Voting and comments are disabled. Cancel to return, or Send to Committee to start the real voting round.';
+
+  qcBody.appendChild(qcMain);
+  qcBody.appendChild(votingSection);
+  projectContent.appendChild(qcBody);
+  projectContent.appendChild(qcDisc);
+  card.appendChild(header);
+  card.appendChild(projectContent);
+  card.appendChild(previewFooter);
+
   wrap.appendChild(card);
+  overlay.appendChild(previewBar);
   overlay.appendChild(wrap);
   document.body.appendChild(overlay);
+
+  updatePreviewSelection();
 }
+
 
 // Send Draft or On Hold project → Committee voting
 // Returns true on a successful send, false otherwise (cancelled, blocked, or failed) —
