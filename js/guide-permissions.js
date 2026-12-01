@@ -407,13 +407,14 @@ export async function syncGuidePermissions(supabase, sessionRole) {
     item.classList.toggle('active', item.dataset.target === activeTarget);
   });
 
+  // Set the display state directly as well as the hidden class.
+  // This prevents page CSS from exposing inactive guide panels.
   guideContent.querySelectorAll('.guide-panel[id]').forEach(panel => {
-    if (panel.id !== 'install') panel.classList.add('hidden');
+    const active = panel.id === activeTarget;
+    panel.classList.toggle('hidden', !active);
+    panel.style.setProperty('display', active ? 'block' : 'none', 'important');
+    panel.setAttribute('aria-hidden', String(!active));
   });
-
-  if (activeTarget) {
-    document.getElementById(activeTarget)?.classList.remove('hidden');
-  }
 
   const pageCount = document.querySelector('.guide-page-count');
   if (pageCount) {
