@@ -139,6 +139,21 @@
 @keyframes hvac-flow-kf{to{left:110%}}
 .hvac-live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;margin-right:6px;vertical-align:middle;animation:hvac-live-kf 1.3s ease-in-out infinite}
 @keyframes hvac-live-kf{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.5)}50%{opacity:.55;box-shadow:0 0 0 4px rgba(34,197,94,0)}}
+.hvac-gauge-needle{transform-box:fill-box;transform-origin:center bottom;animation:hvac-needle-cool-kf 1.4s ease-in-out infinite}
+.hvac-gauge-needle.heat{animation-name:hvac-needle-heat-kf}
+@keyframes hvac-needle-cool-kf{0%,100%{transform:rotate(-62deg)}50%{transform:rotate(-8deg)}}
+@keyframes hvac-needle-heat-kf{0%,100%{transform:rotate(8deg)}50%{transform:rotate(62deg)}}
+/* This needle is a functional "is it actually running" status indicator, not
+   decorative motion — keep it animating even when Windows/the browser is set
+   to reduce motion, instead of asking residents or staff to change that
+   OS-wide setting just so this one icon moves. */
+@media (prefers-reduced-motion: reduce){
+  .hvac-gauge-needle{animation-duration:1.4s !important;animation-iteration-count:infinite !important;animation-play-state:running !important;animation-name:hvac-needle-cool-kf !important}
+  .hvac-gauge-needle.heat{animation-name:hvac-needle-heat-kf !important}
+  .hvac-live-dot{animation-duration:1.3s !important;animation-iteration-count:infinite !important;animation-play-state:running !important}
+  .hvac-step-line.is-flow:after{animation-duration:1.1s !important;animation-iteration-count:infinite !important;animation-play-state:running !important}
+  .hvac-step-pulse{animation-duration:1.6s !important;animation-iteration-count:infinite !important;animation-play-state:running !important}
+}
 .hvac-temp-line{font-size:18px;font-weight:700;flex-shrink:0;margin-left:auto;align-self:center}
 .hvac-temp-current{color:#334155}
 .hvac-temp-arrow{margin:0 8px;color:#64748b;font-weight:400}
@@ -2916,16 +2931,15 @@ function updateAdjustingDom(reqId, key) {
 // 'heat' (orange, needle sweeps right). Pure SVG/CSS, no fabricated data.
 function hvacGaugeIcon(px, dir) {
   const color = dir === 'heat' ? '#f59e0b' : '#54b6ff';
-  const from = dir === 'heat' ? 15 : -55;
-  const mid = dir === 'heat' ? 55 : -15;
-  const w = Math.round(px * 0.74), h = Math.round(px * 0.56);
+  // Needle rotation is driven by CSS (.hvac-gauge-needle / .heat keyframes),
+  // not SMIL <animateTransform> — CSS lets us force the animation to keep
+  // running with !important under @media (prefers-reduced-motion: reduce),
+  // so the icon doesn't depend on anyone's Windows/browser motion setting.
   return '<span class="hvac-gauge-wrap" style="width:' + px + 'px;height:' + px + 'px">' +
-    '<svg viewBox="0 0 42 32" width="' + w + '" height="' + h + '" aria-hidden="true">' +
-      '<path d="M 9 29 A 13 13 0 0 1 33 29" fill="none" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/>' +
-      '<line x1="21" y1="26" x2="21" y2="13" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round">' +
-        '<animateTransform attributeName="transform" type="rotate" values="' + from + ' 21 26;' + mid + ' 21 26;' + from + ' 21 26" dur="1.6s" repeatCount="indefinite"/>' +
-      '</line>' +
-      '<circle cx="21" cy="26" r="2.1" fill="' + color + '"/>' +
+    '<svg viewBox="0 0 42 42" width="' + px + '" height="' + px + '" aria-hidden="true">' +
+      '<path d="M 7 32 A 16 16 0 0 1 35 32" fill="none" stroke="' + color + '" stroke-width="4" stroke-linecap="round"/>' +
+      '<line class="hvac-gauge-needle' + (dir === 'heat' ? ' heat' : '') + '" x1="21" y1="29" x2="21" y2="11" stroke="' + color + '" stroke-width="3.2" stroke-linecap="round"></line>' +
+      '<circle cx="21" cy="29" r="2.6" fill="' + color + '"/>' +
     '</svg>' +
   '</span>';
 }
@@ -2948,12 +2962,12 @@ function renderStepsTimelineHtml(r) {
     const active = idx === currentIndex;
     const isGaugeStep = idx === 2;
     const circleStyle = (active && isGaugeStep)
-      ? 'background:#11233f;box-shadow:0 0 0 4px ' + (dir === 'heat' ? '#f59e0b' : '#54b6ff') + '33'
+      ? 'width:44px;height:44px;background:#11233f;box-shadow:0 0 0 4px ' + (dir === 'heat' ? '#f59e0b' : '#54b6ff') + '33'
       : active
         ? 'background:' + step.color + ';box-shadow:0 0 0 4px ' + step.color + '33'
         : done ? 'background:#2563eb' : '';
     const icon = (active && isGaugeStep)
-      ? hvacGaugeIcon(20, dir)
+      ? hvacGaugeIcon(30, dir)
       : done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
     const label = (isGaugeStep && done) ? 'Adjusted' : (isGaugeStep && active) ? (dir === 'cool' ? 'Cooling' : 'Heating') : step.label;
 
@@ -2993,12 +3007,12 @@ function renderStepsHtml(r) {
     const active = idx === currentIndex;
     const isGaugeStep = idx === 2;
     const circleStyle = (active && isGaugeStep)
-      ? `background:#11233f;box-shadow:0 0 0 4px ${dir === 'heat' ? '#f59e0b' : '#54b6ff'}33`
+      ? `width:44px;height:44px;background:#11233f;box-shadow:0 0 0 4px ${dir === 'heat' ? '#f59e0b' : '#54b6ff'}33`
       : active
         ? `background:${step.color};box-shadow:0 0 0 4px ${step.color}33`
         : done ? 'background:#2563eb' : '';
     const icon = (active && isGaugeStep)
-      ? hvacGaugeIcon(20, dir)
+      ? hvacGaugeIcon(30, dir)
       : done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
     const label = (isGaugeStep && done) ? 'Adjusted' : (isGaugeStep && active) ? (dir === 'cool' ? 'Cooling' : 'Heating') : step.label;
     let timeText = '';
@@ -3030,7 +3044,7 @@ function renderStepsHtml(r) {
     const stageWord = dir === 'cool' ? 'Cooling' : 'Heating';
     banner = `
       <div class="hvac-step-banner is-amber">
-        <div class="hvac-step-banner-icon">${hvacGaugeIcon(28, dir)}</div>
+        <div class="hvac-step-banner-icon">${hvacGaugeIcon(40, dir)}</div>
         <div class="hvac-step-banner-body">
           <div class="hvac-step-banner-title"><span class="hvac-live-dot"></span>${stageWord} HVAC${targetTxt}…</div>
           <div class="hvac-step-banner-sub">The system is ${dir === 'cool' ? 'lowering' : 'raising'} the temperature. This may take a few minutes.</div>
