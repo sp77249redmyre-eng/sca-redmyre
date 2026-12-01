@@ -1200,7 +1200,11 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
             if (otherBody === accordionBody) return;
             otherBody.hidden = true;
             const otherHeader = otherBody.parentElement?.querySelector('.current-voting-project-toggle');
-            if (otherHeader) otherHeader.setAttribute('aria-expanded', 'false');
+            if (otherHeader) {
+              otherHeader.setAttribute('aria-expanded', 'false');
+              const otherChevron = otherHeader.querySelector('.onhold-row-chevron');
+              if (otherChevron) otherChevron.textContent = '⌄';
+            }
           });
 
           document.querySelectorAll('#onHoldList .onhold-project-details').forEach(otherDetails => {
@@ -1217,6 +1221,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
         accordionBody.hidden = !opened;
         header.setAttribute('aria-expanded', String(opened));
+        const chevron = header.querySelector('.onhold-row-chevron');
+        if (chevron) chevron.textContent = opened ? '⌃' : '⌄';
       };
       header.onclick = toggleProject;
       header.onkeydown = (event) => {
@@ -1317,7 +1323,11 @@ function renderOnHoldQuotes(quotes) {
         document.querySelectorAll('#currentVotingList .current-voting-project-content').forEach(otherBody => {
           otherBody.hidden = true;
           const otherHeader = otherBody.parentElement?.querySelector('.current-voting-project-toggle');
-          if (otherHeader) otherHeader.setAttribute('aria-expanded', 'false');
+          if (otherHeader) {
+            otherHeader.setAttribute('aria-expanded', 'false');
+            const otherChevron = otherHeader.querySelector('.onhold-row-chevron');
+            if (otherChevron) otherChevron.textContent = '⌄';
+          }
         });
       }
 
