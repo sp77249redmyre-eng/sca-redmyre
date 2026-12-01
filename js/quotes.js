@@ -633,27 +633,45 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         selectBtn.setAttribute('aria-pressed', String(isSelected));
         selectBtn.setAttribute('aria-label', (isSelected ? 'Selected vendor: ' : 'Select vendor: ') + (q.vendor || 'vendor'));
 
-        if (role !== 'committee') {
+        if (isSelected) {
+          selectBtn.textContent = '✓ SELECTED';
+          if (role !== 'committee') {
+            selectBtn.disabled = true;
+            selectBtn.title = 'Only Committee members can change a vendor selection.';
+          } else if (isLocked) {
+            selectBtn.disabled = true;
+            selectBtn.title = 'Voting is closed for this project.';
+          } else if (userAlreadyVoted) {
+            selectBtn.disabled = true;
+            selectBtn.title = 'Select Change Vote before clearing your vendor selection.';
+          } else {
+            selectBtn.disabled = false;
+            selectBtn.title = 'Click again to clear this vendor selection.';
+          }
+        } else if (role !== 'committee') {
           selectBtn.textContent = 'COMMITTEE ONLY';
           selectBtn.disabled = true;
           selectBtn.title = 'Only Committee members can select a vendor.';
         } else if (isLocked) {
-          selectBtn.textContent = isSelected ? '✓ SELECTED' : 'VOTING CLOSED';
+          selectBtn.textContent = 'VOTING CLOSED';
           selectBtn.disabled = true;
           selectBtn.title = 'Voting is closed for this project.';
         } else if (userAlreadyVoted) {
-          selectBtn.textContent = isSelected ? '✓ SELECTED' : 'CHANGE VOTE FIRST';
+          selectBtn.textContent = 'CHANGE VOTE FIRST';
           selectBtn.disabled = true;
           selectBtn.title = 'Select Change Vote before changing your vendor selection.';
-        } else if (isSelected) {
-          selectBtn.textContent = '✓ SELECTED';
-          selectBtn.disabled = false;
-          selectBtn.title = 'Click again to clear this vendor selection.';
         } else {
           selectBtn.textContent = 'SELECT VENDOR';
           selectBtn.disabled = false;
           selectBtn.title = 'Select this vendor for your vote.';
         }
+
+        selectBtn.setAttribute(
+          'aria-label',
+          (isSelected && role === 'committee' && !isLocked && !userAlreadyVoted
+            ? 'Clear selected vendor: '
+            : isSelected ? 'Selected vendor: ' : 'Select vendor: ') + (q.vendor || 'vendor')
+        );
 
         selectBtn.onclick = (e) => {
           e.stopImmediatePropagation();
