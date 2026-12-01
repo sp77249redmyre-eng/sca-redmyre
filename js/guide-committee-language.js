@@ -154,3 +154,40 @@ document.querySelectorAll("[data-qguide-tab]").forEach(button=>button.addEventLi
 document.querySelectorAll("[data-qguide-vendor]").forEach(card=>card.addEventListener("click",()=>{
  document.querySelectorAll("[data-qguide-vendor]").forEach(other=>{const active=other===card;other.classList.toggle("selected",active);const mark=other.querySelector(".qguide-selected-mark"),tag=other.querySelector(".qguide-vendor-tag");if(mark)mark.textContent=active?"✓":"○";if(tag)tag.textContent=active?"SELECTED FOR VOTING":"COMPARE OFFER"});
 }));
+
+
+/* Quote Approvals guide demo: the SELECT VENDOR and View Details controls are illustrative only. */
+document.querySelectorAll("#quotes .qg-quote-vendor").forEach(card=>{
+ const selectButton=card.querySelector(".qg-select-vendor");
+ const detailsButton=card.querySelector(".qg-view-details");
+ if(selectButton){
+  selectButton.addEventListener("click",event=>{
+   event.stopPropagation();
+   if(selectButton.disabled)return;
+   document.querySelectorAll("#quotes .qg-quote-vendor").forEach(other=>{
+    const selected=other===card;
+    other.classList.toggle("selected",selected);
+    const tag=other.querySelector(".qg-vendor-selected");
+    const button=other.querySelector(".qg-select-vendor");
+    if(tag)tag.hidden=!selected;
+    if(button){
+     button.classList.toggle("is-selected",selected);
+     button.textContent=selected?"✓ SELECTED":"SELECT VENDOR";
+     button.disabled=selected;
+     button.setAttribute("aria-pressed",String(selected));
+    }
+   });
+  });
+ }
+ if(detailsButton){
+  detailsButton.addEventListener("click",event=>{
+   event.stopPropagation();
+   const details=document.getElementById(detailsButton.getAttribute("aria-controls"));
+   if(!details)return;
+   const opened=details.hidden;
+   details.hidden=!opened;
+   detailsButton.setAttribute("aria-expanded",String(opened));
+   detailsButton.textContent=opened?"Hide Details":"View Details";
+  });
+ }
+});
