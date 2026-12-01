@@ -1846,7 +1846,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     '<span class="onhold-meta"><span>' + escHtml(category || 'General') + '</span><span class="onhold-meta-dot">·</span><span>' + group.length + ' contractor quotation' + (group.length === 1 ? '' : 's') + '</span></span></span></span>' +
     '<span class="onhold-row-right">' +
     '<span class="onhold-project-fact onhold-priority-fact onhold-priority-fact-' + priorityClass + '"><span>PRIORITY</span><strong><span class="onhold-priority-badge onhold-priority-' + priorityClass + '"><span class="onhold-priority-symbol" aria-hidden="true">' + prioritySymbol + '</span>' + priorityLabel + '</span></strong></span>' +
-    '<span class="onhold-status-pill current-voting-status-pill">VOTING</span></span>';
+    '<span class="onhold-status-pill current-voting-status-pill">VOTING</span>' + '<span class="onhold-row-chevron">⌃</span></span>';
 
   const projectContent = document.createElement('div');
   projectContent.className = 'current-voting-project-content';
