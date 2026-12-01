@@ -1970,8 +1970,8 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
       toggleDetails();
     };
 
+    vendorContent.querySelector('.vendor-meta-row').appendChild(viewBtn);
     item.appendChild(vendorHeader);
-    item.appendChild(viewBtn);
     item.appendChild(detailsDiv);
     vendorList.appendChild(item);
     previewVendorItems.push({ quote: q, item, vendorHeader, vendorContent, radio });
