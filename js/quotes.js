@@ -543,7 +543,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
       const vendorContent = document.createElement('div');
       vendorContent.className = 'vendor-content';
-      const selectedTagHtml = (isVoting && (isSingle || isSelected)) ? '<span class="vendor-selected-tag">✓ SELECTED</span>' : '';
+      const selectedTagHtml = (isVoting && isSingle) ? '<span class="vendor-selected-tag">✓ SELECTED</span>' : '';
       const submittedDate = q.created_at
         ? new Date(q.created_at).toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' })
         : '';
@@ -609,6 +609,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const viewBtn = document.createElement('button');
       viewBtn.className = 'btn-view-details';
       viewBtn.type = 'button';
+      viewBtn.setAttribute('aria-expanded', 'false');
       viewBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>View Details</span>';
       viewBtn.onclick = (e) => {
         e.stopImmediatePropagation();
@@ -619,6 +620,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         vendorHeader.classList.toggle('is-open', opened);
         viewBtn.classList.toggle('is-open', opened);
         viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
+      viewBtn.setAttribute('aria-expanded', String(opened));
         expandedVendors[quoteId] = opened;
       };
       const vendorMetaRow = vendorContent.querySelector('.vendor-meta-row');
@@ -670,6 +672,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         vendorHeader.classList.toggle('is-open', opened);
         viewBtn.classList.toggle('is-open', opened);
         viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
+      viewBtn.setAttribute('aria-expanded', String(opened));
         expandedVendors[quoteId] = opened;
       };
 
@@ -677,11 +680,15 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
       const files = Array.isArray(qParsed.files) ? qParsed.files : [];
       const detailsDiv = document.createElement('div');
+      detailsDiv.id = 'vendor-details-' + quoteId;
+      viewBtn.setAttribute('aria-controls', detailsDiv.id);
+      viewBtn.setAttribute('aria-expanded', String(!!expandedVendors[quoteId]));
       detailsDiv.className = 'vendor-details' + (expandedVendors[quoteId] ? ' show' : '');
       if (expandedVendors[quoteId]) {
         vendorHeader.classList.add('is-open');
         viewBtn.classList.add('is-open');
         viewBtn.querySelector('span').textContent = 'Hide Details';
+        viewBtn.setAttribute('aria-expanded', 'true');
       }
       const mkLine = (label, val) => {
         const d = document.createElement('div'); d.className = 'detail-line';
@@ -2009,6 +2016,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
       vendorHeader.classList.toggle('is-open', opened);
       viewBtn.classList.toggle('is-open', opened);
       viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
+      viewBtn.setAttribute('aria-expanded', String(opened));
     };
     viewBtn.onclick = event => { event.stopPropagation(); toggleDetails(); };
     vendorHeader.onclick = event => {
@@ -2036,15 +2044,6 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
         selectBtn.textContent = selected ? '✓ SELECTED' : 'SELECT VENDOR';
         selectBtn.disabled = selected;
         selectBtn.setAttribute('aria-pressed', String(selected));
-      }
-      let tag = vendorContent.querySelector('.vendor-selected-tag');
-      if (selected && !tag) {
-        tag = document.createElement('span');
-        tag.className = 'vendor-selected-tag';
-        tag.textContent = '✓ SELECTED';
-        vendorContent.insertBefore(tag, vendorContent.firstChild);
-      } else if (!selected && tag) {
-        tag.remove();
       }
     });
     if (updatePreviewVoteActions) updatePreviewVoteActions();
