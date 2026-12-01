@@ -564,18 +564,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       statusDiv.className = 'vendor-status';
 
       if (isVoting && isMultiVendorVoting) {
-        const radio = document.createElement('input');
-        radio.type = 'radio';
-        radio.name = 'quote-choice-' + projectKey;
-        radio.className = 'vendor-choice-radio';
-        radio.checked = isSelected;
-        radio.disabled = role !== 'committee' || isLocked;
-        radio.setAttribute('aria-label', 'Select ' + (q.vendor || 'vendor'));
-        radio.addEventListener('click', e => e.stopPropagation());
-        radio.addEventListener('change', () => {
-          if (radio.checked) doUpsert(projectKey, { selected_quote_id: quoteId }, radio, '');
-        });
-        statusDiv.appendChild(radio);
+        // Multi-vendor selection is shown beside View Details below.
       } else if (isVoting) {
         if (isSingle) {
           // Single quote – auto-selected, badge already in vendor-content
@@ -603,7 +592,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
           statusDiv.appendChild(selectBtn);
         }
       }
-      vendorHeader.appendChild(statusDiv);
+      if (statusDiv.childNodes.length) vendorHeader.appendChild(statusDiv);
 
       // Show one vendor's details at a time (display only)
       const closeOtherDetails = () => {
@@ -632,7 +621,45 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         viewBtn.querySelector('span').textContent = opened ? 'Hide Details' : 'View Details';
         expandedVendors[quoteId] = opened;
       };
-      vendorContent.querySelector('.vendor-meta-row').appendChild(viewBtn);
+      const vendorMetaRow = vendorContent.querySelector('.vendor-meta-row');
+      vendorMetaRow.appendChild(viewBtn);
+
+      if (isVoting && isMultiVendorVoting) {
+        const selectBtn = document.createElement('button');
+        selectBtn.type = 'button';
+        selectBtn.className = 'btn-select-vendor' + (isSelected ? ' is-selected' : '');
+        selectBtn.setAttribute('aria-pressed', String(isSelected));
+        selectBtn.setAttribute('aria-label', (isSelected ? 'Selected vendor: ' : 'Select vendor: ') + (q.vendor || 'vendor'));
+
+        if (isSelected) {
+          selectBtn.textContent = '✓ SELECTED';
+          selectBtn.disabled = true;
+          selectBtn.title = 'This is your selected vendor. Choose another vendor to change your selection before voting.';
+        } else if (role !== 'committee') {
+          selectBtn.textContent = 'COMMITTEE ONLY';
+          selectBtn.disabled = true;
+          selectBtn.title = 'Only Committee members can select a vendor.';
+        } else if (isLocked) {
+          selectBtn.textContent = 'VOTING CLOSED';
+          selectBtn.disabled = true;
+          selectBtn.title = 'Voting is closed for this project.';
+        } else if (userAlreadyVoted) {
+          selectBtn.textContent = 'CHANGE VOTE FIRST';
+          selectBtn.disabled = true;
+          selectBtn.title = 'Select Change Vote before changing your vendor selection.';
+        } else {
+          selectBtn.textContent = 'SELECT VENDOR';
+          selectBtn.disabled = false;
+          selectBtn.title = 'Select this vendor for your vote.';
+        }
+
+        selectBtn.onclick = (e) => {
+          e.stopImmediatePropagation();
+          if (selectBtn.disabled) return;
+          doUpsert(projectKey, { selected_quote_id: quoteId }, selectBtn, 'SELECT VENDOR');
+        };
+        vendorMetaRow.appendChild(selectBtn);
+      }
 
       vendorHeader.onclick = (e) => {
         if (e.target.closest('button,input,label')) return;
@@ -944,6 +971,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
           };
           inlineActions.appendChild(btn);
         });
+      }
+
+      if (!hasVoted && !isSingle && !selectedQuote) {
+        const selectionHint = document.createElement('div');
+        selectionHint.className = 'vendor-selection-hint';
+        selectionHint.textContent = 'Select a vendor on the quote card to enable your vote.';
+        inlineActions.appendChild(selectionHint);
       }
 
       bannerWrap.appendChild(inlineActions);
@@ -1668,6 +1702,20 @@ async function doUpsert(projectId, fields, triggerBtn, btnOrigText, onSuccess) {
   if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = '…'; }
 
   try {
+    // A recorded vote locks the selected vendor until Change Vote clears both fields.
+    if (fields.selected_quote_id !== undefined && fields.vote !== null) {
+      if (role !== 'committee') {
+        showToast('Only Committee members can select a vendor.', true);
+        return;
+      }
+      const existingSelection = getUserVoteRow(projectId);
+      if (existingSelection?.vote && existingSelection.vote !== '' &&
+          fields.selected_quote_id !== existingSelection.selected_quote_id) {
+        showToast('Select Change Vote before changing your vendor selection.', true);
+        return;
+      }
+    }
+
     // Hard vote lock – re-fetch from local state, block any overwrite
     if (fields.vote !== undefined && fields.vote !== null) {
       const current = getUserVoteRow(projectId);
@@ -1899,17 +1947,15 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
     const statusDiv = document.createElement('div');
     statusDiv.className = 'vendor-status';
-    let radio = null;
+    let selectBtn = null;
     if (isMulti) {
-      radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'quote-preview-choice-' + projectKey;
-      radio.className = 'vendor-choice-radio';
-      radio.checked = false;
-      radio.setAttribute('aria-label', 'Preview selection: ' + (q.vendor || 'vendor'));
-      statusDiv.appendChild(radio);
+      selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'btn-select-vendor';
+      selectBtn.textContent = 'SELECT VENDOR';
+      selectBtn.setAttribute('aria-label', 'Preview selection: ' + (q.vendor || 'vendor'));
+      selectBtn.setAttribute('aria-pressed', 'false');
     }
-    vendorHeader.appendChild(statusDiv);
 
     const viewBtn = document.createElement('button');
     viewBtn.type = 'button';
@@ -1970,20 +2016,27 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
       toggleDetails();
     };
 
-    vendorContent.querySelector('.vendor-meta-row').appendChild(viewBtn);
+    const previewMetaRow = vendorContent.querySelector('.vendor-meta-row');
+    previewMetaRow.appendChild(viewBtn);
+    if (selectBtn) previewMetaRow.appendChild(selectBtn);
     item.appendChild(vendorHeader);
     item.appendChild(detailsDiv);
     vendorList.appendChild(item);
-    previewVendorItems.push({ quote: q, item, vendorHeader, vendorContent, radio });
+    previewVendorItems.push({ quote: q, item, vendorHeader, vendorContent, selectBtn });
   });
 
   let updatePreviewVoteActions;
   const updatePreviewSelection = () => {
-    previewVendorItems.forEach(({ quote, item, vendorHeader, vendorContent, radio }) => {
+    previewVendorItems.forEach(({ quote, item, vendorHeader, vendorContent, selectBtn }) => {
       const selected = quote.id === selectedPreviewQuoteId;
       item.classList.toggle('is-selected', selected);
       vendorHeader.classList.toggle('hdr-selected', selected);
-      if (radio) radio.checked = selected;
+      if (selectBtn) {
+        selectBtn.classList.toggle('is-selected', selected);
+        selectBtn.textContent = selected ? '✓ SELECTED' : 'SELECT VENDOR';
+        selectBtn.disabled = selected;
+        selectBtn.setAttribute('aria-pressed', String(selected));
+      }
       let tag = vendorContent.querySelector('.vendor-selected-tag');
       if (selected && !tag) {
         tag = document.createElement('span');
@@ -1996,8 +2049,10 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     });
     if (updatePreviewVoteActions) updatePreviewVoteActions();
   };
-  previewVendorItems.forEach(({ quote, radio }) => {
-    if (radio) radio.addEventListener('change', () => {
+  previewVendorItems.forEach(({ quote, selectBtn }) => {
+    if (selectBtn) selectBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      if (selectBtn.disabled) return;
       selectedPreviewQuoteId = quote.id;
       updatePreviewSelection();
     });
