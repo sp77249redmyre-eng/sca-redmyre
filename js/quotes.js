@@ -422,49 +422,59 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
     // Header
     const header = document.createElement('div');
-    header.className = 'project-header';
-    const headerLeft = document.createElement('div');
-    headerLeft.className = 'project-header-left';
-    headerLeft.innerHTML = `
-      <span class="pnum ${catNumClass}">${projectIndex_str}</span>
-      <div style="width:36px;height:36px;border-radius:10px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${catIcon}</div>
-      <div>
-        <span class="project-title">${escHtml(first.project || first.project_title || 'Project')}</span>
-        <span class="project-meta">${escHtml(cat)} · ${group.length} vendor${group.length!==1?'s':''}</span>
-        ${{Normal:'<span class="badge-priority badge-priority-normal">Normal</span>',High:'<span class="badge-priority badge-priority-high">High</span>',Urgent:'<span class="badge-priority badge-priority-urgent">Urgent</span>'}[parsed.priority||'Normal']||''}
-      </div>`;
-    header.appendChild(headerLeft);
+    if (useProjectAccordion && isVoting) {
+      const priorityValue = String(parsed.priority || 'Normal').trim().toLowerCase();
+      const priorityClass = ['urgent', 'high', 'normal'].includes(priorityValue) ? priorityValue : 'normal';
+      const priorityLabel = priorityClass.toUpperCase();
+      const prioritySymbol = priorityClass === 'urgent' ? '!' : priorityClass === 'high' ? '↑↑' : '○';
+      header.className = 'project-header onhold-list-row current-voting-list-row';
+      header.innerHTML = '<span class="project-header-left onhold-header-left">' +
+        '<span class="onhold-project-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.75h9l5 5v11.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1.5Z"/><path d="M14 3.75v5h5M8 13h8M8 16.5h8"/></svg></span>' +
+        '<span class="onhold-project-heading"><span class="onhold-project-name">' + escHtml(first.project || first.project_title || 'Project') + '</span>' +
+        '<span class="onhold-meta"><span>' + escHtml(cat) + '</span><span class="onhold-meta-dot">·</span><span>' + group.length + ' contractor quotation' + (group.length === 1 ? '' : 's') + '</span></span></span></span>' +
+        '<span class="onhold-row-right">' +
+        '<span class="onhold-project-fact onhold-priority-fact onhold-priority-fact-' + priorityClass + '"><span>PRIORITY</span><strong><span class="onhold-priority-badge onhold-priority-' + priorityClass + '"><span class="onhold-priority-symbol" aria-hidden="true">' + prioritySymbol + '</span>' + priorityLabel + '</span></strong></span>' +
+        '<span class="onhold-status-pill current-voting-status-pill">VOTING</span>' +
+        '<span class="onhold-row-chevron">⌄</span></span>';
+    } else {
+      header.className = 'project-header';
+      const headerLeft = document.createElement('div');
+      headerLeft.className = 'project-header-left';
+      headerLeft.innerHTML = `
+        <span class="pnum ${catNumClass}">${projectIndex_str}</span>
+        <div style="width:36px;height:36px;border-radius:10px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${catIcon}</div>
+        <div>
+          <span class="project-title">${escHtml(first.project || first.project_title || 'Project')}</span>
+          <span class="project-meta">${escHtml(cat)} · ${group.length} vendor${group.length!==1?'s':''}</span>
+          ${{Normal:'<span class="badge-priority badge-priority-normal">Normal</span>',High:'<span class="badge-priority badge-priority-high">High</span>',Urgent:'<span class="badge-priority badge-priority-urgent">Urgent</span>'}[parsed.priority||'Normal']||''}
+        </div>`;
+      header.appendChild(headerLeft);
 
-    const headerRight = document.createElement('div');
-    headerRight.style.cssText = 'display:flex;align-items:center;gap:10px';
+      const headerRight = document.createElement('div');
+      headerRight.style.cssText = 'display:flex;align-items:center;gap:10px';
+      if (isDraft) {
+        const badge = document.createElement('span');
+        badge.className = 'draft-badge';
+        badge.textContent = 'Draft';
+        headerRight.appendChild(badge);
+        if (role === 'admin') {
+          const reviewBtn = document.createElement('button');
+          reviewBtn.type = 'button';
+          reviewBtn.className = 'send-btn';
+          reviewBtn.textContent = '👁 Review & Send';
+          reviewBtn.title = 'Check everything first — Send to Committee is inside the review screen';
+          reviewBtn.onclick = () => openVotingPreview(group, first.project || first.project_title || 'Project', cat, parsed.priority || 'Normal', projectKey);
+          headerRight.appendChild(reviewBtn);
 
-    if (isDraft) {
-      const badge = document.createElement('span');
-      badge.className = 'draft-badge';
-      badge.textContent = 'Draft';
-      headerRight.appendChild(badge);
-      if (role === 'admin') {
-        const reviewBtn = document.createElement('button');
-        reviewBtn.type = 'button';
-        reviewBtn.className = 'send-btn';
-        reviewBtn.textContent = '👁 Review & Send';
-        reviewBtn.title = 'Check everything first — Send to Committee is inside the review screen';
-        reviewBtn.onclick = () => openVotingPreview(group, first.project || first.project_title || 'Project', cat, parsed.priority || 'Normal', projectKey);
-        headerRight.appendChild(reviewBtn);
-
-        const holdBtn = document.createElement('button');
-        holdBtn.className = 'quote-place-hold-btn';
-        holdBtn.textContent = 'Place on Hold';
-        holdBtn.onclick = () => placeProjectOnHold(group, holdBtn);
-        headerRight.appendChild(holdBtn);
+          const holdBtn = document.createElement('button');
+          holdBtn.className = 'quote-place-hold-btn';
+          holdBtn.textContent = 'Place on Hold';
+          holdBtn.onclick = () => placeProjectOnHold(group, holdBtn);
+          headerRight.appendChild(holdBtn);
+        }
       }
-    } else if (isVoting) {
-      const badge = document.createElement('span');
-      badge.className = 'voting-badge';
-      badge.textContent = 'Voting';
-      headerRight.appendChild(badge);
+      header.appendChild(headerRight);
     }
-    header.appendChild(headerRight);
     card.appendChild(header);
 
     // Admin Actions – relocated from the former Management Archive (Add Quote / Edit Project / Mark Expired)
@@ -1216,9 +1226,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         }
       };
 
-      card.removeChild(header);
-      while (card.firstChild) accordionBody.appendChild(card.firstChild);
-      card.appendChild(header);
+      // Keep the project title row at the top; only collapse the voting content below it.
+      while (header.nextSibling) accordionBody.appendChild(header.nextSibling);
       card.appendChild(accordionBody);
     }
     container.appendChild(card);
