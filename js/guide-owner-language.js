@@ -120,3 +120,29 @@ document.querySelectorAll('[data-guide-service-tab]').forEach(button=>{
 renderServiceGuideTab("overview");
 
 renderLang();
+
+
+/* Cost Guide: forward wheel input to the browser page even when the
+   pointer is over a nested visual card or table in the guide. */
+function forwardCostGuideWheelToPage(event) {
+  if (event.ctrlKey || !event.deltaY) return;
+
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !target.closest('.guide-content #cost')) return;
+
+  const root = document.scrollingElement || document.documentElement;
+  let delta = event.deltaY;
+
+  if (event.deltaMode === 1) delta *= 16;
+  else if (event.deltaMode === 2) delta *= window.innerHeight;
+
+  if (!delta) return;
+
+  event.preventDefault();
+  root.scrollTop += delta;
+}
+
+document.addEventListener('wheel', forwardCostGuideWheelToPage, {
+  capture: true,
+  passive: false
+});
