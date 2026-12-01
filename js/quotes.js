@@ -2079,11 +2079,20 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     if (updatePreviewVoteActions) updatePreviewVoteActions();
   };
   previewVendorItems.forEach(({ quote, selectBtn }) => {
-    if (selectBtn) selectBtn.addEventListener('click', event => {
+    if (!selectBtn) return;
+
+    // Bind directly to the button so toggling does not depend on bubbling.
+    selectBtn.disabled = false;
+    selectBtn.style.pointerEvents = 'auto';
+    selectBtn.onclick = event => {
+      event.preventDefault();
       event.stopPropagation();
-      selectedPreviewQuoteId = selectedPreviewQuoteId === quote.id ? null : quote.id;
+
+      selectedPreviewQuoteId =
+        selectedPreviewQuoteId === quote.id ? null : quote.id;
+
       updatePreviewSelection();
-    });
+    };
   });
 
   qcMain.appendChild(vendorList);
