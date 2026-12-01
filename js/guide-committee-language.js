@@ -6,7 +6,22 @@ function renderLang(){const s=localStorage.getItem('selectedLang')||'en';documen
 function chooseLang(c,l){setCookie('googtrans',c==='en'?'':'/en/'+c);localStorage.setItem('selectedLang',c);localStorage.setItem('selectedLangLabel',l);document.getElementById('langMenu').style.display='none';location.reload()}
 function toggleLang(){const m=document.getElementById('langMenu');m.style.display=m.style.display==='block'?'none':'block'}
 document.addEventListener('click',e=>{const s=document.querySelector('.lang');if(s&&!s.contains(e.target))document.getElementById('langMenu').style.display='none'});
-function showPanel(id){document.querySelectorAll('.guide-panel').forEach(x=>x.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.menu-item').forEach(x=>x.classList.toggle('active',x.dataset.target===id));document.querySelector('.guide-content')?.scrollTo({top:0,behavior:'smooth'})}
+function showPanel(id){
+ const target=document.getElementById(id);
+ if(!target||!target.classList.contains('guide-panel'))return false;
+ document.querySelectorAll('.guide-content .guide-panel[id]').forEach(panel=>{
+  const active=panel===target;
+  panel.classList.toggle('hidden',!active);
+  panel.style.setProperty('display',active?'block':'none','important');
+  panel.setAttribute('aria-hidden',String(!active));
+ });
+ document.querySelectorAll('.guide-menu .menu-item[data-target]').forEach(item=>{
+  item.classList.toggle('active',item.dataset.target===id);
+ });
+ window.scrollTo({top:0,behavior:'smooth'});
+ return true;
+}
+window.showPanel=showPanel;
 document.querySelectorAll('.menu-item').forEach(btn=>btn.addEventListener('click',()=>showPanel(btn.dataset.target)));
 
 
