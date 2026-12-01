@@ -2066,8 +2066,14 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
       if (selectBtn) {
         selectBtn.classList.toggle('is-selected', selected);
         selectBtn.textContent = selected ? '✓ SELECTED' : 'SELECT VENDOR';
-        selectBtn.disabled = selected;
+        selectBtn.disabled = false;
+        selectBtn.title = selected
+          ? 'Click again to clear this preview selection.'
+          : 'Select this vendor in the preview.';
         selectBtn.setAttribute('aria-pressed', String(selected));
+        selectBtn.setAttribute('aria-label',
+          (selected ? 'Clear selected preview vendor: ' : 'Select preview vendor: ') +
+          (quote.vendor || 'vendor'));
       }
     });
     if (updatePreviewVoteActions) updatePreviewVoteActions();
@@ -2075,8 +2081,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   previewVendorItems.forEach(({ quote, selectBtn }) => {
     if (selectBtn) selectBtn.addEventListener('click', event => {
       event.stopPropagation();
-      if (selectBtn.disabled) return;
-      selectedPreviewQuoteId = quote.id;
+      selectedPreviewQuoteId = selectedPreviewQuoteId === quote.id ? null : quote.id;
       updatePreviewSelection();
     });
   });
