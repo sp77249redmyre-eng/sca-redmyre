@@ -653,8 +653,6 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       };
       if(q.notes){const nd=document.createElement('div');nd.className='detail-line';nd.innerHTML='<span class="detail-label">Notes:</span><span>'+q.notes+'</span>';detailsDiv.appendChild(nd);}else{detailsDiv.appendChild(mkLine('Notes:','—'));}
       if(qParsed.note){const id=document.createElement('div');id.className='detail-line';id.innerHTML='<span class="detail-label">Internal:</span><span>'+qParsed.note+'</span>';detailsDiv.appendChild(id);}else{detailsDiv.appendChild(mkLine('Internal:','—'));}
-      detailsDiv.appendChild(mkLine('Category:', q.category || qParsed.category || '—'));
-      detailsDiv.appendChild(mkLine('Priority:', qParsed.priority || '—'));
       const filesLine = document.createElement('div'); filesLine.className = 'detail-line';
       filesLine.innerHTML = '<span class="detail-label">Files:</span>';
       if (files.length) {
