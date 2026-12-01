@@ -129,6 +129,16 @@
 .hvac-step-banner-body{flex:1 1 160px}
 .hvac-step-banner-title{margin-bottom:4px;font-size:17px}
 .hvac-step-banner-sub{font-size:14px;font-weight:400;opacity:0.9}
+/* Cooling/Heating gauge animation (replaces plain spinner/thermometer icon) */
+.hvac-gauge-wrap{border-radius:50%;background:#11233f;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.hvac-gauge-wrap svg{display:block}
+.hvac-step-line.is-flow{position:relative;overflow:hidden;background:var(--border)}
+.hvac-step-line.is-flow.hvac-flow-cool{background:linear-gradient(90deg,#1685e8,#cfe0f2)}
+.hvac-step-line.is-flow.hvac-flow-heat{background:linear-gradient(90deg,#ef4444,#f3d4d4)}
+.hvac-step-line.is-flow:after{content:"";position:absolute;top:0;left:-30%;height:100%;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);animation:hvac-flow-kf 1.1s linear infinite}
+@keyframes hvac-flow-kf{to{left:110%}}
+.hvac-live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;margin-right:6px;vertical-align:middle;animation:hvac-live-kf 1.3s ease-in-out infinite}
+@keyframes hvac-live-kf{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.5)}50%{opacity:.55;box-shadow:0 0 0 4px rgba(34,197,94,0)}}
 .hvac-temp-line{font-size:18px;font-weight:700;flex-shrink:0;margin-left:auto;align-self:center}
 .hvac-temp-current{color:#334155}
 .hvac-temp-arrow{margin:0 8px;color:#64748b;font-weight:400}
@@ -2900,6 +2910,26 @@ function updateAdjustingDom(reqId, key) {
     : '';
 }
 
+// Analog gauge animation for the "Adjusting" stage — replaces the old spinner/
+// thermometer so cooling vs heating is distinguishable by needle direction and
+// color, not just a generic spin. dir: 'cool' (blue, needle sweeps left) or
+// 'heat' (orange, needle sweeps right). Pure SVG/CSS, no fabricated data.
+function hvacGaugeIcon(px, dir) {
+  const color = dir === 'heat' ? '#f59e0b' : '#54b6ff';
+  const from = dir === 'heat' ? 15 : -55;
+  const mid = dir === 'heat' ? 55 : -15;
+  const w = Math.round(px * 0.74), h = Math.round(px * 0.56);
+  return '<span class="hvac-gauge-wrap" style="width:' + px + 'px;height:' + px + 'px">' +
+    '<svg viewBox="0 0 42 32" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      '<path d="M 9 29 A 13 13 0 0 1 33 29" fill="none" stroke="' + color + '" stroke-width="3" stroke-linecap="round"/>' +
+      '<line x1="21" y1="26" x2="21" y2="13" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round">' +
+        '<animateTransform attributeName="transform" type="rotate" values="' + from + ' 21 26;' + mid + ' 21 26;' + from + ' 21 26" dur="1.6s" repeatCount="indefinite"/>' +
+      '</line>' +
+      '<circle cx="21" cy="26" r="2.1" fill="' + color + '"/>' +
+    '</svg>' +
+  '</span>';
+}
+
 const HVAC_STEP_ICONS = [
   `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1h1a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h1V5a1 1 0 0 1 1-1Z"/><path d="M9 11h6M9 15h6"/></svg>`,
   `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>`,
@@ -2912,22 +2942,31 @@ function renderStepsTimelineHtml(r) {
   const currentIndex = order.indexOf(r.status);
   if (currentIndex === -1) return '';
 
+  const dir = r.type === 'hot' ? 'cool' : 'heat';
   const stepsHtml = HVAC_STEPS.map((step, idx) => {
     const done = idx < currentIndex;
     const active = idx === currentIndex;
-    const circleStyle = active
-      ? 'background:' + step.color + ';box-shadow:0 0 0 4px ' + step.color + '33'
-      : done ? 'background:#2563eb' : '';
-    const icon = done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
-    const label = (idx === 2 && done) ? 'Adjusted' : step.label;
+    const isGaugeStep = idx === 2;
+    const circleStyle = (active && isGaugeStep)
+      ? 'background:#11233f;box-shadow:0 0 0 4px ' + (dir === 'heat' ? '#f59e0b' : '#54b6ff') + '33'
+      : active
+        ? 'background:' + step.color + ';box-shadow:0 0 0 4px ' + step.color + '33'
+        : done ? 'background:#2563eb' : '';
+    const icon = (active && isGaugeStep)
+      ? hvacGaugeIcon(20, dir)
+      : done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
+    const label = (isGaugeStep && done) ? 'Adjusted' : (isGaugeStep && active) ? (dir === 'cool' ? 'Cooling' : 'Heating') : step.label;
 
     let timeText = '';
     if (idx === 0 && r.created_at) timeText = new Date(r.created_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
     else if (idx === 1 && r.approved_at) timeText = new Date(r.approved_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
 
     const hint = (idx === 2 && active) ? '<div class="hvac-step-hint">est. 10–20 mins</div>' : '';
+    const isFlowLine = currentIndex === 2 && (idx === 1 || idx === 2);
     const line = idx < HVAC_STEPS.length - 1
-      ? '<div class="hvac-step-line' + (idx < currentIndex ? ' is-done' : '') + '"></div>'
+      ? (isFlowLine
+          ? '<div class="hvac-step-line is-flow ' + (dir === 'heat' ? 'hvac-flow-heat' : 'hvac-flow-cool') + '"></div>'
+          : '<div class="hvac-step-line' + (idx < currentIndex ? ' is-done' : '') + '"></div>')
       : '';
 
     return '<div class="hvac-step' + (done ? ' is-done' : active ? ' is-active' : ' is-future') + '">' +
@@ -2948,20 +2987,29 @@ function renderStepsHtml(r) {
   const currentIndex = order.indexOf(r.status);
   if (currentIndex === -1) return '';
 
+  const dir = r.type === 'hot' ? 'cool' : 'heat';
   const stepsHtml = HVAC_STEPS.map((step, idx) => {
     const done = idx < currentIndex;
     const active = idx === currentIndex;
-    const circleStyle = active
-      ? `background:${step.color};box-shadow:0 0 0 4px ${step.color}33`
-      : done ? 'background:#2563eb' : '';
-    const icon = done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
-    const label = (idx === 2 && done) ? 'Adjusted' : step.label;
+    const isGaugeStep = idx === 2;
+    const circleStyle = (active && isGaugeStep)
+      ? `background:#11233f;box-shadow:0 0 0 4px ${dir === 'heat' ? '#f59e0b' : '#54b6ff'}33`
+      : active
+        ? `background:${step.color};box-shadow:0 0 0 4px ${step.color}33`
+        : done ? 'background:#2563eb' : '';
+    const icon = (active && isGaugeStep)
+      ? hvacGaugeIcon(20, dir)
+      : done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
+    const label = (isGaugeStep && done) ? 'Adjusted' : (isGaugeStep && active) ? (dir === 'cool' ? 'Cooling' : 'Heating') : step.label;
     let timeText = '';
     if (idx === 0 && r.created_at) timeText = new Date(r.created_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
     else if (idx === 1 && r.approved_at) timeText = new Date(r.approved_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
     const hint = (idx === 2 && active) ? '<div class="hvac-step-hint">est. 10–20 mins</div>' : '';
+    const isFlowLine = currentIndex === 2 && (idx === 1 || idx === 2);
     const line = idx < HVAC_STEPS.length - 1
-      ? `<div class="hvac-step-line${idx < currentIndex ? ' is-done' : ''}"></div>`
+      ? (isFlowLine
+          ? `<div class="hvac-step-line is-flow ${dir === 'heat' ? 'hvac-flow-heat' : 'hvac-flow-cool'}"></div>`
+          : `<div class="hvac-step-line${idx < currentIndex ? ' is-done' : ''}"></div>`)
       : '';
     return `
       <div class="hvac-step${done ? ' is-done' : active ? ' is-active' : ' is-future'}">
@@ -2979,12 +3027,13 @@ function renderStepsHtml(r) {
     const key = `${r.level}|${r.tenancy}`;
     const cached = adjustingSetpointCache[key];
     const targetTxt = cached ? ` to ${cached.target}°C` : '';
+    const stageWord = dir === 'cool' ? 'Cooling' : 'Heating';
     banner = `
       <div class="hvac-step-banner is-amber">
-        <div class="hvac-step-banner-icon hvac-spin">🔄</div>
+        <div class="hvac-step-banner-icon">${hvacGaugeIcon(28, dir)}</div>
         <div class="hvac-step-banner-body">
-          <div class="hvac-step-banner-title">Adjusting HVAC${targetTxt}…</div>
-          <div class="hvac-step-banner-sub">The system is being adjusted. This may take a few minutes.</div>
+          <div class="hvac-step-banner-title"><span class="hvac-live-dot"></span>${stageWord} HVAC${targetTxt}…</div>
+          <div class="hvac-step-banner-sub">The system is ${dir === 'cool' ? 'lowering' : 'raising'} the temperature. This may take a few minutes.</div>
         </div>
         <div class="hvac-temp-line" id="adj-${r.id}">${cached ? `<span class="hvac-temp-current">${cached.current}°C</span><span class="hvac-temp-arrow">→</span><span class="hvac-temp-target">${cached.target}°C</span>` : ''}</div>
       </div>`;
