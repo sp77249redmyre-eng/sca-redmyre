@@ -2059,9 +2059,9 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-action btn-' + type;
-        btn.disabled = true;
-        btn.title = 'Voting is disabled in preview mode.';
+        btn.title = 'Preview only — this button will not record a vote.';
         btn.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+        btn.onclick = () => showToast('Preview only — votes can be submitted after the project is sent to Committee.');
         previewVoteActions.appendChild(btn);
       });
     }
@@ -2108,19 +2108,26 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   const inputArea = document.createElement('div');
   inputArea.className = 'input-area';
   const editor = document.createElement('div');
-  editor.className = 'preview-comment-editor';
-  editor.textContent = 'Type your comment...';
-  editor.style.cssText = 'min-height:84px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#94a3b8;font-size:14px;line-height:1.5';
+  editor.id = 'previewCommentEditor_' + projectKey;
+  inputArea.appendChild(editor);
+  setTimeout(() => {
+    if (window.Quill) {
+      inputArea._quill = new Quill('#previewCommentEditor_' + projectKey, {
+        theme: 'snow',
+        modules: { toolbar: [['bold', 'italic', { color: [] }]] },
+        placeholder: 'Type your comment...'
+      });
+    }
+  }, 100);
   const submitRow = document.createElement('div');
   submitRow.className = 'submit-row';
   const commentBtn = document.createElement('button');
   commentBtn.type = 'button';
   commentBtn.className = 'submit-btn';
-  commentBtn.disabled = true;
   commentBtn.textContent = 'Send';
-  commentBtn.title = 'Comments are disabled in preview mode.';
+  commentBtn.title = 'Preview only — this button will not post a comment.';
+  commentBtn.onclick = () => showToast('Preview only — comments can be posted after the project is sent to Committee.');
   submitRow.appendChild(commentBtn);
-  inputArea.appendChild(editor);
   inputArea.appendChild(submitRow);
   qcDisc.appendChild(commTitle);
   qcDisc.appendChild(thread);
