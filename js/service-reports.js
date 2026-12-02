@@ -2,8 +2,9 @@ import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
+const isUnitObserver = role === 'observer' && !!String(ctx.profile?.unit || '').trim();
 
-const isManagement = ['admin','committee','observer'].includes(role);
+const isManagement = ['admin','committee'].includes(role) || (role === 'observer' && !isUnitObserver);
 const isAdmin = role === 'admin';
 
 // ─── EMOJI → TABLER ICON MAPPING ────────────────────────────
