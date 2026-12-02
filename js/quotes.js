@@ -309,7 +309,13 @@ function getUserVoteRow(projectId) {
 
 function getProjectVotes(projectId) {
   if (!projectId) return [];
-  return (votesByProject.get(projectId) || []).slice();
+  const activeEmails = new Set(
+    committeeMembers.map(member => String(member.email || '').trim().toLowerCase()).filter(Boolean)
+  );
+  if (!activeEmails.size) return [];
+  return (votesByProject.get(projectId) || []).filter(vote =>
+    activeEmails.has(String(vote.user_email || '').trim().toLowerCase())
+  );
 }
 
 function countQuoteProjects(quotes) {
