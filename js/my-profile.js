@@ -20,6 +20,7 @@
   let leasedUnits = [];   // owner's units leased to a tenant (view only)
   let activeId = null;
   let isAdmin = false;
+  let isUnitObserver = false;
   let allVehicles = [];
 
   // ── Open modal ───────────────────────────────────────────
@@ -81,11 +82,13 @@
     const supabase = ctx.supabase;
     const role = ctx.role;
     const myEmail = ctx.user.email.toLowerCase();
+    const assignedUnit = String(ctx.profile?.unit || '').trim().toUpperCase();
+    isUnitObserver = role === 'observer' && !!assignedUnit;
     isAdmin = (role === 'admin');
 
     fillHeader();
 
-    if (role === 'admin' || role === 'observer') {
+    if (role === 'admin' || (role === 'observer' && !isUnitObserver)) {
       setRailSuite('');
       renderSimpleProfile();
       return;
@@ -109,21 +112,30 @@
 
         const isPrimary = primaryEmails.includes(myEmail);
         const isInBusiness = businessEmails.includes(myEmail);
+        const isAssignedObserverUnit = isUnitObserver
+          && String(o.unit || '').trim().toUpperCase() === assignedUnit;
 
-        if (isPrimary) {
+        if (isAssignedObserverUnit) {
+          myUnits.push({
+            ...o,
+            my_role: 'OWNER',
+            leased: (o.owner_type === 'Tenant'),
+            checked: (o.owner_type === 'Owner')
+          });
+        } else if (!isUnitObserver && isPrimary) {
           myUnits.push({
             ...o,
             my_role: 'OWNER',
             leased: (o.owner_type === 'Tenant'),   // already leased out → view only
             checked: (o.owner_type === 'Owner')
           });
-        } else if (isInBusiness && o.owner_type === 'Tenant') {
+        } else if (!isUnitObserver && isInBusiness && o.owner_type === 'Tenant') {
           myUnits.push({
             ...o,
             my_role: 'TENANT',
             checked: true
           });
-        } else if (isInBusiness && o.owner_type === 'Owner') {
+        } else if (!isUnitObserver && isInBusiness && o.owner_type === 'Owner') {
           myUnits.push({
             ...o,
             my_role: 'STAFF',
@@ -682,8 +694,8 @@
         ctx.name = newName;
       }
 
-      // Admin/Observer: stop here
-      if (role === 'admin' || role === 'observer') {
+      // Admin and non-unit Observers use the simple profile only.
+      if (role === 'admin' || (role === 'observer' && !isUnitObserver)) {
         showSaveMsg('✓ Saved successfully.', 'success', 2500);
         if (saveBtn) saveBtn.disabled = false;
         if (window.showToast) window.showToast('Updated ✓');
