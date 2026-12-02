@@ -156,7 +156,9 @@
         return;
       }
       var role = ctx.role;
-      if (role !== 'owner' && role !== 'tenant') { setIncomplete(false); return; }
+      var assignedUnit = String(ctx.profile && ctx.profile.unit || '').trim().toUpperCase();
+      var isUnitObserver = role === 'observer' && !!assignedUnit;
+      if (role !== 'owner' && role !== 'tenant' && !isUnitObserver) { setIncomplete(false); return; }
       try {
         var res = await ctx.supabase.from('occupants').select('*');
         var me = ctx.user.email.toLowerCase();
@@ -164,7 +166,10 @@
         (res.data || []).forEach(function (o) {
           var isPrimary = splitE(o.primary_email).indexOf(me) !== -1;
           var isBiz = splitE(o.business_email).indexOf(me) !== -1;
-          var operated = (isPrimary && o.owner_type !== 'Tenant') || (!isPrimary && isBiz && o.owner_type === 'Tenant');
+          var assignedUnitMatch = isUnitObserver && String(o.unit || '').trim().toUpperCase() === assignedUnit;
+          var operated = isUnitObserver
+            ? assignedUnitMatch && o.owner_type !== 'Tenant'
+            : (isPrimary && o.owner_type !== 'Tenant') || (!isPrimary && isBiz && o.owner_type === 'Tenant');
           if (!operated) return;
           mine++;
           if (!String(o.phone || '').trim()) incomplete = true;
