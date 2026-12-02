@@ -2779,82 +2779,48 @@ function reqDetailsCardHtml(r, showUnit) {
 // No message input, messaging table queries, or new database columns are required.
 function renderAdjustmentRecordHtml(r) {
   const status = String(r?.status || '').toLowerCase();
-  let noticeClass = 'is-info';
-  let noticeIcon = 'ℹ';
-  let noticeTitle = 'Request status updated.';
-  let noticeText = 'Current status: ' + escapeAttr(statusLabel(status || 'updated')) + '.';
-
-  if (status === 'pending') {
-    noticeClass = 'is-info';
-    noticeIcon = '✓';
-    noticeTitle = 'Your request has been submitted.';
-    noticeText = 'Your request has been received and is waiting for review.';
-  } else if (status === 'approved') {
-    noticeClass = 'is-success';
-    noticeIcon = '✓';
-    noticeTitle = 'Your request has been approved.';
-    noticeText = 'The temperature adjustment has been approved and queued for processing.';
-  } else if (status === 'processing') {
-    noticeClass = 'is-progress';
-    noticeIcon = '↻';
-    noticeTitle = 'Temperature adjustment in progress.';
-    noticeText = 'The system is applying the requested temperature setting.';
-  } else if (status === 'completed') {
-    noticeClass = 'is-success';
-    noticeIcon = '✓';
-    noticeTitle = 'Temperature adjustment completed successfully.';
-    noticeText = 'The system has recorded this request as completed.';
-  } else if (status === 'rejected') {
-    noticeClass = 'is-error';
-    noticeIcon = '!';
-    noticeTitle = 'This request was declined.';
-    noticeText = r.admin_comment
-      ? escapeAttr(r.admin_comment)
-      : 'No rejection reason was recorded for this request.';
-  } else if (status === 'failed') {
-    noticeClass = 'is-error';
-    noticeIcon = '!';
-    noticeTitle = 'The temperature adjustment could not be completed.';
-    noticeText = r.admin_comment
-      ? escapeAttr(r.admin_comment)
-      : 'The system recorded this request as failed, but no additional error details were saved.';
-  }
-
-  const hasTemperatureResult = status === 'completed' && r.temp_before != null && r.temp_after != null;
-  const temperatureResult = hasTemperatureResult
-    ? '<div class="hvac-adjustment-result"><span class="hvac-adjustment-result-label">Temperature adjustment</span><strong class="hvac-adjustment-result-value">' + escapeAttr(r.temp_before) + '°C → ' + escapeAttr(r.temp_after) + '°C</strong></div>'
-    : '';
-
-  const cached = status === 'processing' ? adjustingSetpointCache[r.level + '|' + r.tenancy] : null;
-  let currentTarget = '';
-  if (status === 'processing') {
-    const currentHtml = cached
-      ? '<span class="hvac-temp-current">' + escapeAttr(cached.current) + '°C</span><span class="hvac-temp-arrow"> → </span><span class="hvac-temp-target">' + escapeAttr(cached.target) + '°C</span>'
-      : '';
-    currentTarget = '<div class="hvac-adjustment-current" id="adj-' + escapeAttr(r.id) + '">' + currentHtml + '</div>';
-  }
-
   const statusBadge = status === 'completed' || status === 'approved'
     ? 'badge-green'
     : status === 'rejected' || status === 'failed'
       ? 'badge-red'
       : status === 'processing' ? 'badge-yellow' : 'badge-blue';
 
+  // All normal progress states use the same renderer as Admin/Observer.
+  // Rejected and failed are My Requests-only states and keep their own notice.
+  let exceptionNotice = '';
+  if (status === 'rejected') {
+    const noticeText = r.admin_comment
+      ? escapeAttr(r.admin_comment)
+      : 'No rejection reason was recorded for this request.';
+    exceptionNotice =
+      '<div class="hvac-system-notice is-error" role="status" aria-live="polite">' +
+        '<div class="hvac-system-notice-icon" aria-hidden="true">!</div>' +
+        '<div class="hvac-system-notice-body">' +
+          '<div class="hvac-system-notice-title">This request was declined.</div>' +
+          '<div class="hvac-system-notice-text">' + noticeText + '</div>' +
+        '</div>' +
+      '</div>';
+  } else if (status === 'failed') {
+    const noticeText = r.admin_comment
+      ? escapeAttr(r.admin_comment)
+      : 'The system recorded this request as failed, but no additional error details were saved.';
+    exceptionNotice =
+      '<div class="hvac-system-notice is-error" role="status" aria-live="polite">' +
+        '<div class="hvac-system-notice-icon" aria-hidden="true">!</div>' +
+        '<div class="hvac-system-notice-body">' +
+          '<div class="hvac-system-notice-title">The temperature adjustment could not be completed.</div>' +
+          '<div class="hvac-system-notice-text">' + noticeText + '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
   return '<div class="hvac-adjustment-card">' +
     '<div class="hvac-adjustment-title-row">' +
       '<div class="hvac-adjustment-title">Adjustment Record</div>' +
       '<span class="badge ' + statusBadge + '">' + escapeAttr(statusLabel(status || 'updated')) + '</span>' +
     '</div>' +
-    (['pending', 'approved', 'processing', 'completed'].includes(status) ? renderStepsTimelineHtml(r) : '') +
-    '<div class="hvac-system-notice ' + noticeClass + '" role="status" aria-live="polite">' +
-      '<div class="hvac-system-notice-icon" aria-hidden="true">' + noticeIcon + '</div>' +
-      '<div class="hvac-system-notice-body">' +
-        '<div class="hvac-system-notice-title">' + noticeTitle + '</div>' +
-        '<div class="hvac-system-notice-text">' + noticeText + '</div>' +
-        currentTarget +
-      '</div>' +
-    '</div>' +
-    temperatureResult +
+    (['pending', 'approved', 'processing', 'completed'].includes(status) ? renderHvacProgressHtml(r) : '') +
+    exceptionNotice +
   '</div>';
 }
 
@@ -2953,54 +2919,15 @@ const HVAC_STEP_ICONS = [
   `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>`
 ];
 
-function renderStepsTimelineHtml(r) {
-  const order = ['pending', 'approved', 'processing', 'completed'];
-  const currentIndex = order.indexOf(r.status);
-  if (currentIndex === -1) return '';
-
-  const dir = r.type === 'hot' ? 'cool' : 'heat';
-  const stepsHtml = HVAC_STEPS.map((step, idx) => {
-    const done = idx < currentIndex;
-    const active = idx === currentIndex;
-    const isGaugeStep = idx === 2;
-    const circleStyle = (active && isGaugeStep)
-      ? 'width:44px;height:44px;background:#11233f;box-shadow:0 0 0 4px ' + (dir === 'heat' ? '#f59e0b' : '#54b6ff') + '33'
-      : active
-        ? 'background:' + step.color + ';box-shadow:0 0 0 4px ' + step.color + '33'
-        : done ? 'background:#2563eb' : '';
-    const icon = (active && isGaugeStep)
-      ? hvacGaugeIcon(30, dir)
-      : done ? HVAC_STEP_ICONS[1] : HVAC_STEP_ICONS[idx];
-    const label = (isGaugeStep && done) ? 'Adjusted' : (isGaugeStep && active) ? (dir === 'cool' ? 'Cooling' : 'Heating') : step.label;
-
-    let timeText = '';
-    if (idx === 0 && r.created_at) timeText = new Date(r.created_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
-    else if (idx === 1 && r.approved_at) timeText = new Date(r.approved_at).toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
-
-    const hint = (idx === 2 && active) ? '<div class="hvac-step-hint">est. 10–20 mins</div>' : '';
-    const isFlowLine = currentIndex === 2 && (idx === 1 || idx === 2);
-    const line = idx < HVAC_STEPS.length - 1
-      ? (isFlowLine
-          ? '<div class="hvac-step-line is-flow ' + (dir === 'heat' ? 'hvac-flow-heat' : 'hvac-flow-cool') + '"></div>'
-          : '<div class="hvac-step-line' + (idx < currentIndex ? ' is-done' : '') + '"></div>')
-      : '';
-
-    return '<div class="hvac-step' + (done ? ' is-done' : active ? ' is-active' : ' is-future') + '">' +
-      '<div class="hvac-step-circle' + (active ? ' hvac-step-pulse' : '') + '" style="' + circleStyle + '">' + icon + '</div>' +
-      '<div class="hvac-step-label"' + (active ? ' style="color:' + step.color + ';font-weight:700"' : '') + '>' + label + '</div>' +
-      (timeText ? '<div class="hvac-step-time">' + timeText + '</div>' : '') +
-      hint +
-      '</div>' +
-      line;
-  }).join('');
-
-  return '<div class="hvac-steps-wrap"><div class="hvac-steps">' + stepsHtml + '</div></div>';
+// Legacy Admin/Observer entry point. The shared renderer owns all progress UI.
+function renderStepsHtml(r) {
+  return renderHvacProgressHtml(r);
 }
 
-// Preserve the original Observer progress display and its status banners.
-function renderStepsHtml(r) {
+function renderHvacProgressHtml(r) {
+  const status = String(r?.status || '').toLowerCase();
   const order = ['pending', 'approved', 'processing', 'completed'];
-  const currentIndex = order.indexOf(r.status);
+  const currentIndex = order.indexOf(status);
   if (currentIndex === -1) return '';
 
   const dir = r.type === 'hot' ? 'cool' : 'heat';
@@ -3039,7 +2966,7 @@ function renderStepsHtml(r) {
   }).join('');
 
   let banner = '';
-  if (r.status === 'processing') {
+  if (status === 'processing') {
     const key = `${r.level}|${r.tenancy}`;
     const cached = adjustingSetpointCache[key];
     const targetTxt = cached ? ` to ${cached.target}°C` : '';
@@ -3053,7 +2980,7 @@ function renderStepsHtml(r) {
         </div>
         <div class="hvac-temp-line" id="adj-${r.id}">${cached ? `<span class="hvac-temp-current">${cached.current}°C</span><span class="hvac-temp-arrow">→</span><span class="hvac-temp-target">${cached.target}°C</span>` : ''}</div>
       </div>`;
-  } else if (r.status === 'approved') {
+  } else if (status === 'approved') {
     banner = `
       <div class="hvac-step-banner is-green">
         <div class="hvac-step-banner-icon">✓</div>
@@ -3062,7 +2989,7 @@ function renderStepsHtml(r) {
           <div class="hvac-step-banner-sub">We are now adjusting the HVAC system.</div>
         </div>
       </div>`;
-  } else if (r.status === 'pending') {
+  } else if (status === 'pending') {
     banner = `
       <div class="hvac-step-banner is-blue">
         <div class="hvac-step-banner-icon">📝</div>
@@ -3071,7 +2998,7 @@ function renderStepsHtml(r) {
           <div class="hvac-step-banner-sub">We will review it shortly.</div>
         </div>
       </div>`;
-  } else if (r.status === 'completed' && r.temp_before != null) {
+  } else if (status === 'completed' && r.temp_before != null) {
     banner = `
       <div class="hvac-step-banner is-green">
         <div class="hvac-step-banner-icon">✓</div>
