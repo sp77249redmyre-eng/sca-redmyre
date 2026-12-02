@@ -1300,7 +1300,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       testBtn.className = 'confirm-btn';
       testBtn.style.cssText = 'background:#f59e0b;margin-left:8px;';
       testBtn.innerHTML = 'Send Test Email';
-      testBtn.onclick = () => sendTestEmail(confirmQuoteId, group, calcResult, votedRows, approvals, declines, holds, testBtn);
+      testBtn.onclick = () => sendTestEmail(confirmQuoteId, group, calcResult, votedRows, totalApprovals, approvals, declines, holds, testBtn);
       resultRow.appendChild(testBtn);
     }
 
@@ -2469,7 +2469,7 @@ window.forceAction = async function(status, quoteId, group, triggerBtn) {
 // Confirm – selected → approved, others → declined (always)
 // NEW: Test Email — preview the confirmation email without touching quotes/votes tables.
 // Sends only to the admin's own inbox (testRecipient), never to the full committee.
-window.sendTestEmail = async function(quoteId, group, calcResult, votedRows, approvals, declines, holds, triggerBtn) {
+window.sendTestEmail = async function(quoteId, group, calcResult, votedRows, totalApprovals, vendorApprovals, declines, holds, triggerBtn) {
   if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = 'Sending test…'; }
   try {
     const voteDetails = votedRows.map(v => ({
@@ -2486,7 +2486,7 @@ window.sendTestEmail = async function(quoteId, group, calcResult, votedRows, app
         project: group[0].project || group[0].project_title || 'Project',
         result: calcResult,
         quotes: group.map(q => ({ vendor: q.vendor, amount: q.amount || 0 })),
-        voteCounts: { approvals, declines, holds },
+        voteCounts: { approvals: totalApprovals, vendorApprovals, declines, holds },
         project_id: group[0]?.project_id || null,
         selectedVendor: calcResult === 'approved' ? (group.find(q => q.id === quoteId)?.vendor || '') : '',
         voteDetails,
@@ -2596,7 +2596,12 @@ window.confirmSelection = async function(quoteId, group, triggerBtn, calcResult)
           project: group[0].project || group[0].project_title || 'Project',
           result: calcResult,
           quotes: group.map(q => ({ vendor: q.vendor, amount: q.amount || 0 })),
-          voteCounts: { approvals: maxApprovals, declines: pDeclines, holds: pHolds },
+          voteCounts: {
+            approvals: pVoted.filter(v => v.vote === 'approve').length,
+            vendorApprovals: maxApprovals,
+            declines: pDeclines,
+            holds: pHolds
+          },
           project_id: group[0]?.project_id || null,
           selectedVendor: calcResult === 'approved' ? (group.find(q => q.id === quoteId)?.vendor || '') : '',
           voteDetails
