@@ -4,6 +4,7 @@ import { parseComment } from '/js/common.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
+const isOwnerView = role === 'owner' || (role === 'observer' && !!String(ctx.profile?.unit || '').trim());
 if (!['admin','committee','observer','owner'].includes(role)) window.location.href='/pages/announcement.html';
 
 const CAT_LABELS = { 'HVAC':'HVAC','Fire':'Fire','Electrical':'Electrical','Security':'Security','Plumbing':'Plumbing','Lift':'Lift','General':'General','Legal':'Legal', };
@@ -22,8 +23,8 @@ return q.category||'General';
 // same {note, files, category, priority} shape parseComment() returns, but from a restricted
 // query that never fetched `comment` at all — note is always null/absent at the network level.
 // Admin/committee/observer are completely unchanged (full q.comment via parseComment).
-function parseCommentForRole(q, role) {
-if (role === 'owner') {
+function parseCommentForRole(q, ownerView) {
+if (ownerView) {
 return { note: null, files: q.owner_files || [], category: q.category || 'General', priority: null };
 }
 return parseComment(q.comment);
@@ -157,7 +158,7 @@ const periodLabel = period==='alltime'?'All time':period==='thisyear'?`Jan–Dec
 // PostgREST JSON-path selection, so `note` is never transmitted over the network to Owner.
 // admin/committee/observer keep the original select('*') completely unchanged.
 const OWNER_COLS = 'id,project,vendor,category,amount,notes,status,is_forced,source,completion_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at,owner_files:comment->files';
-let qQuery=supabase.from('quotes').select(role==='owner'?OWNER_COLS:'*')
+let qQuery=supabase.from('quotes').select(isOwnerView?OWNER_COLS:'*')
 .not('completion_date','is',null)
 .eq('work_status','completed')
 .not('status','eq','removed')
@@ -202,7 +203,7 @@ if (av>bv) return currentSortDir==='asc'?1:-1;
 return 0;
 });
 list.innerHTML=sorted.map(q=>{
-const parsed = parseCommentForRole(q, role);
+const parsed = parseCommentForRole(q, isOwnerView);
 const files = parsed.files || [];
 const nFiles = files.length;
 const fileTag = nFiles ? `<span class="tag tag-files">${nFiles} file${nFiles>1?'s':''}</span>` : '';
@@ -220,7 +221,7 @@ return `
 }).join('')}</div>`
 : '<div class="nofile">No files attached</div>';
 const notesHtml = q.notes ? `<div><div class="lb2">Notes</div><div class="bx">${q.notes.includes("<") ? q.notes : q.notes.replace(/\n/g,"<br>")}</div></div>` : '';
-const noteHtml = (role!=='owner' && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div></div>` : '';
+const noteHtml = (!isOwnerView && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div></div>` : '';
 
 return `
 <div>
