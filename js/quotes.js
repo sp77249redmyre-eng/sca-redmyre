@@ -881,7 +881,6 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         remindRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center';
 
         const isSingleVendor = group.length === 1;
-
         const buildPayload = (recipients) => ({
           project: group[0].project || group[0].project_title || 'Project',
           recipients,
@@ -903,40 +902,53 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
           totalMembers: committeeMembers.length
         });
 
+        const reminderUrl = 'https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-reminder';
         const remindAllBtn = document.createElement('button');
         remindAllBtn.className = 'btn-mgmt btn-mgmt-blue';
-        remindAllBtn.innerHTML = `Remind Non-Voters (${pendingMs.length})`;
+        remindAllBtn.textContent = 'Remind Non-Voters (' + pendingMs.length + ')';
         remindAllBtn.onclick = async () => {
-          remindAllBtn.disabled = true; remindAllBtn.textContent = 'Sending...';
+          remindAllBtn.disabled = true;
+          remindAllBtn.textContent = 'Sending...';
           try {
             const { data: { session } } = await supabase.auth.getSession();
-            await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-reminder', {
+            if (!session?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+            await sendEmailRequest(reminderUrl, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
               body: JSON.stringify(buildPayload(pendingMs.map(m => m.email)))
             });
-            showToast(`Reminder sent to ${pendingMs.length} members`);
-          } catch(e) { showToast('Failed to send reminder', true); }
-          remindAllBtn.disabled = false; remindAllBtn.innerHTML = `Remind Non-Voters (${pendingMs.length})`;
+            showToast('Reminder sent to ' + pendingMs.length + ' members');
+          } catch(e) {
+            console.error('Bulk reminder email failed:', e);
+            showToast('Failed to send reminder: ' + getEmailFailureMessage(e), true);
+          }
+          remindAllBtn.disabled = false;
+          remindAllBtn.textContent = 'Remind Non-Voters (' + pendingMs.length + ')';
         };
         remindRow.appendChild(remindAllBtn);
 
         const testBtn = document.createElement('button');
         testBtn.className = 'btn-mgmt';
         testBtn.style.cssText = 'background:#fff7ed;color:#9a3412;border-color:#fdba74;font-size:12px;';
-        testBtn.innerHTML = `Test (Me)`;
+        testBtn.textContent = 'Test (Me)';
         testBtn.onclick = async () => {
-          testBtn.disabled = true; testBtn.textContent = 'Sending...';
+          testBtn.disabled = true;
+          testBtn.textContent = 'Sending...';
           try {
             const { data: { session } } = await supabase.auth.getSession();
-            await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-reminder', {
+            if (!session?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+            await sendEmailRequest(reminderUrl, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+              headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
               body: JSON.stringify(buildPayload(['sp77249.redmyre@gmail.com']))
             });
             showToast('Test reminder sent to yourself');
-          } catch(e) { showToast('Failed to send test', true); }
-          testBtn.disabled = false; testBtn.innerHTML = `Test (Me)`;
+          } catch(e) {
+            console.error('Test reminder email failed:', e);
+            showToast('Failed to send test reminder: ' + getEmailFailureMessage(e), true);
+          }
+          testBtn.disabled = false;
+          testBtn.textContent = 'Test (Me)';
         };
         remindRow.appendChild(testBtn);
 
@@ -944,20 +956,24 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
           const pb = document.createElement('button');
           pb.className = 'btn-mgmt';
           pb.style.cssText = 'background:#f0fdf4;color:#166534;border-color:#86efac;font-size:12px;';
-          pb.innerHTML = `${m.name.split(' ')[0]}`;
+          pb.textContent = m.name.split(' ')[0];
           pb.onclick = async () => {
-            pb.disabled = true; pb.textContent = 'Sent';
+            pb.disabled = true;
+            pb.textContent = 'Sending...';
             try {
               const { data: { session } } = await supabase.auth.getSession();
-              await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-reminder', {
+              if (!session?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+              await sendEmailRequest(reminderUrl, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
                 body: JSON.stringify(buildPayload([m.email]))
               });
-              showToast(`Reminder sent to ${m.name.split(' ')[0]}`);
+              showToast('Reminder sent to ' + m.name.split(' ')[0]);
             } catch(e) {
-              showToast('Failed to send reminder', true);
-              pb.disabled = false; pb.innerHTML = `${m.name.split(' ')[0]}`;
+              console.error('Individual reminder email failed:', e);
+              showToast('Failed to send reminder to ' + m.name.split(' ')[0] + ': ' + getEmailFailureMessage(e), true);
+              pb.disabled = false;
+              pb.textContent = m.name.split(' ')[0];
             }
           };
           remindRow.appendChild(pb);
@@ -2356,20 +2372,37 @@ async function sendToCommittee(group, btn, projectKey) {
     }).in('id', ids);
     if (error) throw error;
 
-    showToast('Quotes sent to committee');
+    let startEmailError = null;
+    let startSession = null;
     try {
-      const { data: { session: pushSession } } = await supabase.auth.getSession();
-      await fetch('/api/send-push', {
+      const sessionResult = await supabase.auth.getSession();
+      startSession = sessionResult?.data?.session || null;
+      if (!startSession?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+      await sendEmailRequest('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-voting', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-        body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '🗳 Voting Started', message: `${projectName} — Please cast your vote`, url: '/pages/quotes.html' })
-      });
-      await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-voting', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + startSession.access_token },
         body: JSON.stringify({ project: projectName, quotes: group.filter(q => q.vendor).map(q => ({ vendor: q.vendor, amount: q.amount || 0 })) })
       });
-    } catch(pushErr) {}
+    } catch(emailErr) {
+      startEmailError = emailErr;
+      console.error('Voting-start email failed:', emailErr);
+    }
+
+    try {
+      if (startSession?.access_token) {
+        await fetch('/api/send-push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + startSession.access_token },
+          body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '🗳 Voting Started', message: projectName + ' — Please cast your vote', url: '/pages/quotes.html' })
+        });
+      }
+    } catch(pushErr) { console.warn('Voting-start push notification failed:', pushErr); }
+
+    if (startEmailError) {
+      showToast('Voting started, but the email failed: ' + getEmailFailureMessage(startEmailError), true);
+    } else {
+      showToast('Quotes sent to committee');
+    }
     await loadData();
     renderQuotes();
     return true;
@@ -2443,9 +2476,10 @@ window.sendTestEmail = async function(quoteId, group, calcResult, votedRows, app
       vote: v.vote
     }));
     const { data: { session: testSession } } = await supabase.auth.getSession();
-    await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-confirm', {
+    if (!testSession?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+    await sendEmailRequest('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-confirm', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${testSession.access_token}` },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + testSession.access_token },
       body: JSON.stringify({
         project: group[0].project || group[0].project_title || 'Project',
         result: calcResult,
@@ -2460,7 +2494,7 @@ window.sendTestEmail = async function(quoteId, group, calcResult, votedRows, app
     showToast('🧪 Test email sent to ' + user.email);
   } catch(e) {
     console.error('sendTestEmail error:', e);
-    showToast('Failed to send test email', true);
+    showToast('Failed to send test email: ' + getEmailFailureMessage(e), true);
   } finally {
     if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.innerHTML = 'Send Test Email'; }
   }
@@ -2547,23 +2581,50 @@ window.confirmSelection = async function(quoteId, group, triggerBtn, calcResult)
     if (projectIdToClean) {
       await supabase.from('votes').delete().eq('project_id', projectIdToClean);
     }
-    showToast(declineCleanupWarnings.length
-      ? 'Project deleted, but cleanup needs attention: ' + declineCleanupWarnings.join(', ')
-      : '✔ Selection confirmed and notification sent');
+    let confirmationEmailError = null;
+    let confirmationSession = null;
     try {
-      const { data: { session: pushSession } } = await supabase.auth.getSession();
-      await fetch('/api/send-push', {
+      const sessionResult = await supabase.auth.getSession();
+      confirmationSession = sessionResult?.data?.session || null;
+      if (!confirmationSession?.access_token) throw new Error('Your login session has expired. Please sign in again.');
+      await sendEmailRequest('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-confirm', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-        body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '✔ Quote Confirmed', message: `${group[0].project || group[0].project_title || 'Project'} — ${calcResult === 'approved' ? 'Approved' : calcResult === 'declined' ? 'Declined' : 'On Hold'}`, url: calcResult === 'approved' ? '/pages/works.html' : '/pages/quotes.html' })
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + confirmationSession.access_token },
+        body: JSON.stringify({
+          project: group[0].project || group[0].project_title || 'Project',
+          result: calcResult,
+          quotes: group.map(q => ({ vendor: q.vendor, amount: q.amount || 0 })),
+          voteCounts: { approvals: maxApprovals, declines: pDeclines, holds: pHolds },
+          project_id: group[0]?.project_id || null,
+          selectedVendor: calcResult === 'approved' ? (group.find(q => q.id === quoteId)?.vendor || '') : '',
+          voteDetails
+        })
       });
-      await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-quote-confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-        body: JSON.stringify({ project: group[0].project || group[0].project_title || 'Project', result: calcResult, quotes: group.map(q => ({ vendor: q.vendor, amount: q.amount || 0 })), voteCounts: { approvals: maxApprovals, declines: pDeclines, holds: pHolds }, project_id: group[0]?.project_id || null, selectedVendor: calcResult === 'approved' ? (group.find(q => q.id === quoteId)?.vendor || '') : '', voteDetails })
-      });
-    } catch(pushErr) {}
+    } catch(emailErr) {
+      confirmationEmailError = emailErr;
+      console.error('Quote confirmation email failed:', emailErr);
+    }
+
+    try {
+      if (confirmationSession?.access_token) {
+        await fetch('/api/send-push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + confirmationSession.access_token },
+          body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '✔ Quote Confirmed', message: (group[0].project || group[0].project_title || 'Project') + ' — ' + (calcResult === 'approved' ? 'Approved' : calcResult === 'declined' ? 'Declined' : 'On Hold'), url: calcResult === 'approved' ? '/pages/works.html' : '/pages/quotes.html' })
+        });
+      }
+    } catch(pushErr) { console.warn('Quote confirmation push notification failed:', pushErr); }
+
     await loadData();
+    renderQuotes();
+    if (confirmationEmailError) {
+      showToast('Result saved, but the confirmation email failed: ' + getEmailFailureMessage(confirmationEmailError), true);
+    } else if (declineCleanupWarnings.length) {
+      showToast('Project deleted, but cleanup needs attention: ' + declineCleanupWarnings.join(', '));
+    } else {
+      showToast('✔ Selection confirmed and notification email sent');
+    }
+
     renderQuotes();
   } catch(e) {
     console.error('confirmSelection error:', e);
@@ -3001,6 +3062,32 @@ function requireAdmin(action = 'perform this action') {
   return false;
 }
 
+async function sendEmailRequest(url, options) {
+  const response = await fetch(url, options);
+  const responseText = await response.text();
+  let payload = null;
+  if (responseText) {
+    try { payload = JSON.parse(responseText); } catch (e) { payload = null; }
+  }
+  if (!response.ok || payload?.success !== true) {
+    const detail = typeof payload?.error === 'string' && payload.error.trim()
+      ? payload.error.trim()
+      : typeof payload?.message === 'string' && payload.message.trim()
+        ? payload.message.trim()
+        : '';
+    const fallback = !response.ok
+      ? 'Email request failed (HTTP ' + response.status + ').'
+      : 'Email service returned an invalid success response (HTTP ' + response.status + ').';
+    throw new Error(detail || fallback);
+  }
+  return payload;
+}
+
+function getEmailFailureMessage(error) {
+  return error && typeof error.message === 'string' && error.message.trim()
+    ? error.message.trim()
+    : 'Unknown email delivery error.';
+}
 function showToast(message, isError = false) {
   const el = document.getElementById('toast');
   if (!el) return;
