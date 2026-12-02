@@ -3356,6 +3356,8 @@ async function loadAdminData() {
     `).join('');
   }
 
+  (progress || []).filter(r => r.status === 'processing').forEach(ensureAdjustingSetpoint);
+
   const { data: completed } = await supabase.from('hvac_requests').select('*').in('status', ['completed', 'failed', 'rejected']).order('created_at', {ascending: false}).limit(50);
   const cList = document.getElementById('completedList');
   window._adminCompleted = completed || [];
@@ -3445,6 +3447,8 @@ async function loadObserverData() {
       </div>
     `).join('');
   }
+
+  (progress || []).filter(r => r.status === 'processing').forEach(ensureAdjustingSetpoint);
 
   const { data: completed } = await supabase.from('hvac_requests').select('*').in('status', ['completed', 'failed', 'rejected']).order('created_at', {ascending: false}).limit(50);
   const cList = document.getElementById('obsCompletedList');
