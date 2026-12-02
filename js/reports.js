@@ -4,7 +4,7 @@ import { parseComment } from '/js/common.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
-const isOwnerView = role === 'owner' || (role === 'observer' && !!String(ctx.profile?.unit || '').trim());
+const isOwnerView = role === 'owner' || ctx.isUnitAssignedObserver === true;
 if (!['admin','committee','observer','owner'].includes(role)) window.location.href='/pages/announcement.html';
 
 const CAT_LABELS = { 'HVAC':'HVAC','Fire':'Fire','Electrical':'Electrical','Security':'Security','Plumbing':'Plumbing','Lift':'Lift','General':'General','Legal':'Legal', };
