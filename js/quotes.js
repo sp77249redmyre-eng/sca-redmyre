@@ -1250,7 +1250,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         resultHTML  = 'RESULT: Tie — Please reconsider your selection';
       } else {
         resultClass = 'result-onhold';
-        const holdReason = (approvals >= 4 && declines >= 4) ? ' (Conflict)' : '';
+        const holdReason = (approvals >= votingRules.approvalsRequired && declines >= votingRules.declinesToAutoDecline) ? ' (Conflict)' : '';
         resultHTML  = 'RESULT: On Hold' + holdReason;
       }
     }
