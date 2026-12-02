@@ -2,7 +2,7 @@ import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
-const isUnitObserver = role === 'observer' && !!String(ctx.profile?.unit || '').trim();
+const isUnitObserver = ctx.isUnitAssignedObserver === true;
 
 const isManagement = ['admin','committee'].includes(role) || (role === 'observer' && !isUnitObserver);
 const isAdmin = role === 'admin';
