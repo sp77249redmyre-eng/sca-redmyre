@@ -969,6 +969,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
                 body: JSON.stringify(buildPayload([m.email]))
               });
               showToast('Reminder sent to ' + m.name.split(' ')[0]);
+              pb.disabled = false;
+              pb.textContent = m.name.split(' ')[0];
             } catch(e) {
               console.error('Individual reminder email failed:', e);
               showToast('Failed to send reminder to ' + m.name.split(' ')[0] + ': ' + getEmailFailureMessage(e), true);
