@@ -2,7 +2,9 @@
 import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
-const { supabase, user, role, name } = ctx;
+const { supabase, user, role, name, profile } = ctx;
+const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
+const isUnitObserver = role === 'observer' && !!assignedUnit;
 async function logActivity(action, record_id = null) {
   try {
     if (role === 'admin') return;
@@ -17,6 +19,7 @@ async function logActivity(action, record_id = null) {
 }
 
 const canSubmit = ['admin','committee','owner','tenant'];
+if (isUnitObserver) canSubmit.push('observer');
 const isAdmin = role === 'admin';
 
 if (canSubmit.includes(role)) document.getElementById('addComplaintBtn').style.display = 'inline-flex';
@@ -410,6 +413,11 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
     unitInfo = selectedUnit.unit;
   }
 
+  if (isUnitObserver && (!selectedUnit || String(selectedUnit.unit || '').trim().toUpperCase() !== assignedUnit)) {
+    showToast('Your assigned unit could not be found. Please contact Building Management.', true);
+    return;
+  }
+
   btn.disabled = true; btn.textContent = 'Submitting…';
   try {
     const editId = document.getElementById('complaintEditId').value;
@@ -473,7 +481,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
         title, body, category,
         user_id: user.id,
         submitter_name: name,
-        submitter_role: role,
+        submitter_role: isUnitObserver ? 'owner' : role,
         unit: unitInfo,
         status: 'open',
         has_photos: pendingPhotos.length > 0,
@@ -496,7 +504,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
         complaint_id: inserted.id,
         user_id: user.id,
         sender_name: name,
-        sender_role: role,
+        sender_role: isUnitObserver ? 'owner' : role,
         message: body,
         attachments: uploadedPaths
       });
@@ -855,7 +863,7 @@ document.getElementById('saveAdminResponseBtn').addEventListener('click', async 
       const { data: msg, error: messageError } = await supabase.from('complaint_messages').insert({
         complaint_id: currentComplaintId,
         user_id: user.id,
-        sender_name: name,        sender_role: role,
+        sender_name: name,        sender_role: isUnitObserver ? 'owner' : role,
         message: hasResponse ? response : ''
       }).select('id').single();
       if (messageError) throw messageError;
@@ -1073,20 +1081,24 @@ window.openEditComplaint = () => {
 // Load user's units from occupants table
 async function loadMyUnits() {
   try {
-    // 전체 occupants 가져오기
     const { data, error } = await supabase
       .from('occupants')
       .select('*');
 
     if (error) throw error;
 
-    // 이메일 정확히 매칭 (콤마/세미콜론으로 구분된 이메일 처리)
-    const userEmail = user.email.toLowerCase();
-    myUnits = (data || []).filter(occ => {
-      const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
-      const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
-      return primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
-    });
+    if (isUnitObserver) {
+      myUnits = (data || []).filter(occ =>
+        String(occ.unit || '').trim().toUpperCase() === assignedUnit
+      );
+    } else {
+      const userEmail = user.email.toLowerCase();
+      myUnits = (data || []).filter(occ => {
+        const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        return primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
+      });
+    }
   } catch (e) {
     console.error('Failed to load units:', e);
     myUnits = [];
