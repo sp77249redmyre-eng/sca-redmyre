@@ -84,6 +84,7 @@ const LEGACY_COMMITTEE_POSITIONS = [
   { name: 'Michelle',role: 'Secretary', order: 2 }
 ];
 let expandedVendors = {};
+let expandedProjectId = null;
 let pendingFiles    = [];
 
 // Per-(projectId+email) lock – prevents race conditions under fast clicks
@@ -371,6 +372,12 @@ function renderQuotes() {
   const drafts = role === 'admin' ? visible.filter(q => q.status === 'draft') : [];
   const voting = visible.filter(q => q.status === 'voting' || q.status === 'pending');
   const onHold = visible.filter(q => q.status === 'onhold');
+  const visibleAccordionProjectIds = new Set(
+    [...voting, ...onHold].map(q => String(q.project_id || q.id)).filter(Boolean)
+  );
+  if (expandedProjectId !== null && !visibleAccordionProjectIds.has(String(expandedProjectId))) {
+    expandedProjectId = null;
+  }
 
   const draftSection = document.getElementById('draftSection');
   if (draftSection) draftSection.style.display = role === 'admin' ? '' : 'none';
@@ -1331,12 +1338,15 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const accordionBody = document.createElement('div');
       accordionBody.className = 'current-voting-project-content';
       accordionBody.id = 'current-voting-content-' + projectIndex;
-      accordionBody.hidden = true;
+      const isProjectExpanded = String(expandedProjectId) === String(projectKey);
+      accordionBody.hidden = !isProjectExpanded;
 
       header.classList.add('current-voting-project-toggle');
       header.setAttribute('role', 'button');
       header.setAttribute('tabindex', '0');
-      header.setAttribute('aria-expanded', 'false');
+      header.setAttribute('aria-expanded', String(isProjectExpanded));
+      const initialChevron = header.querySelector('.onhold-row-chevron');
+      if (initialChevron) initialChevron.textContent = isProjectExpanded ? '⌃' : '⌄';
       header.setAttribute('aria-controls', accordionBody.id);
 
       const toggleProject = () => {
@@ -1367,6 +1377,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
           });
         }
 
+        expandedProjectId = opened ? projectKey : null;
         accordionBody.hidden = !opened;
         header.setAttribute('aria-expanded', String(opened));
         const chevron = header.querySelector('.onhold-row-chevron');
@@ -1448,7 +1459,8 @@ function renderOnHoldQuotes(quotes) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'project-header onhold-list-row';
-    row.setAttribute('aria-expanded', 'false');
+    const isProjectExpanded = String(expandedProjectId) === String(projectKey);
+    row.setAttribute('aria-expanded', String(isProjectExpanded));
     const holdTimestamp = first.status_changed_at || first.created_at;
     const holdDate = holdTimestamp ? new Date(holdTimestamp).toLocaleDateString('en-AU', { day:'numeric', month:'short', year:'numeric' }) : '—';
     row.innerHTML = '<span class="project-header-left onhold-header-left">' +
@@ -1461,7 +1473,9 @@ function renderOnHoldQuotes(quotes) {
 
     const details = document.createElement('div');
     details.className = 'onhold-project-details';
-    details.hidden = true;
+    details.hidden = !isProjectExpanded;
+    const initialChevron = row.querySelector('.onhold-row-chevron');
+    if (initialChevron) initialChevron.textContent = isProjectExpanded ? '⌃' : '⌄';
 
     row.onclick = () => {
       const opened = details.hidden;
@@ -1491,6 +1505,7 @@ function renderOnHoldQuotes(quotes) {
         }
       });
 
+      expandedProjectId = opened ? projectKey : null;
       details.hidden = !opened;
       row.setAttribute('aria-expanded', String(opened));
       const chevron = row.querySelector('.onhold-row-chevron');
