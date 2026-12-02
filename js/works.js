@@ -4,8 +4,9 @@ import { parseComment } from '/js/common.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
-const privileged = ['admin','committee','observer'];
-const canViewInternal = privileged.includes(role);
+const isUnitObserver = role === 'observer' && !!String(ctx.profile?.unit || '').trim();
+const privileged = ['admin','committee'].includes(role) || (role === 'observer' && !isUnitObserver);
+const canViewInternal = privileged;
 
 window._role = role;
 window._canViewInternal = canViewInternal;
