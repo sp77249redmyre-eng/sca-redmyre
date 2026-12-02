@@ -83,7 +83,7 @@
     const role = ctx.role;
     const myEmail = ctx.user.email.toLowerCase();
     const assignedUnit = String(ctx.profile?.unit || '').trim().toUpperCase();
-    isUnitObserver = role === 'observer' && !!assignedUnit;
+    isUnitObserver = ctx.isUnitAssignedObserver === true;
     isAdmin = (role === 'admin');
 
     fillHeader();
