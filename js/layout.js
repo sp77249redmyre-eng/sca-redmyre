@@ -574,6 +574,17 @@ export async function initLayout() {
     const role =
       profile?.role || 'observer';
 
+    let isUnitAssignedObserver = false;
+    if (role === 'observer') {
+      try {
+        const { data, error } = await supabase.rpc('is_unit_assigned_observer');
+        if (error) throw error;
+        isUnitAssignedObserver = data === true;
+      } catch (e) {
+        console.warn('[layout.js] Unit Observer check failed; using read-only Observer access.', e);
+      }
+    }
+
     const name =
       profile?.full_name ||
       user.email.split('@')[0];
@@ -643,7 +654,8 @@ export async function initLayout() {
       user,
       profile,
       role,
-      name
+      name,
+      isUnitAssignedObserver
     };
 
     window.__bmsCtx = ctx;
