@@ -4,7 +4,7 @@ const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role, name, profile } = ctx;
 const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
-const isUnitObserver = role === 'observer' && !!assignedUnit;
+const isUnitObserver = ctx.isUnitAssignedObserver === true;
 async function logActivity(action, record_id = null) {
   try {
     if (role === 'admin') return;
@@ -184,14 +184,17 @@ async function refreshUnreadForComplaint(id) {
 }
 
 async function loadComplaints(options = {}) {
-  // Admin can review all requests. Every other role sees only its own requests.
-  // This client-side filter is an additional restriction; database RLS must
-  // enforce the same rule for actual data security.
+  // Admin can review all requests. Owner and unit-assigned Observer use the
+  // same public/own-unit visibility; other roles retain own-request scope.
+  // RLS remains the authoritative security boundary.
   const refreshUnread = options.refreshUnread !== false;
   let query = supabase
     .from('complaints')
     .select('*');
-  if (role !== 'admin') query = query.eq('user_id', user.id);
+  const hasOwnerComplaintScope = role === 'owner' || isUnitObserver;
+  if (role !== 'admin' && !hasOwnerComplaintScope) {
+    query = query.eq('user_id', user.id);
+  }
   const { data, error } = await query.order('created_at', { ascending: false });
   if (error) {
     console.error('Failed to load requests:', error);
