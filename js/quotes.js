@@ -2624,8 +2624,6 @@ window.confirmSelection = async function(quoteId, group, triggerBtn, calcResult)
     } else {
       showToast('✔ Selection confirmed and notification email sent');
     }
-
-    renderQuotes();
   } catch(e) {
     console.error('confirmSelection error:', e);
     showToast('Failed to confirm', true);
