@@ -85,6 +85,7 @@ const LEGACY_COMMITTEE_POSITIONS = [
 ];
 let expandedVendors = {};
 let expandedProjectId = null;
+const commentDrafts = {};
 let pendingFiles    = [];
 
 // Per-(projectId+email) lock – prevents race conditions under fast clicks
@@ -1220,7 +1221,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         });
         if (error) { showToast('Failed to send', true); }
         else {
-          if(qEditor) qEditor.root.innerHTML = '';
+          delete commentDrafts[projectKey];
+
+          const visibleEditorDiv = document.getElementById('commentEditor_' + projectKey);
+          const visibleQuill = visibleEditorDiv?.parentElement?._quill || null;
+          if (qEditor) qEditor.setText('');
+          if (visibleQuill && visibleQuill !== qEditor) visibleQuill.setText('');
+
           await loadProjectComments();
           if (window.logActivity) window.logActivity('QUOTE_COMMENTED', projectKey);
         }
@@ -1228,8 +1235,21 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       };
       inputArea.appendChild(editorDiv);
       setTimeout(()=>{
-        if(window.Quill){
-          inputArea._quill = new Quill('#commentEditor_' + projectKey, {theme:'snow',modules:{toolbar:[['bold','italic',{color:[]}]]},placeholder:'Type your comment...'});
+        if(window.Quill && editorDiv.isConnected){
+          const qEditor = new Quill(editorDiv, {theme:'snow',modules:{toolbar:[['bold','italic',{color:[]}]]},placeholder:'Type your comment...'});
+          inputArea._quill = qEditor;
+
+          qEditor.on('text-change', () => {
+            const draftHtml = qEditor.root.innerHTML;
+            if (qEditor.getText().trim()) {
+              commentDrafts[projectKey] = draftHtml;
+            } else {
+              delete commentDrafts[projectKey];
+            }
+          });
+
+          const savedDraft = commentDrafts[projectKey];
+          if (savedDraft) qEditor.clipboard.dangerouslyPasteHTML(savedDraft);
         }
       }, 100);
       const submitRow = document.createElement('div');
