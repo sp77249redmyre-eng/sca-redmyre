@@ -95,7 +95,7 @@ max-width:100% !important;
 padding:5px 7px !important;
 line-height:1.18 !important;
 }
-.ann-body img{max-width:100%;height:auto;}
+.ann-body img{max-width:100%;height:auto;display:block;margin:8px 0;border-radius:6px;}
 .ann-body ul,.ann-body ol{margin:5px 0 !important;padding-left:20px !important;}
 .ann-body li{margin:2px 0 !important;}
 
@@ -407,6 +407,9 @@ color:#0f172a;
 min-height:190px;
 padding:11px 14px;
 line-height:1.5;
+}
+#annContentEditor .ql-editor img{
+max-width:100%;height:auto;display:block;margin:8px 0;border-radius:6px;
 }
 #annContentEditor .ql-editor.ql-blank::before{color:#94a3b8;font-style:normal;}
 .ann-font-size-select{
@@ -903,7 +906,8 @@ const annContentQuill = new Quill('#annContentEditor', {
     toolbar: {
       container: [
         ['bold', 'italic'],
-        [{ color: [] }]
+        [{ color: [] }],
+        ['image']
       ]
     }
   },
@@ -1007,6 +1011,132 @@ emojiButton.addEventListener('mousedown', event => event.preventDefault());
 emojiButton.addEventListener('click', () => emojiPicker.classList.toggle('open'));
 annToolbar.appendChild(emojiButton);
 annToolbar.appendChild(emojiPicker);
+
+const annImageInput = document.createElement('input');
+annImageInput.type = 'file';
+annImageInput.accept = 'image/jpeg,image/png,image/gif';
+annImageInput.style.display = 'none';
+annImageInput.setAttribute('aria-label', 'Choose an image for the announcement');
+document.body.appendChild(annImageInput);
+
+const annImageExtensions = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif'
+};
+const ANN_INLINE_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
+let annImageUploadBusy = false;
+
+async function annUploadBodyImage(file) {
+  const extension = annImageExtensions[file.type];
+  if (!extension) {
+    showToast('Please use a JPG, PNG or GIF image.', true);
+    return;
+  }
+  if (file.size > ANN_INLINE_IMAGE_MAX_SIZE) {
+    showToast('Inline images must be 10MB or smaller.', true);
+    return;
+  }
+  if (annImageUploadBusy) {
+    showToast('An image is already uploading. Please wait.', true);
+    return;
+  }
+
+  annImageUploadBusy = true;
+  const imageButton = annToolbar.querySelector('.ql-image');
+  if (imageButton) imageButton.disabled = true;
+
+  try {
+    const filePath = 'ann_inline_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2, 8) + '.' + extension;
+    const { data: uploadedFile, error: uploadError } = await supabase
+      .storage
+      .from('announcements')
+      .upload(filePath, file, {
+        cacheControl: '31536000',
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: imageUrlData } = supabase
+      .storage
+      .from('announcements')
+      .getPublicUrl(uploadedFile.path);
+
+    if (!imageUrlData || !imageUrlData.publicUrl) {
+      throw new Error('Could not create a public image URL.');
+    }
+
+    const selection = annContentQuill.getSelection() || annLastRange;
+    const maxIndex = Math.max(0, annContentQuill.getLength() - 1);
+    const insertIndex = Math.min(Math.max(0, selection.index || 0), maxIndex);
+    const availableLength = Math.max(0, annContentQuill.getLength() - insertIndex - 1);
+    const selectedLength = Math.min(
+      Math.max(0, selection.length || 0),
+      availableLength
+    );
+
+    if (selectedLength > 0) {
+      annContentQuill.deleteText(insertIndex, selectedLength, 'user');
+    }
+
+    annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
+    annContentQuill.setSelection(insertIndex + 1, 0, 'silent');
+    annLastRange = { index: insertIndex + 1, length: 0 };
+    annContentQuill.focus();
+    showToast('Image added to the announcement body ✓');
+  } catch (error) {
+    console.error('Announcement inline image upload failed:', error);
+    showToast(error.message || 'Image upload failed.', true);
+  } finally {
+    annImageUploadBusy = false;
+    if (imageButton) imageButton.disabled = false;
+    annImageInput.value = '';
+  }
+}
+
+const annToolbarModule = annContentQuill.getModule('toolbar');
+annToolbarModule.addHandler('image', () => {
+  const selection = annContentQuill.getSelection();
+  if (selection) {
+    annLastRange = { index: selection.index, length: selection.length };
+  }
+  annImageInput.click();
+});
+
+const annImageToolbarButton = annToolbar.querySelector('.ql-image');
+if (annImageToolbarButton) {
+  annImageToolbarButton.title = 'Insert image into the announcement body';
+  annImageToolbarButton.setAttribute('aria-label', 'Insert image');
+}
+
+annImageInput.addEventListener('change', async () => {
+  const file = annImageInput.files && annImageInput.files[0];
+  if (file) await annUploadBodyImage(file);
+});
+
+annContentQuill.root.addEventListener('paste', event => {
+  const items = Array.from(event.clipboardData?.items || []);
+  const imageItem = items.find(item =>
+    item.kind === 'file' && Object.prototype.hasOwnProperty.call(annImageExtensions, item.type)
+  );
+  if (!imageItem) return;
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  const file = imageItem.getAsFile();
+  if (!file) return;
+
+  const selection = annContentQuill.getSelection();
+  if (selection) {
+    annLastRange = { index: selection.index, length: selection.length };
+  }
+  annUploadBodyImage(file);
+}, true);
+
 
 document.addEventListener('click', event => {
   if (!annToolbar.contains(event.target)) emojiPicker.classList.remove('open');
