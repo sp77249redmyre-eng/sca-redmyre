@@ -127,6 +127,37 @@ function calculateResult({ approvals, declines, holds, hasTie = false, totalVote
   return 'pending';
 }
 
+// A vendor tie is provisional while votes remain and the Hold threshold is not met.
+// Once the Hold threshold is reached or every current Committee member has voted,
+// the On Hold result becomes final and can be confirmed by the admin.
+function isInterimVendorTie({ hasTie = false, holds = 0, totalVoted = 0, totalVoters = committeeMembers.length } = {}) {
+  const rules = getVotingRules(totalVoters);
+  return Boolean(hasTie) &&
+    rules.totalVoters > 0 &&
+    holds < rules.holdsToAutoHold &&
+    totalVoted < rules.totalVoters;
+}
+
+(function validateTieResolution() {
+  const cases = [
+    { totalVoters:7, holds:0, totalVoted:2, hasTie:true, expected:true, label:'7 members: early tie remains provisional' },
+    { totalVoters:7, holds:4, totalVoted:6, hasTie:true, expected:false, label:'7 members: Hold threshold makes tie final' },
+    { totalVoters:7, holds:1, totalVoted:7, hasTie:true, expected:false, label:'7 members: all voted, tie becomes final Hold' },
+    { totalVoters:9, holds:0, totalVoted:2, hasTie:true, expected:true, label:'9 members: early tie remains provisional' },
+    { totalVoters:9, holds:5, totalVoted:8, hasTie:true, expected:false, label:'9 members: Hold threshold makes tie final' },
+    { totalVoters:9, holds:1, totalVoted:9, hasTie:true, expected:false, label:'9 members: all voted, tie becomes final Hold' }
+  ];
+  let passed = 0;
+  let failed = 0;
+  cases.forEach(({ totalVoters, holds, totalVoted, hasTie, expected, label }) => {
+    const got = isInterimVendorTie({ totalVoters, holds, totalVoted, hasTie });
+    if (got === expected) passed++;
+    else { failed++; console.error(`[tie-resolution] FAIL: ${label} → got "${got}", expected "${expected}"`); }
+  });
+  if (failed === 0) console.log(`[tie-resolution] All ${passed} validation tests passed`);
+  else console.error(`[tie-resolution] ✖ ${failed} test(s) FAILED`);
+})();
+
 // ── Internal validation (runs once on load, logs to console) ──────
 (function validateCalculateResult() {
   const cases = [
@@ -425,8 +456,12 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const resultApproved   = calcResult === 'approved';
     const resultDeclined   = calcResult === 'declined';
     const resultHold       = calcResult === 'hold';
-    const isTieHold        = resultHold && hasTie;
-    const resultDetermined = resultApproved || resultDeclined || (resultHold && !hasTie);
+    const isTieHold        = resultHold && isInterimVendorTie({
+      hasTie,
+      holds,
+      totalVoted: votedRows.length
+    });
+    const resultDetermined = resultApproved || resultDeclined || (resultHold && !isTieHold);
     const isLocked         = resultDetermined;
 
     // Winning vendor (for approved result)
