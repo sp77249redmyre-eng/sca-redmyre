@@ -2013,7 +2013,9 @@ body.observer-readonly .option-box{
 import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
-const { supabase, user, role, name } = ctx;
+const { supabase, user, role, name, profile } = ctx;
+const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
+const isUnitObserver = role === 'observer' && !!assignedUnit;
 
 let selectedType = null;
 let allMyRequests = [];
@@ -3156,15 +3158,22 @@ function renderMyRequests() {
 }
 
 async function loadMyRequests() {
-  const { data: occs } = await supabase.from('occupants')
-    .select('unit, primary_email, business_email');
-  const userEmail = user.email.toLowerCase();
-  const matched = (occs || []).filter(o => {
-    const primary = (o.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
-    const business = (o.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
-    return primary.includes(userEmail) || business.includes(userEmail);
-  });
-  const unitList = [...new Set(matched.map(o => o.unit).filter(Boolean))];
+  let unitList = [];
+
+  if (isUnitObserver) {
+    if (assignedUnit) unitList = [assignedUnit];
+  } else {
+    const { data: occs } = await supabase.from('occupants')
+      .select('unit, primary_email, business_email');
+    const userEmail = user.email.toLowerCase();
+    const matched = (occs || []).filter(o => {
+      const primary = (o.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
+      const business = (o.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
+      return primary.includes(userEmail) || business.includes(userEmail);
+    });
+    unitList = [...new Set(matched.map(o => o.unit).filter(Boolean))];
+  }
+
   const hvacUnits = unitList.map(u => {
     const match = u.match(/^(\d+)([A-H])$/i);
     if (!match) return null;
@@ -3215,7 +3224,7 @@ if (role === 'admin') {
     })
     .subscribe();
 
-} else if (role === 'observer') {
+} else if (role === 'observer' && !isUnitObserver) {
   document.body.classList.add('observer-readonly');
 
   // Observer is view-only: selection controls remain usable for status lookup.
@@ -3270,12 +3279,18 @@ async function loadMyUnits() {
 
     if (error) throw error;
 
-    const userEmail = user.email.toLowerCase();
-    myUnits = (data || []).filter(occ => {
-      const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
-      const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
-      return primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
-    });
+    if (isUnitObserver) {
+      myUnits = (data || []).filter(occ =>
+        String(occ.unit || '').trim().toUpperCase() === assignedUnit
+      );
+    } else {
+      const userEmail = user.email.toLowerCase();
+      myUnits = (data || []).filter(occ => {
+        const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        return primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
+      });
+    }
 
     if (myUnits.length > 0 && myUnits.every(u => u.level === 'External')) {
       document.querySelector('.submit-form').style.opacity = '0.4';
