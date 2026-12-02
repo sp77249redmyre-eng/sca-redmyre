@@ -90,53 +90,67 @@ let pendingFiles    = [];
 const actionLocks = new Map();
 const resultEmailSent = new Set(); // PATCH 5: track projects where result email was sent
 
-const RULES = { approvalsRequired: 5, declinesToAutoDecline: 5, holdsToAutoHold: 4 };
-const TOTAL_VOTERS = 8;
+// Voting thresholds always follow the current Committee roster from profiles.
+function getVotingRules(totalVoters = committeeMembers.length) {
+  const count = Number.isInteger(totalVoters) && totalVoters > 0 ? totalVoters : 0;
+  return {
+    totalVoters: count,
+    approvalsRequired: count ? Math.floor(count / 2) + 1 : 0,
+    declinesToAutoDecline: count ? Math.floor(count / 2) + 1 : 0,
+    holdsToAutoHold: count ? Math.ceil(count / 2) : 0
+  };
+}
+
+function updateVoteRuleBanner() {
+  const banner = document.getElementById('voteRuleText');
+  if (!banner) return;
+  const rules = getVotingRules();
+  if (!rules.totalVoters) {
+    banner.textContent = 'Committee roster unavailable — voting thresholds cannot be calculated.';
+    return;
+  }
+  const memberLabel = rules.totalVoters === 1 ? 'committee member votes' : 'committee members vote';
+  banner.textContent = `${rules.totalVoters} ${memberLabel} · ${rules.approvalsRequired}+ approve → Approved · ${rules.declinesToAutoDecline}+ decline → Declined · ${rules.holdsToAutoHold}+ hold → On Hold`;
+}
 
 // ── SINGLE SOURCE OF TRUTH: Voting result calculator ──────────────
-// 8명 committee 기준:
-// 5+ Approve → approved
-// 5+ Decline → declined
-// 4+ Hold    → hold
-// 8명 전원 투표 후 과반 없음 → hold (재투표)
-// 복수견적: 어느 vendor도 5A 못 받으면 → hold (재투표)
-function calculateResult({ approvals, declines, holds, hasTie = false, totalVoted = 0 }) {
-  if (approvals >= RULES.approvalsRequired)       return 'approved';
-  if (declines  >= RULES.declinesToAutoDecline)   return 'declined';
-  if (holds     >= RULES.holdsToAutoHold)         return 'hold';
-  if (hasTie    && approvals > 0)                 return 'hold';
-  if (totalVoted >= TOTAL_VOTERS)                 return 'hold';
+// Approve/Decline require a strict majority; Hold requires at least half.
+// If every registered Committee member votes without a result, the project is held.
+function calculateResult({ approvals, declines, holds, hasTie = false, totalVoted = 0, totalVoters = committeeMembers.length }) {
+  const rules = getVotingRules(totalVoters);
+  if (!rules.totalVoters) return 'pending';
+  if (approvals >= rules.approvalsRequired) return 'approved';
+  if (declines >= rules.declinesToAutoDecline) return 'declined';
+  if (holds >= rules.holdsToAutoHold) return 'hold';
+  if (hasTie && approvals > 0) return 'hold';
+  if (totalVoted >= rules.totalVoters) return 'hold';
   return 'pending';
 }
 
 // ── Internal validation (runs once on load, logs to console) ──────
 (function validateCalculateResult() {
   const cases = [
-    { input: { approvals:5, declines:0, holds:0, totalVoted:5 }, expected:'approved', label:'5A → approved'                        },
-    { input: { approvals:6, declines:0, holds:0, totalVoted:6 }, expected:'approved', label:'6A → approved'                        },
-    { input: { approvals:0, declines:5, holds:0, totalVoted:5 }, expected:'declined', label:'5D → declined'                        },
-    { input: { approvals:0, declines:0, holds:4, totalVoted:4 }, expected:'hold',     label:'4H → hold'                            },
-    { input: { approvals:5, declines:3, holds:0, totalVoted:8 }, expected:'approved', label:'5A 3D → approved'                     },
-    { input: { approvals:3, declines:5, holds:0, totalVoted:8 }, expected:'declined', label:'3A 5D → declined'                     },
-    { input: { approvals:4, declines:4, holds:0, totalVoted:8 }, expected:'hold',     label:'4A 4D 전원투표 → hold'                },
-    { input: { approvals:3, declines:3, holds:2, totalVoted:8 }, expected:'hold',     label:'3A 3D 2H 전원투표 → hold'             },
-    { input: { approvals:4, declines:3, holds:1, totalVoted:8 }, expected:'hold',     label:'4A 3D 1H 전원투표 → hold'             },
-    { input: { approvals:4, declines:0, holds:0, totalVoted:4 }, expected:'pending',  label:'4A 4명만 투표 → pending'              },
-    { input: { approvals:0, declines:4, holds:0, totalVoted:4 }, expected:'pending',  label:'4D 4명만 투표 → pending'              },
-    { input: { approvals:0, declines:0, holds:3, totalVoted:3 }, expected:'pending',  label:'3H 3명만 투표 → pending'              },
-    { input: { approvals:2, declines:2, holds:4, totalVoted:8 }, expected:'hold',     label:'2A 2D 4H → hold'                      },
-    { input: { approvals:3, declines:0, holds:0, totalVoted:8, hasTie:true }, expected:'hold', label:'Tie 전원투표 → hold'          },
-    { input: { approvals:2, declines:0, holds:0, totalVoted:4, hasTie:true }, expected:'hold', label:'Tie hasTie → hold'            },
-    { input: { approvals:0, declines:0, holds:0, totalVoted:0 }, expected:'pending',  label:'0 → pending'                          },
+    { input: { approvals:4, declines:0, holds:0, totalVoted:4, totalVoters:7 }, expected:'approved', label:'7 members: 4A → approved' },
+    { input: { approvals:0, declines:4, holds:0, totalVoted:4, totalVoters:7 }, expected:'declined', label:'7 members: 4D → declined' },
+    { input: { approvals:0, declines:0, holds:4, totalVoted:4, totalVoters:7 }, expected:'hold', label:'7 members: 4H → hold' },
+    { input: { approvals:3, declines:3, holds:0, totalVoted:6, totalVoters:7 }, expected:'pending', label:'7 members: 3A 3D, one pending' },
+    { input: { approvals:3, declines:3, holds:1, totalVoted:7, totalVoters:7 }, expected:'hold', label:'7 members: all voted, no majority' },
+    { input: { approvals:2, declines:0, holds:0, totalVoted:4, hasTie:true, totalVoters:7 }, expected:'hold', label:'7 members: vendor tie' },
+    { input: { approvals:5, declines:0, holds:0, totalVoted:5, totalVoters:8 }, expected:'approved', label:'8 members: 5A → approved' },
+    { input: { approvals:0, declines:5, holds:0, totalVoted:5, totalVoters:8 }, expected:'declined', label:'8 members: 5D → declined' },
+    { input: { approvals:0, declines:0, holds:4, totalVoted:4, totalVoters:8 }, expected:'hold', label:'8 members: 4H → hold' },
+    { input: { approvals:4, declines:4, holds:0, totalVoted:8, totalVoters:8 }, expected:'hold', label:'8 members: all voted, no strict majority' },
+    { input: { approvals:0, declines:0, holds:0, totalVoted:0, totalVoters:0 }, expected:'pending', label:'No Committee roster → pending' }
   ];
-  let passed = 0; let failed = 0;
+  let passed = 0;
+  let failed = 0;
   cases.forEach(({ input, expected, label }) => {
     const got = calculateResult(input);
-    if (got === expected) { passed++; }
+    if (got === expected) passed++;
     else { failed++; console.error(`[calculateResult] FAIL: ${label} → got "${got}", expected "${expected}"`); }
   });
-  if (failed === 0) console.log(`[calculateResult] All ${passed} validation tests passed`);
-  else console.error(`[calculateResult] ✖ ${failed} test(s) FAILED – check voting logic`);
+  if (failed === 0) console.log(`[calculateResult] All ${passed} dynamic validation tests passed`);
+  else console.error(`[calculateResult] ✖ ${failed} dynamic validation test(s) FAILED`);
 })();
 
 function updateProfileDirectory(profiles) {
@@ -174,6 +188,8 @@ function updateProfileDirectory(profiles) {
       a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
     )
     .map(({ sortOrder, ...member }) => member);
+
+  updateVoteRuleBanner();
 }
 
 async function reloadCommitteeProfiles() {
@@ -398,6 +414,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const hasTie = !isSingle && vendorsAtMax > 1 && maxVendorApprovals > 0;
 
     // ── Single source of truth: calculateResult() ─────────
+    const votingRules      = getVotingRules();
     const calcResult       = calculateResult({ approvals, declines, holds, hasTie, totalVoted: votedRows.length });
     const resultApproved   = calcResult === 'approved';
     const resultDeclined   = calcResult === 'declined';
@@ -842,7 +859,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
               : (isSingleVendor && vRow?.vote === 'approve' ? group[0] : null);
             return { name: cm.name, committeeRole: cm.committeeRole || '', vote: vRow?.vote || '', vendor: selQ?.vendor || '' };
           }),
-          totalMembers: committeeMembers.length || 8
+          totalMembers: committeeMembers.length
         });
 
         const remindAllBtn = document.createElement('button');
@@ -922,19 +939,26 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     voteTop.className = 'vote-top';
     const tallyBox = document.createElement('div');
     tallyBox.className = 'tally-box';
-    const tallyLeft = Math.max(0, TOTAL_VOTERS - votedRows.length);
+    const tallyLeft = Math.max(0, votingRules.totalVoters - votedRows.length);
     const tallyLead = isDraft ? 'Voting has not started'
       : resultApproved ? 'Approved'
       : resultDeclined ? 'Declined'
       : resultHold ? (isTieHold ? 'Tie – please reconsider' : 'On hold')
       : 'Not decided yet';
-    const tallyRow = (cls, label, n, need) =>
-      '<div class="meter m-' + cls + '"><div class="m-row"><span class="m-name">' + label + '</span><span class="m-count"><b>' + n + '</b> of ' + need + ' needed</span></div>' +
-      '<div class="m-track"><div class="m-fill" style="width:' + Math.min(100, Math.round(n / need * 100)) + '%"></div></div></div>';
-    tallyBox.innerHTML = '<div class="m-lead">' + tallyLead + '</div><div class="m-sub">' + tallyLeft + ' of ' + TOTAL_VOTERS + ' members still to vote</div>' +
-      tallyRow('ok', 'Approve', approvals, RULES.approvalsRequired) +
-      tallyRow('hold', 'Hold', holds, RULES.holdsToAutoHold) +
-      tallyRow('no', 'Decline', declines, RULES.declinesToAutoDecline);
+    const tallyRow = (cls, label, n, need) => {
+      const safeNeed = Number(need) || 0;
+      const needLabel = safeNeed ? safeNeed : '—';
+      const width = safeNeed ? Math.min(100, Math.round(n / safeNeed * 100)) : 0;
+      return '<div class="meter m-' + cls + '"><div class="m-row"><span class="m-name">' + label + '</span><span class="m-count"><b>' + n + '</b> of ' + needLabel + ' needed</span></div>' +
+        '<div class="m-track"><div class="m-fill" style="width:' + width + '%"></div></div></div>';
+    };
+    const remainingText = votingRules.totalVoters
+      ? tallyLeft + ' of ' + votingRules.totalVoters + ' committee members still to vote'
+      : 'Committee roster unavailable';
+    tallyBox.innerHTML = '<div class="m-lead">' + tallyLead + '</div><div class="m-sub">' + remainingText + '</div>' +
+      tallyRow('ok', 'Approve', approvals, votingRules.approvalsRequired) +
+      tallyRow('hold', 'Hold', holds, votingRules.holdsToAutoHold) +
+      tallyRow('no', 'Decline', declines, votingRules.declinesToAutoDecline);
     voteTop.appendChild(tallyBox);
     voteStatusFrag.appendChild(voteTop);
 
@@ -2120,12 +2144,21 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   voteTop.className = 'vote-top';
   const tallyBox = document.createElement('div');
   tallyBox.className = 'tally-box';
-  const tallyRow = (cls, label, need) =>
-    '<div class="meter m-' + cls + '"><div class="m-row"><span class="m-name">' + label + '</span>' +
-    '<span class="m-count"><b>0</b> of ' + need + ' needed</span></div>' +
-    '<div class="m-track"><div class="m-fill" style="width:0%"></div></div></div>';
-  tallyBox.innerHTML = '<div class="m-lead">Not decided yet</div><div class="m-sub">' + TOTAL_VOTERS + ' of ' + TOTAL_VOTERS + ' members still to vote</div>' +
-    tallyRow('ok', 'Approve', 5) + tallyRow('hold', 'Hold', 4) + tallyRow('no', 'Decline', 5);
+  const previewVotingRules = getVotingRules();
+  const tallyRow = (cls, label, need) => {
+    const safeNeed = Number(need) || 0;
+    const needLabel = safeNeed ? safeNeed : '—';
+    return '<div class="meter m-' + cls + '"><div class="m-row"><span class="m-name">' + label + '</span>' +
+      '<span class="m-count"><b>0</b> of ' + needLabel + ' needed</span></div>' +
+      '<div class="m-track"><div class="m-fill" style="width:0%"></div></div></div>';
+  };
+  const previewMemberText = previewVotingRules.totalVoters
+    ? previewVotingRules.totalVoters + ' of ' + previewVotingRules.totalVoters + ' committee members still to vote'
+    : 'Committee roster unavailable';
+  tallyBox.innerHTML = '<div class="m-lead">Not decided yet</div><div class="m-sub">' + previewMemberText + '</div>' +
+    tallyRow('ok', 'Approve', previewVotingRules.approvalsRequired) +
+    tallyRow('hold', 'Hold', previewVotingRules.holdsToAutoHold) +
+    tallyRow('no', 'Decline', previewVotingRules.declinesToAutoDecline);
   voteTop.appendChild(tallyBox);
 
   const yourVoteWrap = document.createElement('div');
