@@ -411,6 +411,55 @@ line-height:1.5;
 #annContentEditor .ql-editor img{
 max-width:100%;height:auto;display:block;margin:8px 0;border-radius:6px;
 }
+#annContentEditor .ql-editor img.ann-image-resize-selected{
+outline:2px solid #2563eb;
+outline-offset:2px;
+}
+.ann-image-size-control{
+display:none;
+align-items:center;
+gap:8px;
+padding:5px 9px;
+margin-left:6px;
+background:#ffffff;
+border:1px solid #bfdbfe;
+border-radius:7px;
+}
+.ann-image-size-control.active{display:flex;}
+.ann-image-size-label{
+font-size:11px;
+font-weight:700;
+color:#315a86;
+white-space:nowrap;
+}
+.ann-image-size-slider{
+width:125px;
+max-width:25vw;
+accent-color:#2563eb;
+cursor:pointer;
+}
+.ann-image-size-value{
+min-width:48px;
+font-size:11px;
+font-weight:700;
+color:#183763;
+white-space:nowrap;
+}
+.ann-image-size-reset{
+padding:4px 8px;
+border:1px solid #c5dcf5;
+border-radius:5px;
+background:#eff6ff;
+color:#174b83;
+font-size:11px;
+font-weight:700;
+cursor:pointer;
+}
+.ann-image-size-reset:hover{background:#dbeafe;}
+@media(max-width:600px){
+.ann-image-size-control{flex-wrap:wrap;gap:5px;padding:5px 7px;margin-left:0;}
+.ann-image-size-slider{width:90px;}
+}
 #annContentEditor .ql-editor.ql-blank::before{color:#94a3b8;font-style:normal;}
 .ann-font-size-select{
 height:27px;
@@ -1026,6 +1075,129 @@ const annImageExtensions = {
 };
 const ANN_INLINE_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
 let annImageUploadBusy = false;
+let annSelectedImageIndex = null;
+
+const annImageSizeControl = document.createElement('div');
+annImageSizeControl.className = 'ann-image-size-control';
+
+const annImageSizeLabel = document.createElement('span');
+annImageSizeLabel.className = 'ann-image-size-label';
+annImageSizeLabel.textContent = 'Image width';
+
+const annImageSizeSlider = document.createElement('input');
+annImageSizeSlider.type = 'range';
+annImageSizeSlider.min = '80';
+annImageSizeSlider.max = '600';
+annImageSizeSlider.step = '10';
+annImageSizeSlider.value = '300';
+annImageSizeSlider.className = 'ann-image-size-slider';
+annImageSizeSlider.setAttribute('aria-label', 'Adjust selected image width');
+
+const annImageSizeValue = document.createElement('span');
+annImageSizeValue.className = 'ann-image-size-value';
+annImageSizeValue.textContent = '300 px';
+
+const annImageSizeReset = document.createElement('button');
+annImageSizeReset.type = 'button';
+annImageSizeReset.className = 'ann-image-size-reset';
+annImageSizeReset.textContent = 'Reset';
+annImageSizeReset.title = 'Restore the original image size';
+
+annImageSizeControl.appendChild(annImageSizeLabel);
+annImageSizeControl.appendChild(annImageSizeSlider);
+annImageSizeControl.appendChild(annImageSizeValue);
+annImageSizeControl.appendChild(annImageSizeReset);
+annToolbar.appendChild(annImageSizeControl);
+
+function annGetImageAtIndex(index) {
+  if (!Number.isInteger(index) || index < 0) return null;
+  const [blot] = annContentQuill.getLeaf(index);
+  return blot && blot.domNode && blot.domNode.tagName === 'IMG'
+    ? blot.domNode
+    : null;
+}
+
+function annSelectBodyImage(image) {
+  if (!image || !annContentQuill.root.contains(image)) return;
+  const blot = Quill.find(image);
+  if (!blot) return;
+
+  annContentQuill.root.querySelectorAll('img.ann-image-resize-selected')
+    .forEach(img => img.classList.remove('ann-image-resize-selected'));
+
+  annSelectedImageIndex = annContentQuill.getIndex(blot);
+  image.classList.add('ann-image-resize-selected');
+
+  const editorStyle = window.getComputedStyle(annContentQuill.root);
+  const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+  const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+  const availableWidth = Math.max(
+    80,
+    Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
+  );
+  const displayedWidth = Math.round(image.getBoundingClientRect().width);
+  const currentWidth = Math.min(availableWidth, Math.max(80, displayedWidth));
+
+  annImageSizeSlider.min = String(Math.min(80, availableWidth));
+  annImageSizeSlider.max = String(availableWidth);
+  annImageSizeSlider.value = String(currentWidth);
+  annImageSizeValue.textContent = currentWidth + ' px';
+  annImageSizeControl.classList.add('active');
+}
+
+function annHideImageSizeControl() {
+  annImageSizeControl.classList.remove('active');
+  annContentQuill.root.querySelectorAll('img.ann-image-resize-selected')
+    .forEach(img => img.classList.remove('ann-image-resize-selected'));
+  annSelectedImageIndex = null;
+}
+
+annContentQuill.root.addEventListener('click', event => {
+  const image = event.target.closest('img');
+  if (image && annContentQuill.root.contains(image)) {
+    annSelectBodyImage(image);
+  } else {
+    annHideImageSizeControl();
+  }
+});
+
+annImageSizeSlider.addEventListener('input', () => {
+  if (annSelectedImageIndex === null) return;
+  const width = Number(annImageSizeSlider.value);
+  annImageSizeValue.textContent = width + ' px';
+
+  annContentQuill.formatText(
+    annSelectedImageIndex,
+    1,
+    'width',
+    String(width),
+    'user'
+  );
+
+  const updatedImage = annGetImageAtIndex(annSelectedImageIndex);
+  if (updatedImage) {
+    updatedImage.classList.add('ann-image-resize-selected');
+  }
+});
+
+annImageSizeReset.addEventListener('mousedown', event => event.preventDefault());
+annImageSizeReset.addEventListener('click', () => {
+  if (annSelectedImageIndex === null) return;
+
+  annContentQuill.formatText(
+    annSelectedImageIndex,
+    1,
+    'width',
+    false,
+    'user'
+  );
+
+  const updatedImage = annGetImageAtIndex(annSelectedImageIndex);
+  if (updatedImage) {
+    updatedImage.classList.add('ann-image-resize-selected');
+    annSelectBodyImage(updatedImage);
+  }
+});
 
 async function annUploadBodyImage(file) {
   const extension = annImageExtensions[file.type];
@@ -1083,6 +1255,8 @@ async function annUploadBodyImage(file) {
     }
 
     annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
+    const insertedImage = annGetImageAtIndex(insertIndex);
+    if (insertedImage) annSelectBodyImage(insertedImage);
     annContentQuill.setSelection(insertIndex + 1, 0, 'silent');
     annLastRange = { index: insertIndex + 1, length: 0 };
     annContentQuill.focus();
