@@ -3090,15 +3090,20 @@ async function loadMyRequests() {
   if (isUnitObserver) {
     if (assignedUnit) unitList = [assignedUnit];
   } else {
-    const { data: occs } = await supabase.from('occupants')
-      .select('unit, primary_email, business_email');
+    const [occRes, businessRes] = await Promise.all([
+      supabase.from('occupants').select('unit, owner_type, primary_email, business_email'),
+      supabase.rpc('get_my_occupant_businesses')
+    ]);
     const userEmail = user.email.toLowerCase();
-    const matched = (occs || []).filter(o => {
+    const matched = (occRes.data || []).filter(o => {
       const primary = (o.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
       const business = (o.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
-      return primary.includes(userEmail) || business.includes(userEmail);
+      return primary.includes(userEmail) || (o.owner_type === 'Owner' && business.includes(userEmail));
     });
-    unitList = [...new Set(matched.map(o => o.unit).filter(Boolean))];
+    unitList = [...new Set([
+      ...matched.map(o => o.unit),
+      ...(businessRes.data || []).map(o => o.unit)
+    ].filter(Boolean))];
   }
 
   const hvacUnits = unitList.map(u => {
@@ -3212,11 +3217,16 @@ async function loadMyUnits() {
       );
     } else {
       const userEmail = user.email.toLowerCase();
-      myUnits = (data || []).filter(occ => {
+      const directUnits = (data || []).filter(occ => {
         const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
         const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
-        return primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
+        return primaryEmails.includes(userEmail) || (occ.owner_type === 'Owner' && businessEmails.includes(userEmail));
       });
+      const { data: businessUnits, error: businessError } = await supabase.rpc('get_my_occupant_businesses');
+      if (businessError) throw businessError;
+      const byId = new Map(directUnits.map(occ => [occ.id, occ]));
+      (businessUnits || []).forEach(occ => byId.set(occ.id, occ));
+      myUnits = Array.from(byId.values());
     }
 
     if (myUnits.length > 0 && myUnits.every(u => u.level === 'External')) {
