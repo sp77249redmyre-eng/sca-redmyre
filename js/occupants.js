@@ -835,7 +835,13 @@ document.getElementById('personEditSaveBtn').addEventListener('click', async () 
       if (!Object.prototype.hasOwnProperty.call(businessNames, newKey)) {
         businessNames[newKey] = businessEmails.length === 1 ? (occ.business_name || '') : '';
       }
-      businessPhones[newKey] = phone || '';
+      if (phone) {
+        businessPhones[newKey] = phone;
+      } else if (Object.prototype.hasOwnProperty.call(businessPhones, newKey)) {
+        businessPhones[newKey] = '';
+      } else {
+        delete businessPhones[newKey];
+      }
     } else {
       delete businessNames[newKey];
       delete businessPhones[newKey];
@@ -1095,7 +1101,16 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
       const key = normalizeEmail(p.email);
       if (!key) return;
       businessNameEmails[key] = p.businessName || '';
-      businessPhoneEmails[key] = p.phone || '';
+
+      // Do not turn an unmapped legacy phone into an explicit blank just because
+      // the administrator opened and saved the modal without changing that field.
+      if (p.phone) {
+        businessPhoneEmails[key] = p.phone;
+      } else if (Object.prototype.hasOwnProperty.call(businessPhoneEmails, key) || p.origPhone) {
+        businessPhoneEmails[key] = '';
+      } else {
+        delete businessPhoneEmails[key];
+      }
     });
   }
 
