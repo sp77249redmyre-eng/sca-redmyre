@@ -58,10 +58,11 @@ if (['owner','tenant'].includes(role) && myUnit) {
 async function loadOccupants() {
   // occupants / (owner·tenant 전용 public rpc) / profiles 를 동시에 요청
   const needPublic = ['owner','tenant'].includes(role);
-  const [occRes, pubRes, profRes] = await Promise.all([
+  const [occRes, pubRes, profRes, businessRes] = await Promise.all([
     supabase.from('occupants').select('*').order('unit', { ascending: true }),
     needPublic ? supabase.rpc('get_all_occupants_public') : Promise.resolve({ data: null }),
-    supabase.from('profiles').select('id, email, role, full_name, phone, unit')
+    supabase.from('profiles').select('id, email, role, full_name, phone, unit'),
+    ['owner','tenant'].includes(role) ? supabase.rpc('get_my_occupant_businesses') : Promise.resolve({ data: null })
   ]);
   const { data, error } = occRes;
 
@@ -78,6 +79,15 @@ async function loadOccupants() {
     const myIds = new Set(combined.map(o => o.id));
     const extras = publicData.filter(p => !myIds.has(p.id));
     combined = [...combined, ...extras];
+  }
+
+  // Add only the current login's filtered tenant-business record. This replaces
+  // the redacted public directory row for the same unit without exposing other tenants.
+  const privateBusinesses = businessRes.data || [];
+  if (privateBusinesses.length) {
+    const byId = new Map(combined.map(o => [o.id, o]));
+    privateBusinesses.forEach(o => byId.set(o.id, { ...(byId.get(o.id) || {}), ...o }));
+    combined = Array.from(byId.values());
   }
 
   allOccupants = combined;
@@ -326,6 +336,9 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
   const profile = window._profileMap[normalizeEmail(email)] || null;
   const nameValue = profile?.full_name || (fallbackName && !email ? fallbackName : '') || '—';
   const phoneValue = profile?.phone || '';
+  const tenantBusinessName = context === 'tenant'
+    ? (occ.business_name_emails?.[normalizeEmail(email)] || (splitEmails(occ.business_email).length === 1 ? occ.business_name : ''))
+    : '';
   let displayRole = context || '';
   const isCommitteePrimary = occ.is_committee && splitEmails(occ.primary_email).length === 1 && normalizeEmail(email) === normalizeEmail(splitEmails(occ.primary_email)[0]);
   const isCommitteeProfile = profile?.role === 'committee';
@@ -345,6 +358,7 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
         <div class="occ-v2-index">${index}</div>
         <div class="occ-v2-person-main">
           <div class="occ-v2-person-name-row"><div class="occ-v2-person-name">${esc(nameValue)}</div><div class="occ-v2-person-badges">${badges.join('')}</div>${editBtn}</div>
+          ${tenantBusinessName ? `<div class="occ-v2-person-business">${esc(tenantBusinessName)}</div>` : ''}
         </div>
       </div>
       ${email ? `<div class="occ-v2-person-line"><i class="ti ti-mail"></i><a href="mailto:${esc(email)}">${esc(email)}</a></div>` : ''}
@@ -857,11 +871,14 @@ function createPersonCard(kind, d) {
   card.innerHTML =
     `<div class="occ-e-ptop"><span class="occ-e-pnum"></span><span class="occ-e-plabel">${kind.toUpperCase()}</span><button type="button" class="occ-e-ibtn occ-e-prm" title="Remove"><i class="ti ti-trash"></i></button></div>` +
     (full
-      ? `<div class="occ-e-g3"><div><label class="occ-e-l">Name</label><input class="occ-e-in pe-name" placeholder="Full name"></div><div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="name@email.com"></div><div><label class="occ-e-l">Phone</label><input class="occ-e-in pe-phone" placeholder="Phone"></div></div>`
+      ? `<div class="occ-e-g3"><div><label class="occ-e-l">Name</label><input class="occ-e-in pe-name" placeholder="Full name"></div><div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="name@email.com"></div><div><label class="occ-e-l">Phone</label><input class="occ-e-in pe-phone" placeholder="Phone"></div></div>` +
+        (kind === 'tenant' ? `<div class="occ-e-g3" style="margin-top:8px"><div><label class="occ-e-l">Business Name</label><input class="occ-e-in pe-business-name" placeholder="Business name"></div></div>` : '')
       : `<div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="staff@email.com"></div>`);
   if (full) {
     card.querySelector('.pe-name').value = d.name || '';
     card.querySelector('.pe-phone').value = d.phone || '';
+    const businessNameInput = card.querySelector('.pe-business-name');
+    if (businessNameInput) businessNameInput.value = d.businessName || '';
   }
   card.querySelector('.pe-email').value = d.email || '';
   card.querySelector('.occ-e-prm').addEventListener('click', () => {
@@ -882,6 +899,7 @@ function collectPeople(kind) {
     name: (c.querySelector('.pe-name')?.value || '').trim(),
     email: (c.querySelector('.pe-email')?.value || '').trim(),
     phone: (c.querySelector('.pe-phone')?.value || '').trim(),
+    businessName: (c.querySelector('.pe-business-name')?.value || '').trim(),
     origName: c.dataset.origName || '',
     origPhone: c.dataset.origPhone || ''
   }));
@@ -900,8 +918,9 @@ function applyEditLayout(ownerType) {
   const slot = document.getElementById(leased ? 'eTenantBizSlot' : 'eOwnerBizSlot');
   slot.appendChild(document.getElementById('eBizField'));
   document.getElementById('eBizHint').textContent = leased
-    ? "Tenant's business name — this name is shown in the unit list and detail."
+    ? "Enter each tenant's business name in that tenant's card below."
     : 'Business operating in this unit.';
+  document.getElementById('eBizField').style.display = leased ? 'none' : '';
 }
 function updateBizEmptyMark() {
   const inp = document.getElementById('editBusinessName');
@@ -923,8 +942,15 @@ function fillEditPeople(occ) {
 
   const bizEmails = splitEmails(occ.business_email);
   if (leased) {
-    const tenants = bizEmails.map((e, i) => ({ email: e, name: prof(e).full_name || '', phone: prof(e).phone || (i === 0 ? (occ.phone || '') : '') }));
-    if (!tenants.length) tenants.push({ email: '', name: '', phone: occ.phone || '' });
+    const businessNames = occ.business_name_emails || {};
+    const businessPhones = occ.business_phone_emails || {};
+    const tenants = bizEmails.map(e => ({
+      email: e,
+      name: prof(e).full_name || '',
+      phone: businessPhones[normalizeEmail(e)] || '',
+      businessName: businessNames[normalizeEmail(e)] || ''
+    }));
+    if (!tenants.length) tenants.push({ email: '', name: '', phone: '', businessName: '' });
     tenants.forEach(d => editCardsContainer('tenant').appendChild(createPersonCard('tenant', d)));
   } else {
     bizEmails.forEach(e => editCardsContainer('staff').appendChild(createPersonCard('staff', { email: e })));
@@ -982,17 +1008,37 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     ? (occ.contact_person || '')
     : ((owners.find(p => p.name) || {}).name || '');
   const businessName = document.getElementById('editBusinessName').value.trim();
+  const businessNameEmails = { ...(occ?.business_name_emails || {}) };
+  const businessPhoneEmails = { ...(occ?.business_phone_emails || {}) };
+  if (leased) {
+    splitEmails(occ?.business_email).forEach(e => {
+      delete businessNameEmails[normalizeEmail(e)];
+      delete businessPhoneEmails[normalizeEmail(e)];
+    });
+    business.forEach(p => {
+      const key = normalizeEmail(p.email);
+      if (!key) return;
+      if (p.businessName) businessNameEmails[key] = p.businessName;
+      if (p.phone) businessPhoneEmails[key] = p.phone;
+    });
+  }
+  const tenantNames = [...new Set(Object.values(businessNameEmails).filter(Boolean))];
+  const savedBusinessName = leased ? tenantNames.join(' / ') : businessName;
   const phoneSource = leased ? business : owners;
   const phoneUntouched = occ && leased === editInitial.leased
     && phoneSource.length === (leased ? editInitial.biz : editInitial.owners)
     && phoneSource.every(p => p.phone === p.origPhone);
-  const phoneJoined = phoneUntouched ? (occ.phone || '') : phoneSource.map(p => p.phone).filter(Boolean).join(', ');
-  const ownerName = contactPerson || businessName || occ?.contact_person || occ?.business_name || '';
+  const phoneJoined = leased
+    ? [...new Set(Object.values(businessPhoneEmails).filter(Boolean))].join(', ')
+    : (phoneUntouched ? (occ.phone || '') : phoneSource.map(p => p.phone).filter(Boolean).join(', '));
+  const ownerName = contactPerson || savedBusinessName || occ?.contact_person || occ?.business_name || '';
 
   const isCommitteeChecked = document.getElementById('editIsCommittee').checked;
 
   const data = {
-    business_name: businessName,
+    business_name: savedBusinessName || null,
+    business_name_emails: businessNameEmails,
+    business_phone_emails: businessPhoneEmails,
     contact_person: contactPerson,
     primary_email: ownerEmails.join(', '),
     business_email: bizEmails.join(', '),
