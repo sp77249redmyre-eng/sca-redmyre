@@ -103,9 +103,10 @@ const CAT_ICON   = { General:'🏗️', HVAC:'❄️', Fire:'🔥', Electrical:'
 const CAT_ICON_BG= { General:'#eff6ff', HVAC:'#fffbeb', Fire:'#fef2f2', Electrical:'#fefce8', Security:'#ede9fe', Plumbing:'#ecfeff', Lift:'#ecfdf5' };
 
 async function loadWorks() {
+  const publicWorkColumns = 'id,project,vendor,category,amount,notes,status,created_at,is_forced,source,completion_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at';
   const { data } = await supabase
     .from('quotes')
-    .select('*')
+    .select(canViewInternal ? '*' : publicWorkColumns)
     .is('completion_date', null)
     .not('work_status', 'is', null)
     .not('status', 'eq', 'removed')
