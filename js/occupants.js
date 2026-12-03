@@ -785,14 +785,6 @@ document.getElementById('personEditSaveBtn').addEventListener('click', async () 
   const { data: prof, error: profFindError } = await supabase.from('profiles').select('id,email,role').eq('email', newEmail).maybeSingle();
   if (profFindError) { showToast('Could not check profile: ' + profFindError.message, true); return; }
   if (!prof) { showToast('No profile found for this email. Use Bulk Invite first.', true); return; }
-  const profileUpdate = { full_name:name || null, phone:phone || null };
-  // Staff / Occupant is a unit-context role, not a top-level auth role on this page.
-  if (selectedRole === 'committee') profileUpdate.role = 'committee';
-  else if (selectedRole === 'owner') profileUpdate.role = 'owner';
-  else if (selectedRole === 'tenant') profileUpdate.role = 'tenant';
-  const { error: profError } = await supabase.from('profiles').update(profileUpdate).eq('id', prof.id);
-  if (profError) { showToast('Failed to update profile: ' + profError.message, true); return; }
-
   // Role is reflected by the existing occupants fields without changing the DB schema.
   // Owner → primary_email; Tenant / Staff → business_email; Committee → primary_email + committee flag.
   const primaryEmails = splitEmails(occ.primary_email);
@@ -812,13 +804,94 @@ document.getElementById('personEditSaveBtn').addEventListener('click', async () 
     updateData.is_committee = true;
     updateData.committee_role = occ.committee_role || 'Member';
   } else if (oldEmail && primaryEmails.some(e => normalizeEmail(e) === normalizeEmail(oldEmail)) && occ.is_committee) {
-    // Do not clear the unit committee flag if another committee person remains linked.
     const remainingCommittee = newPrimary.some(e => window._profileMap[normalizeEmail(e)]?.role === 'committee');
     if (!remainingCommittee) { updateData.is_committee = false; updateData.committee_role = null; }
   }
   if (selectedRole === 'owner' && name && (!occ.contact_person || normalizeEmail(oldEmail) === normalizeEmail(occ.primary_email))) updateData.contact_person = name;
-  const { error } = await supabase.from('occupants').update(updateData).eq('id', unitId);
-  if (error) { showToast('Profile saved, but unit record failed: ' + error.message, true); return; }
+
+  if (context === 'tenant' && occ.owner_type === 'Tenant') {
+    const oldKey = normalizeEmail(oldEmail);
+    const newKey = normalizeEmail(newEmail);
+    const businessNames = { ...(occ.business_name_emails || {}) };
+    const businessPhones = { ...(occ.business_phone_emails || {}) };
+    const plateEmails = { ...(occ.plate_emails || {}) };
+    const remainsBusiness = selectedRole === 'tenant' || selectedRole === 'staff';
+
+    if (oldKey && oldKey !== newKey) {
+      if (Object.prototype.hasOwnProperty.call(businessNames, oldKey)) {
+        if (remainsBusiness) businessNames[newKey] = businessNames[oldKey];
+        delete businessNames[oldKey];
+      }
+      if (Object.prototype.hasOwnProperty.call(businessPhones, oldKey)) {
+        if (remainsBusiness) businessPhones[newKey] = businessPhones[oldKey];
+        delete businessPhones[oldKey];
+      }
+      Object.keys(plateEmails).forEach(plate => {
+        if (normalizeEmail(plateEmails[plate]) === oldKey) plateEmails[plate] = newEmail;
+      });
+    }
+
+    if (remainsBusiness) {
+      if (!Object.prototype.hasOwnProperty.call(businessNames, newKey)) {
+        businessNames[newKey] = businessEmails.length === 1 ? (occ.business_name || '') : '';
+      }
+      businessPhones[newKey] = phone || '';
+    } else {
+      delete businessNames[newKey];
+      delete businessPhones[newKey];
+    }
+
+    const businessNameValues = [...new Set(Object.values(businessNames).map(v => String(v || '').trim()).filter(Boolean))];
+    const businessPhoneValues = [...new Set(Object.values(businessPhones).map(v => String(v || '').trim()).filter(Boolean))];
+    const allBusinessPhonesMapped = newBusiness.length > 0
+      && newBusiness.every(email => Object.prototype.hasOwnProperty.call(businessPhones, normalizeEmail(email)));
+
+    const contacts = [...newPrimary, ...newBusiness].map(email => {
+      const key = normalizeEmail(email);
+      const linkedProfile = (window._profileMap || {})[key] || {};
+      const isEditedContact = key === newKey;
+      return {
+        email: key,
+        name: isEditedContact ? name : (linkedProfile.full_name || ''),
+        phone: isEditedContact ? phone : (linkedProfile.phone || ''),
+        ...(isEditedContact && ['owner','tenant','committee'].includes(selectedRole) ? { profile_role: selectedRole } : {})
+      };
+    });
+
+    const payload = {
+      mode: 'admin',
+      owner_type: 'Tenant',
+      business_emails: newBusiness.map(normalizeEmail),
+      primary_emails: newPrimary.map(normalizeEmail),
+      business_names: businessNames,
+      business_phones: businessPhones,
+      business_name: businessNameValues.join(' / ') || '',
+      phone: allBusinessPhonesMapped ? businessPhoneValues.join(', ') : (occ.phone || ''),
+      contact_person: updateData.contact_person ?? occ.contact_person ?? '',
+      is_committee: updateData.is_committee ?? occ.is_committee ?? false,
+      committee_role: updateData.committee_role ?? occ.committee_role ?? null,
+      plates: splitPlates(occ.license_plates),
+      plate_emails: plateEmails,
+      contacts
+    };
+
+    const { error: saveError } = await supabase.rpc('save_occupant_business_data', {
+      p_unit: occ.unit,
+      p_expected_updated_at: occ.updated_at || null,
+      p_payload: payload
+    });
+    if (saveError) { showToast('Failed to update person: ' + saveError.message, true); return; }
+  } else {
+    const profileUpdate = { full_name:name || null, phone:phone || null };
+    if (selectedRole === 'committee') profileUpdate.role = 'committee';
+    else if (selectedRole === 'owner') profileUpdate.role = 'owner';
+    else if (selectedRole === 'tenant') profileUpdate.role = 'tenant';
+    const { error: profError } = await supabase.from('profiles').update(profileUpdate).eq('id', prof.id);
+    if (profError) { showToast('Failed to update profile: ' + profError.message, true); return; }
+
+    const { error } = await supabase.from('occupants').update(updateData).eq('id', unitId);
+    if (error) { showToast('Profile saved, but unit record failed: ' + error.message, true); return; }
+  }
   closeModal('personEditModal');
   await loadOccupants();
   showToast(oldEmail ? 'Person updated ✓' : 'Person added ✓');
