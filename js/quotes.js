@@ -75,6 +75,7 @@ let supabase    = null;
 let user        = null;
 let role        = 'observer';
 let allProfiles = {};
+let currentUserDisplayName = '';
 let committeeMembers = [];
 
 // Legacy titles are retained for the current office holders until Position is managed in Users.
@@ -195,6 +196,11 @@ function updateProfileDirectory(profiles) {
     allProfiles[email] = (p.full_name || email.split('@')[0]).trim();
   });
 
+  // Keep the signed-in user's own display name without reading other private profiles.
+  if (user?.email && currentUserDisplayName) {
+    allProfiles[String(user.email).trim()] = currentUserDisplayName;
+  }
+
   committeeMembers = availableProfiles
     .filter(p => String(p.role || '').trim().toLowerCase() === 'committee')
     .map(p => {
@@ -272,10 +278,17 @@ async function init() {
       });
     } catch (e) {}
   };
-  const [profilesResult] = await Promise.all([
+  const [profilesResult, ownProfileResult] = await Promise.all([
     supabase.rpc('get_quote_committee_roster'),
+    supabase.from('profiles').select('email, full_name').eq('id', user.id).maybeSingle(),
     loadData()
   ]);
+  currentUserDisplayName = String(
+    ownProfileResult.data?.full_name || user.user_metadata?.full_name || ''
+  ).trim();
+  if (ownProfileResult.error) {
+    console.warn('Failed to load own profile display name:', ownProfileResult.error);
+  }
   if (profilesResult.error) {
     console.error('Failed to load Committee roster:', profilesResult.error);
     showToast('Failed to load Committee members', true);
