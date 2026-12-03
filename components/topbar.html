@@ -159,10 +159,20 @@
       var isUnitObserver = ctx.isUnitAssignedObserver === true;
       if (role !== 'owner' && role !== 'tenant' && !isUnitObserver) { setIncomplete(false); return; }
       try {
-        var res = await ctx.supabase.from('occupants').select('*');
+        var results = await Promise.all([
+          ctx.supabase.from('occupants').select('*'),
+          (role === 'owner' || role === 'tenant')
+            ? ctx.supabase.rpc('get_my_occupant_businesses')
+            : Promise.resolve({ data: [] })
+        ]);
+        var res = results[0];
+        var businessRows = results[1].data || [];
+        var rowMap = new Map((res.data || []).map(function (o) { return [o.id, o]; }));
+        businessRows.forEach(function (o) { rowMap.set(o.id, Object.assign({}, rowMap.get(o.id) || {}, o)); });
+        var myRows = Array.from(rowMap.values());
         var me = ctx.user.email.toLowerCase();
         var incomplete = false, mine = 0;
-        (res.data || []).forEach(function (o) {
+        myRows.forEach(function (o) {
           var isPrimary = splitE(o.primary_email).indexOf(me) !== -1;
           var isBiz = splitE(o.business_email).indexOf(me) !== -1;
           var assignedUnitMatch = isUnitObserver && String(o.unit || '').trim().toUpperCase() === assignedUnit;
