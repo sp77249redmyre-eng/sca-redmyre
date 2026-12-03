@@ -1608,8 +1608,88 @@ window.exportOccupants = async () => {
   XLSX.writeFile(wb, `Redmyre_Occupants${suffix}_${date}.xlsx`);
 };
 
-// Initial load
+// Occupants Realtime invalidation — only unit-level signals are received; no occupant row data is broadcast.
+let occupantsRealtimeTimer = null;
+let occupantsRealtimePending = false;
+const occupantsRealtimeChannels = [];
+
+function hasOpenOccupantEditor() {
+  return ['editModal', 'personEditModal', 'vehicleEditModal'].some(id =>
+    document.getElementById(id)?.classList.contains('open')
+  );
+}
+
+function scheduleOccupantsRealtimeRefresh() {
+  if (hasOpenOccupantEditor()) {
+    occupantsRealtimePending = true;
+    return;
+  }
+  clearTimeout(occupantsRealtimeTimer);
+  occupantsRealtimeTimer = setTimeout(async () => {
+    occupantsRealtimeTimer = null;
+    if (hasOpenOccupantEditor()) {
+      occupantsRealtimePending = true;
+      return;
+    }
+    occupantsRealtimePending = false;
+    try {
+      await loadOccupants();
+    } catch (error) {
+      console.error('[occupants] Realtime refresh failed:', error);
+    }
+  }, 300);
+}
+
+const occupantEditorObserver = new MutationObserver(() => {
+  if (occupantsRealtimePending && !hasOpenOccupantEditor()) {
+    scheduleOccupantsRealtimeRefresh();
+  }
+});
+['editModal', 'personEditModal', 'vehicleEditModal'].forEach(id => {
+  const modal = document.getElementById(id);
+  if (modal) occupantEditorObserver.observe(modal, { attributes: true, attributeFilter: ['class'] });
+});
+
+async function subscribeOccupantsRealtime() {
+  const topics = new Set();
+  const isGlobalObserver = role === 'observer' && !String(myUnit || '').trim();
+
+  if (role === 'admin' || isGlobalObserver) {
+    topics.add('occupants:all');
+  } else {
+    [...myOwnedUnits, myUnit].forEach(unit => {
+      const normalized = String(unit || '').trim().toUpperCase();
+      if (normalized) topics.add('occupants:unit:' + normalized);
+    });
+  }
+
+  if (!topics.size) return;
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token) await supabase.realtime.setAuth(session.access_token);
+  } catch (error) {
+    console.warn('[occupants] Could not refresh Realtime auth:', error);
+  }
+
+  topics.forEach(topic => {
+    const channel = supabase.channel(topic, { config: { private: true } });
+    channel
+      .on('broadcast', { event: 'occupants_changed' }, () => {
+        scheduleOccupantsRealtimeRefresh();
+      })
+      .subscribe((status, error) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('[occupants] Realtime channel issue:', topic, status, error);
+        }
+      });
+    occupantsRealtimeChannels.push(channel);
+  });
+}
+
+// Initial load, then subscribe to only the units this account is permitted to refresh.
 await loadOccupants();
+await subscribeOccupantsRealtime();
 
 // ── URL 파라미터 처리: ?unit=XXX → floor switch + list highlight + detail selection
 (function handleUnitParam() {
