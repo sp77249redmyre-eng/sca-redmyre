@@ -799,7 +799,9 @@ async function loadReports() {
       const normalized = v.plate.replace(/\s/g,'').toUpperCase();
       if (!vehicleMap[normalized]) vehicleMap[normalized] = v;  // first (smallest unit) wins
     });
-    vehicleLookupReady = true;
+    // Non-admin users receive only their own registered plates from the lookup RPC.
+    // Do not classify every other internal vehicle as an unauthorised visitor.
+    vehicleLookupReady = role === 'admin';
   } catch(e) {
     console.warn('Vehicle matching failed, continuing without owner info');
     vehicleMap = {};
