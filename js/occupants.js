@@ -335,7 +335,12 @@ function renderLeftList(items) {
 function personRecordHtml(occ, email, index, context, fallbackName) {
   const profile = window._profileMap[normalizeEmail(email)] || null;
   const nameValue = profile?.full_name || (fallbackName && !email ? fallbackName : '') || '—';
-  const phoneValue = profile?.phone || '';
+  const mappedTenantPhone = context === 'tenant'
+    ? String(occ.business_phone_emails?.[normalizeEmail(email)] || '').trim()
+    : '';
+  const phoneValue = context === 'tenant'
+    ? (mappedTenantPhone || (splitEmails(occ.business_email).length === 1 ? (profile?.phone || '') : ''))
+    : (profile?.phone || '');
   const tenantBusinessName = context === 'tenant'
     ? (occ.business_name_emails?.[normalizeEmail(email)] || (splitEmails(occ.business_email).length === 1 ? occ.business_name : ''))
     : '';
@@ -947,7 +952,7 @@ function fillEditPeople(occ) {
     const tenants = bizEmails.map(e => ({
       email: e,
       name: prof(e).full_name || '',
-      phone: businessPhones[normalizeEmail(e)] || '',
+      phone: businessPhones[normalizeEmail(e)] || prof(e).phone || '',
       businessName: businessNames[normalizeEmail(e)] || ''
     }));
     if (!tenants.length) tenants.push({ email: '', name: '', phone: '', businessName: '' });
@@ -1028,8 +1033,12 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   const phoneUntouched = occ && leased === editInitial.leased
     && phoneSource.length === (leased ? editInitial.biz : editInitial.owners)
     && phoneSource.every(p => p.phone === p.origPhone);
+  const allTenantPhonesMapped = leased && bizEmails.length > 0
+    && bizEmails.every(email => Object.prototype.hasOwnProperty.call(businessPhoneEmails, normalizeEmail(email)));
   const phoneJoined = leased
-    ? [...new Set(Object.values(businessPhoneEmails).filter(Boolean))].join(', ')
+    ? (allTenantPhonesMapped
+        ? [...new Set(Object.values(businessPhoneEmails).filter(Boolean))].join(', ')
+        : (occ?.phone || ''))
     : (phoneUntouched ? (occ.phone || '') : phoneSource.map(p => p.phone).filter(Boolean).join(', '));
   const ownerName = contactPerson || savedBusinessName || occ?.contact_person || occ?.business_name || '';
 
