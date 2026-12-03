@@ -22,6 +22,10 @@
   let isAdmin = false;
   let isUnitObserver = false;
   let allVehicles = [];
+  let occupantsRealtimeChannels = [];
+  let occupantsRealtimeRefreshTimer = null;
+  let myProfileDirty = false;
+  let pendingOccupantRealtimeRefresh = false;
 
   // ── Open modal ───────────────────────────────────────────
   window.openMyProfile = async function() {
@@ -33,6 +37,10 @@
       return;
     }
 
+    if (!modal.classList.contains('open')) {
+      myProfileDirty = false;
+      pendingOccupantRealtimeRefresh = false;
+    }
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
 
@@ -42,6 +50,14 @@
     await loadAndRender();
   };
 
+  // Do not replace form values while the user has unsaved edits.
+  document.addEventListener('input', function(event) {
+    if (event.target?.closest?.('#myProfileBody')) myProfileDirty = true;
+  });
+  document.addEventListener('change', function(event) {
+    if (event.target?.closest?.('#myProfileBody')) myProfileDirty = true;
+  });
+
   // ── Close modal ──────────────────────────────────────────
   window.closeMyProfile = function() {
     const modal = document.getElementById('myProfileModal');
@@ -49,6 +65,9 @@
       modal.classList.remove('open');
       document.body.style.overflow = '';
     }
+    stopOccupantsRealtime();
+    myProfileDirty = false;
+    pendingOccupantRealtimeRefresh = false;
     myUnits = [];
     editUnits = [];
     leasedUnits = [];
@@ -72,7 +91,8 @@
   });
 
   // ── Load & render ────────────────────────────────────────
-  async function loadAndRender() {
+  async function loadAndRender(options = {}) {
+    const previousActiveId = options.preserveActiveId || activeId;
     const ctx = window.__bmsCtx;
     if (!ctx?.supabase || !ctx?.user?.email) {
       renderError('Authentication required.');
@@ -89,6 +109,7 @@
     fillHeader();
 
     if (role === 'admin' || (role === 'observer' && !isUnitObserver)) {
+      stopOccupantsRealtime();
       setRailSuite('');
       renderSimpleProfile();
       return;
@@ -152,6 +173,9 @@
       });
 
       prepareUnits();
+      if (previousActiveId && myUnits.some(u => u.id === previousActiveId)) {
+        activeId = previousActiveId;
+      }
 
       try {
         const { data: vehicles } = await supabase.rpc('lookup_vehicle_plates');
@@ -162,11 +186,75 @@
       }
 
       renderFullProfile();
+      await subscribeOccupantsRealtime(supabase, myUnits);
 
     } catch (err) {
       console.error('[my-profile] load error:', err);
       renderError('An error occurred while loading.');
     }
+  }
+
+  function stopOccupantsRealtime() {
+    clearTimeout(occupantsRealtimeRefreshTimer);
+    occupantsRealtimeRefreshTimer = null;
+    const supabase = window.__bmsCtx?.supabase;
+    occupantsRealtimeChannels.forEach(channel => {
+      try { supabase?.removeChannel(channel); } catch (error) {}
+    });
+    occupantsRealtimeChannels = [];
+  }
+
+  function scheduleOccupantRealtimeRefresh() {
+    const modal = document.getElementById('myProfileModal');
+    if (!modal?.classList.contains('open')) return;
+    if (myProfileDirty) {
+      pendingOccupantRealtimeRefresh = true;
+      return;
+    }
+
+    clearTimeout(occupantsRealtimeRefreshTimer);
+    occupantsRealtimeRefreshTimer = setTimeout(async () => {
+      occupantsRealtimeRefreshTimer = null;
+      if (!modal.classList.contains('open')) return;
+      if (myProfileDirty) {
+        pendingOccupantRealtimeRefresh = true;
+        return;
+      }
+      pendingOccupantRealtimeRefresh = false;
+      await loadAndRender({ preserveActiveId: activeId });
+    }, 350);
+  }
+
+  async function subscribeOccupantsRealtime(supabase, units) {
+    stopOccupantsRealtime();
+    const topics = new Set(
+      (units || [])
+        .map(unit => String(unit?.unit || '').trim().toUpperCase())
+        .filter(Boolean)
+        .map(unit => 'occupants:unit:' + unit)
+    );
+    if (!topics.size) return;
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) await supabase.realtime.setAuth(session.access_token);
+    } catch (error) {
+      console.warn('[my-profile] Could not refresh Realtime auth:', error);
+    }
+
+    topics.forEach(topic => {
+      const channel = supabase.channel(topic, { config: { private: true } });
+      channel
+        .on('broadcast', { event: 'occupants_changed' }, () => {
+          scheduleOccupantRealtimeRefresh();
+        })
+        .subscribe((status, error) => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.warn('[my-profile] Realtime channel issue:', topic, status, error);
+          }
+        });
+      occupantsRealtimeChannels.push(channel);
+    });
   }
 
   // Build per-unit editable state
@@ -722,6 +810,8 @@
         if (saveBtn) saveBtn.disabled = false;
         if (window.showToast) window.showToast('Updated ✓');
         fillHeader();
+        myProfileDirty = false;
+        if (pendingOccupantRealtimeRefresh) scheduleOccupantRealtimeRefresh();
         return;
       }
 
@@ -811,7 +901,9 @@
       if (saveBtn) saveBtn.disabled = false;
       if (window.showToast) window.showToast('Updated ✓');
       fillHeader();
+      myProfileDirty = false;
       try { window.dispatchEvent(new Event('myprofile-saved')); } catch (e) {}
+      if (pendingOccupantRealtimeRefresh) scheduleOccupantRealtimeRefresh();
 
     } catch (err) {
       console.error('[my-profile] save error:', err);
