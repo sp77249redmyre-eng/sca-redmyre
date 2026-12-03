@@ -105,6 +105,12 @@
         return;
       }
 
+      const { data: tenantBusinesses, error: businessError } = await supabase.rpc('get_my_occupant_businesses');
+      if (businessError) {
+        renderError('Failed to load your business details: ' + businessError.message);
+        return;
+      }
+
       myUnits = [];
       (occupants || []).forEach(o => {
         const primaryEmails = splitEmails(o.primary_email).map(e => e.toLowerCase());
@@ -129,12 +135,6 @@
             leased: (o.owner_type === 'Tenant'),   // already leased out → view only
             checked: (o.owner_type === 'Owner')
           });
-        } else if (!isUnitObserver && isInBusiness && o.owner_type === 'Tenant') {
-          myUnits.push({
-            ...o,
-            my_role: 'TENANT',
-            checked: true
-          });
         } else if (!isUnitObserver && isInBusiness && o.owner_type === 'Owner') {
           myUnits.push({
             ...o,
@@ -142,6 +142,13 @@
             checked: false
           });
         }
+      });
+
+      // Tenant-type rows come from a server-filtered RPC. It returns only this login's
+      // business name, phone, email and vehicle plates, never the shared unit row.
+      (tenantBusinesses || []).forEach(o => {
+        if (myUnits.some(x => x.id === o.id && x.my_role !== 'STAFF')) return;
+        myUnits.push({ ...o, my_role: 'TENANT', checked: true });
       });
 
       prepareUnits();
@@ -721,45 +728,61 @@
         plates.forEach(p => { if (u.pemails[p]) pe[p] = u.pemails[p]; });
         const platesStr = plates.join(', ');
 
-        const upd = {
-          business_name: u.bn || null,
-          phone: u.ph || null,
-          license_plates: platesStr || null,
-          plate_emails: pe
-        };
-        if (u.my_role === 'OWNER') {
-          upd.owner_type = 'Owner';
-          upd.contact_person = newName || null;   // Name → contact_person (owner units only)
+        if (u.my_role === 'TENANT') {
+          const { error: businessSaveError } = await supabase.rpc('save_my_occupant_business_profile', {
+            p_unit: u.unit,
+            p_business_name: u.bn || '',
+            p_phone: u.ph || '',
+            p_plates: plates
+          });
+          if (businessSaveError) {
+            showSaveMsg(`Unit ${u.unit} save failed: ${businessSaveError.message}`, 'error', 4000);
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
+        } else {
+          const upd = {
+            business_name: u.bn || null,
+            phone: u.ph || null,
+            license_plates: platesStr || null,
+            plate_emails: pe
+          };
+          if (u.my_role === 'OWNER') {
+            upd.owner_type = 'Owner';
+            upd.contact_person = newName || null;
+          }
+
+          const { error: upErr } = await supabase
+            .from('occupants')
+            .update(upd)
+            .eq('id', u.id);
+          if (upErr) {
+            showSaveMsg(`Unit ${u.unit} save failed: ${upErr.message}`, 'error', 4000);
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
+
+          if (u.my_role === 'OWNER') {
+            u.owner_type = 'Owner';
+            u.contact_person = newName || null;
+          }
+          const ownerName = newName || u.bn || '';
+          const { error: rpcErr } = await supabase.rpc('sync_vehicles', {
+            p_unit: u.unit,
+            p_owner_name: ownerName,
+            p_plates: plates
+          });
+          if (rpcErr) {
+            showSaveMsg(`Vehicle sync failed for unit ${u.unit}: ${rpcErr.message}`, 'error', 4000);
+            if (saveBtn) saveBtn.disabled = false;
+            return;
+          }
         }
 
-        const { error: upErr } = await supabase
-          .from('occupants')
-          .update(upd)
-          .eq('id', u.id);
-        if (upErr) {
-          showSaveMsg(`Unit ${u.unit} save failed: ${upErr.message}`, 'error', 4000);
-          if (saveBtn) saveBtn.disabled = false;
-          return;
-        }
-
-        if (u.my_role === 'OWNER') {
-          u.owner_type = 'Owner';
-          u.contact_person = newName || null;
-        }
         u.business_name = u.bn || null;
         u.phone = u.ph || null;
         u.license_plates = platesStr || null;
         u.plate_emails = pe;
-
-        const ownerName = (u.my_role === 'OWNER')
-          ? (newName || u.bn || '')
-          : (u.contact_person || u.bn || '');
-        const { error: rpcErr } = await supabase.rpc('sync_vehicles', {
-          p_unit: u.unit,
-          p_owner_name: ownerName,
-          p_plates: plates
-        });
-        if (rpcErr) console.warn(`[my-profile] sync_vehicles failed for ${u.unit}:`, rpcErr);
       }
 
       showSaveMsg('✓ Saved successfully.', 'success', 2500);
