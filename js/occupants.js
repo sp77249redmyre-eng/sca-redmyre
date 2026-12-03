@@ -358,7 +358,7 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
         <div class="occ-v2-index">${index}</div>
         <div class="occ-v2-person-main">
           <div class="occ-v2-person-name-row"><div class="occ-v2-person-name">${esc(nameValue)}</div><div class="occ-v2-person-badges">${badges.join('')}</div>${editBtn}</div>
-          ${tenantBusinessName ? `<div class="occ-v2-person-business">${esc(tenantBusinessName)}</div>` : ''}
+          ${tenantBusinessName ? `<div class="occ-v2-person-business" style="font-size:12px;color:#9bb3c1;margin-top:3px">${esc(tenantBusinessName)}</div>` : ''}
         </div>
       </div>
       ${email ? `<div class="occ-v2-person-line"><i class="ti ti-mail"></i><a href="mailto:${esc(email)}">${esc(email)}</a></div>` : ''}
