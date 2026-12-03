@@ -986,11 +986,10 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   const id = document.getElementById('editId').value;
   const occ = allOccupants.find(o => o.id === id);
   const unit = occ?.unit || '';
+  if (!occ) { showToast('Unit not found. Reload and try again.', true); return; }
 
-  // Collect plates (+ per-plate contact email)
   const plates = collectPlates();
   const platesStr = plates.join(', ');
-
   const ownerType = document.getElementById('editOwnerType').value || null;
   const leased = ownerType === 'Tenant';
   const owners = collectPeople('owner');
@@ -1005,29 +1004,29 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   const overlap = bizEmails.find(e => ownerEmails.some(o => normalizeEmail(o) === normalizeEmail(e)));
   if (overlap) { showToast(`${overlap} is in both Owner and ${leased ? 'Tenant' : 'Staff'}. Keep it in one place.`, true); return; }
 
-  // Keep the stored contact_person / phone untouched unless the user actually changed them
-  // (other pages and sync_vehicles read these columns).
   const firstOwner = owners[0];
-  const sameFirstOwner = !!(firstOwner && ownerEmails[0] && occ && normalizeEmail(ownerEmails[0]) === normalizeEmail(splitEmails(occ.primary_email)[0]));
+  const sameFirstOwner = !!(firstOwner && ownerEmails[0] && normalizeEmail(ownerEmails[0]) === normalizeEmail(splitEmails(occ.primary_email)[0]));
   const contactPerson = (sameFirstOwner && firstOwner.name === firstOwner.origName)
     ? (occ.contact_person || '')
     : ((owners.find(p => p.name) || {}).name || '');
   const businessName = document.getElementById('editBusinessName').value.trim();
-  const businessNameEmails = { ...(occ?.business_name_emails || {}) };
-  const businessPhoneEmails = { ...(occ?.business_phone_emails || {}) };
+
+  const businessNameEmails = { ...(occ.business_name_emails || {}) };
+  const businessPhoneEmails = { ...(occ.business_phone_emails || {}) };
   if (leased) {
-    splitEmails(occ?.business_email).forEach(e => {
+    splitEmails(occ.business_email).forEach(e => {
       delete businessNameEmails[normalizeEmail(e)];
       delete businessPhoneEmails[normalizeEmail(e)];
     });
     business.forEach(p => {
       const key = normalizeEmail(p.email);
       if (!key) return;
-      if (p.businessName) businessNameEmails[key] = p.businessName;
-      if (p.phone) businessPhoneEmails[key] = p.phone;
+      businessNameEmails[key] = p.businessName || '';
+      businessPhoneEmails[key] = p.phone || '';
     });
   }
-  const tenantNames = [...new Set(Object.values(businessNameEmails).filter(Boolean))];
+
+  const tenantNames = [...new Set(Object.values(businessNameEmails).map(v => String(v || '').trim()).filter(Boolean))];
   const savedBusinessName = leased ? tenantNames.join(' / ') : businessName;
   const phoneSource = leased ? business : owners;
   const phoneUntouched = occ && leased === editInitial.leased
@@ -1037,69 +1036,104 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     && bizEmails.every(email => Object.prototype.hasOwnProperty.call(businessPhoneEmails, normalizeEmail(email)));
   const phoneJoined = leased
     ? (allTenantPhonesMapped
-        ? [...new Set(Object.values(businessPhoneEmails).filter(Boolean))].join(', ')
-        : (occ?.phone || ''))
+        ? [...new Set(Object.values(businessPhoneEmails).map(v => String(v || '').trim()).filter(Boolean))].join(', ')
+        : (occ.phone || ''))
     : (phoneUntouched ? (occ.phone || '') : phoneSource.map(p => p.phone).filter(Boolean).join(', '));
-  const ownerName = contactPerson || savedBusinessName || occ?.contact_person || occ?.business_name || '';
 
   const isCommitteeChecked = document.getElementById('editIsCommittee').checked;
+  const plateEmails = collectPlateEmails();
+  const contacts = owners.concat(leased ? business : [])
+    .filter(p => normalizeEmail(p.email))
+    .map(p => ({
+      email: normalizeEmail(p.email),
+      name: p.name || '',
+      phone: p.phone || ''
+    }));
 
-  const data = {
-    business_name: savedBusinessName || null,
-    business_name_emails: businessNameEmails,
-    business_phone_emails: businessPhoneEmails,
-    contact_person: contactPerson,
-    primary_email: ownerEmails.join(', '),
-    business_email: bizEmails.join(', '),
-    owner_type: ownerType,
-    phone: phoneJoined,
-    is_committee: isCommitteeChecked,
-    committee_role: isCommitteeChecked ? document.getElementById('editCommitteeRole').value : null,
-    license_plates: platesStr || null,
-    plate_emails: collectPlateEmails(),
-  };
+  if (leased) {
+    const payload = {
+      mode: 'admin',
+      owner_type: 'Tenant',
+      business_emails: bizEmails.map(normalizeEmail),
+      primary_emails: ownerEmails.map(normalizeEmail),
+      business_names: businessNameEmails,
+      business_phones: businessPhoneEmails,
+      business_name: savedBusinessName,
+      phone: phoneJoined,
+      contact_person: contactPerson,
+      is_committee: isCommitteeChecked,
+      committee_role: isCommitteeChecked ? document.getElementById('editCommitteeRole').value : null,
+      plates,
+      plate_emails: plateEmails,
+      contacts
+    };
 
-  const { error } = await supabase
-    .from('occupants')
-    .update(data)
-    .eq('id', id);
+    const { error: saveError } = await supabase.rpc('save_occupant_business_data', {
+      p_unit: unit,
+      p_expected_updated_at: occ.updated_at || null,
+      p_payload: payload
+    });
 
-  if (error) {
-    showToast('Failed to save: ' + error.message, true);
-    return;
-  }
+    if (saveError) {
+      showToast('Failed to save: ' + saveError.message, true);
+      return;
+    }
+  } else {
+    const data = {
+      business_name: savedBusinessName || null,
+      business_name_emails: businessNameEmails,
+      business_phone_emails: businessPhoneEmails,
+      contact_person: contactPerson,
+      primary_email: ownerEmails.join(', '),
+      business_email: bizEmails.join(', '),
+      owner_type: ownerType,
+      phone: phoneJoined,
+      is_committee: isCommitteeChecked,
+      committee_role: isCommitteeChecked ? document.getElementById('editCommitteeRole').value : null,
+      license_plates: platesStr || null,
+      plate_emails: plateEmails
+    };
 
-  // Name / phone live in profiles (matched by email). Only write what was edited.
-  const noProfile = [];
-  const profileFail = [];
-  for (const p of owners.concat(leased ? business : [])) {
-    if (!p.email) continue;
-    if (p.name === p.origName && p.phone === p.origPhone) continue;
-    const prof = (window._profileMap || {})[normalizeEmail(p.email)];
-    if (!prof || !prof.id) { noProfile.push(p.email); continue; }
-    const upd = {};
-    if (p.name !== p.origName) upd.full_name = p.name || null;
-    if (p.phone !== p.origPhone) upd.phone = p.phone || null;
-    const { error: pErr } = await supabase.from('profiles').update(upd).eq('id', prof.id);
-    if (pErr) profileFail.push(p.email);
-  }
+    const { error } = await supabase.from('occupants').update(data).eq('id', id);
+    if (error) {
+      showToast('Failed to save: ' + error.message, true);
+      return;
+    }
 
-  // Sync vehicles via RPC
-  const { error: rpcError } = await supabase.rpc('sync_vehicles', {
-    p_unit: unit,
-    p_owner_name: ownerName,
-    p_plates: plates
-  });
+    const noProfile = [];
+    const profileFail = [];
+    for (const p of contacts) {
+      const prof = (window._profileMap || {})[normalizeEmail(p.email)];
+      if (!prof?.id) { noProfile.push(p.email); continue; }
+      if (p.name === prof.full_name && p.phone === prof.phone) continue;
+      const update = { full_name: p.name || null, phone: p.phone || null };
+      const { error: profileError } = await supabase.from('profiles').update(update).eq('id', prof.id);
+      if (profileError) profileFail.push(p.email);
+    }
 
-  if (rpcError) {
-    showToast('Saved but vehicle sync failed: ' + rpcError.message, true);
+    const ownerName = contactPerson || savedBusinessName || occ.contact_person || occ.business_name || '';
+    const { error: syncError } = await supabase.rpc('sync_vehicles', {
+      p_unit: unit,
+      p_owner_name: ownerName,
+      p_plates: plates
+    });
+    if (syncError) {
+      showToast('Saved, but vehicle sync failed: ' + syncError.message, true);
+      return;
+    }
+    if (profileFail.length) {
+      showToast('Saved, but profile details failed for: ' + profileFail.join(', '), true);
+      return;
+    }
+    if (noProfile.length) {
+      showToast('Saved. No profile account for: ' + noProfile.join(', '), true);
+      return;
+    }
   }
 
   closeModal('editModal');
   await loadOccupants();
-  if (profileFail.length) showToast('Saved, but name/phone failed for: ' + profileFail.join(', '), true);
-  else if (noProfile.length) showToast('Saved. No profile account yet (name/phone not saved): ' + noProfile.join(', '), true);
-  else if (!rpcError) showToast('Occupant updated ✓');
+  showToast('Unit updated ✓');
 });
 
 // ── Plate Badge UI (Modal) ────────────────────────────────────
