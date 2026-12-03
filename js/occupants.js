@@ -339,7 +339,7 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
     ? String(occ.business_phone_emails?.[normalizeEmail(email)] || '').trim()
     : '';
   const phoneValue = context === 'tenant'
-    ? (mappedTenantPhone || (splitEmails(occ.business_email).length === 1 ? (profile?.phone || '') : ''))
+    ? (mappedTenantPhone || (role === 'admin' || splitEmails(occ.business_email).length === 1 ? (profile?.phone || '') : ''))
     : (profile?.phone || '');
   const tenantBusinessName = context === 'tenant'
     ? (occ.business_name_emails?.[normalizeEmail(email)] || (splitEmails(occ.business_email).length === 1 ? occ.business_name : ''))
