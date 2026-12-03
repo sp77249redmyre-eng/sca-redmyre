@@ -684,10 +684,13 @@
     showSaveMsg('Saving…', 'loading');
 
     try {
-      // a) Update profiles.full_name
+      // Tenant business details and profile name are saved atomically through the shared RPC.
       const nameInput = document.getElementById('myprofName');
       const newName = (nameInput?.value || '').trim();
-      if (newName.length >= 2) {
+      const hasTenantBusinessEdits = editUnits.some(u => u.my_role === 'TENANT');
+
+      // Non-tenant profile edits keep the existing profile-only save path.
+      if (newName.length >= 2 && !hasTenantBusinessEdits) {
         const { error: nameErr } = await supabase
           .from('profiles')
           .update({ full_name: newName })
@@ -729,16 +732,35 @@
         const platesStr = plates.join(', ');
 
         if (u.my_role === 'TENANT') {
-          const { error: businessSaveError } = await supabase.rpc('save_my_occupant_business_profile', {
+          const payload = {
+            mode: 'tenant',
+            business_name: u.bn || '',
+            phone: u.ph || '',
+            plates,
+            plate_emails: pe
+          };
+          if (newName.length >= 2) payload.full_name = newName;
+
+          const { data: saveResult, error: businessSaveError } = await supabase.rpc('save_occupant_business_data', {
             p_unit: u.unit,
-            p_business_name: u.bn || '',
-            p_phone: u.ph || '',
-            p_plates: plates
+            p_expected_updated_at: u.updated_at || null,
+            p_payload: payload
           });
           if (businessSaveError) {
             showSaveMsg(`Unit ${u.unit} save failed: ${businessSaveError.message}`, 'error', 4000);
             if (saveBtn) saveBtn.disabled = false;
             return;
+          }
+
+          u.updated_at = saveResult?.updated_at || u.updated_at;
+          u.business_name = u.bn || null;
+          u.phone = u.ph || null;
+          u.license_plates = saveResult?.license_plates ?? platesStr;
+          u.plate_emails = saveResult?.plate_emails || pe;
+
+          if (newName.length >= 2) {
+            if (ctx.profile) ctx.profile.full_name = newName;
+            ctx.name = newName;
           }
         } else {
           const upd = {
