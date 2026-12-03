@@ -953,7 +953,7 @@ function fillEditPeople(occ) {
       email: e,
       name: prof(e).full_name || '',
       phone: businessPhones[normalizeEmail(e)] || prof(e).phone || '',
-      businessName: businessNames[normalizeEmail(e)] || ''
+      businessName: businessNames[normalizeEmail(e)] || (bizEmails.length === 1 ? (occ.business_name || '') : '')
     }));
     if (!tenants.length) tenants.push({ email: '', name: '', phone: '', businessName: '' });
     tenants.forEach(d => editCardsContainer('tenant').appendChild(createPersonCard('tenant', d)));
