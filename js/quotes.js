@@ -226,9 +226,7 @@ function updateProfileDirectory(profiles) {
 }
 
 async function reloadCommitteeProfiles() {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('email, full_name, role, committee_position');
+  const { data, error } = await supabase.rpc('get_quote_committee_roster');
   if (error) {
     console.error('Failed to refresh Committee roster:', error);
     return;
@@ -275,11 +273,11 @@ async function init() {
     } catch (e) {}
   };
   const [profilesResult] = await Promise.all([
-    supabase.from('profiles').select('email, full_name, role, committee_position'),
+    supabase.rpc('get_quote_committee_roster'),
     loadData()
   ]);
   if (profilesResult.error) {
-    console.error('Failed to load profiles for Committee roster:', profilesResult.error);
+    console.error('Failed to load Committee roster:', profilesResult.error);
     showToast('Failed to load Committee members', true);
   } else {
     updateProfileDirectory(profilesResult.data || []);
@@ -342,11 +340,13 @@ function getUserVoteRow(projectId) {
 
 function getProjectVotes(projectId) {
   if (!projectId) return [];
+  const projectRows = votesByProject.get(projectId) || [];
   const activeEmails = new Set(
     committeeMembers.map(member => String(member.email || '').trim().toLowerCase()).filter(Boolean)
   );
-  if (!activeEmails.size) return [];
-  return (votesByProject.get(projectId) || []).filter(vote =>
+  // Do not hide actual vote records if the separate roster lookup is temporarily unavailable.
+  if (!activeEmails.size) return projectRows;
+  return projectRows.filter(vote =>
     activeEmails.has(String(vote.user_email || '').trim().toLowerCase())
   );
 }
@@ -1033,7 +1033,18 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     voteGrid.className = 'voting-grid';
 
     const isFinalized = group.some(q => ['approved','declined','onhold','force_approved'].includes(q.status));
-    const membersToShow = committeeMembers;
+    const membersToShow = committeeMembers.length
+      ? committeeMembers
+      : [...new Map(projectVotes
+          .filter(v => v.user_email)
+          .map(v => {
+            const email = String(v.user_email).trim().toLowerCase();
+            return [email, {
+              email,
+              name: allProfiles[email] || email.split('@')[0],
+              committeeRole: ''
+            }];
+          })).values()];
 
     // My vote status banner + inline action buttons (committee only)
     if (role === 'committee' && isVoting && !isLocked) {
