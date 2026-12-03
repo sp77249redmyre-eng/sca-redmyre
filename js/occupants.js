@@ -1354,19 +1354,60 @@ window.removePlateInline = async (id, plate) => {
   await savePlates(id, occ, newPlates);
 };
 
-// Save plates via RPC
+// Save plates through the shared Tenant business channel; Owner-operated units retain their existing path.
 async function savePlates(id, occ, plates, emailMap) {
   const platesStr = plates.join(', ');
   const ownerName = occ.contact_person || occ.business_name || '';
   try {
     const pe = {};
-    Object.entries(emailMap || occ.plate_emails || {}).forEach(([k, v]) => { if (plates.includes(k) && v) pe[k] = v; });
-    const { error } = await supabase.from('occupants').update({ license_plates: platesStr || null, plate_emails: pe }).eq('id', id);
-    if (error) throw error;
-    await supabase.rpc('sync_vehicles', { p_unit: occ.unit, p_owner_name: ownerName, p_plates: plates });
+    Object.entries(emailMap || occ.plate_emails || {}).forEach(([k, v]) => {
+      if (plates.includes(k) && v) pe[k] = v;
+    });
+
+    if (occ.owner_type === 'Tenant') {
+      const payload = {
+        mode: 'admin',
+        owner_type: 'Tenant',
+        business_emails: splitEmails(occ.business_email).map(normalizeEmail),
+        primary_emails: splitEmails(occ.primary_email).map(normalizeEmail),
+        business_names: occ.business_name_emails || {},
+        business_phones: occ.business_phone_emails || {},
+        business_name: occ.business_name || '',
+        phone: occ.phone || '',
+        contact_person: occ.contact_person || '',
+        is_committee: !!occ.is_committee,
+        committee_role: occ.committee_role || null,
+        plates,
+        plate_emails: pe,
+        contacts: []
+      };
+      const { data: saveResult, error } = await supabase.rpc('save_occupant_business_data', {
+        p_unit: occ.unit,
+        p_expected_updated_at: occ.updated_at || null,
+        p_payload: payload
+      });
+      if (error) throw error;
+      const idx = allOccupants.findIndex(o => o.id === id);
+      if (idx !== -1) allOccupants[idx].updated_at = saveResult?.updated_at || allOccupants[idx].updated_at;
+    } else {
+      const { error } = await supabase.from('occupants')
+        .update({ license_plates: platesStr || null, plate_emails: pe })
+        .eq('id', id);
+      if (error) throw error;
+      const { error: syncError } = await supabase.rpc('sync_vehicles', {
+        p_unit: occ.unit,
+        p_owner_name: ownerName,
+        p_plates: plates
+      });
+      if (syncError) throw syncError;
+    }
+
     const idx = allOccupants.findIndex(o => o.id === id);
-    if (idx !== -1) { allOccupants[idx].license_plates = platesStr || null; allOccupants[idx].plate_emails = pe; }
-    // Re-render plates cell
+    if (idx !== -1) {
+      allOccupants[idx].license_plates = platesStr || null;
+      allOccupants[idx].plate_emails = pe;
+    }
+
     const container = document.getElementById(`plates-${id}`);
     if (container) {
       const badges = plates.map(p => `
@@ -1378,7 +1419,7 @@ async function savePlates(id, occ, plates, emailMap) {
     }
     showToast('Vehicles updated ✓');
   } catch(e) {
-    showToast('Failed to update vehicles', true);
+    showToast('Failed to update vehicles: ' + (e?.message || ''), true);
   }
 }
 // ─────────────────────────────────────────────────────────────
