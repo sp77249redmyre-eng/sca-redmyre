@@ -11,6 +11,6 @@ window._initQuill = function(notes, note){
     _qN.on('text-change',()=>{ notesTA.value=_qN.root.innerHTML; });
     _qI.on('text-change',()=>{ intTA.value=_qI.root.innerHTML; });
   }
-  _qN.root.innerHTML = notes||'';
-  _qI.root.innerHTML = note||'';
+  _qN.root.innerHTML = window.sanitizeNoteHtml(notes || '');
+  _qI.root.innerHTML = window.sanitizeNoteHtml(note || '');
 };

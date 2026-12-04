@@ -798,12 +798,12 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         d.innerHTML = '<span class="detail-label">' + label + '</span><span>' + escHtml(val) + '</span>';
         return d;
       };
-      if(q.notes){const nd=document.createElement('div');nd.className='detail-line';nd.innerHTML='<span class="detail-label">Notes:</span><span>'+escHtml(q.notes || '—')+'</span>';detailsDiv.appendChild(nd);}else{detailsDiv.appendChild(mkLine('Notes:','—'));}
+      if(q.notes){const nd=document.createElement('div');nd.className='detail-line';nd.innerHTML='<span class="detail-label">Notes:</span><span>'+window.sanitizeNoteHtml(q.notes || '—')+'</span>';detailsDiv.appendChild(nd);}else{detailsDiv.appendChild(mkLine('Notes:','—'));}
       if (['admin','committee','observer'].includes(role)) {
         if (qParsed.note) {
           const id = document.createElement('div');
           id.className = 'detail-line';
-          id.innerHTML = '<span class="detail-label">Internal:</span><span>' + escHtml(qParsed.note) + '</span>';
+          id.innerHTML = '<span class="detail-label">Internal:</span><span>' + window.sanitizeNoteHtml(qParsed.note) + '</span>';
           detailsDiv.appendChild(id);
         } else {
           detailsDiv.appendChild(mkLine('Internal:', '—'));
@@ -1684,9 +1684,9 @@ function renderOnHoldQuotes(quotes) {
         detail.appendChild(line);
       };
 
-      addLine('Scope / Notes', escHtml(q.notes || '—'), true, 'onhold-detail-scope');
+      addLine('Scope / Notes', window.sanitizeNoteHtml(q.notes || '—'), true, 'onhold-detail-scope');
       if (['admin','committee','observer'].includes(role)) {
-        addLine('Internal Notes', escHtml(parsed.note || '—'), true, 'onhold-detail-internal');
+        addLine('Internal Notes', window.sanitizeNoteHtml(parsed.note || '—'), true, 'onhold-detail-internal');
       }
       addLine('Category', q.category || parsed.category || 'General', false, 'onhold-detail-category');
       addLine('Priority', parsed.priority || 'Normal', false, 'onhold-detail-priority');
@@ -2150,12 +2150,12 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     detailsDiv.className = 'vendor-details';
     const notesLine = document.createElement('div');
     notesLine.className = 'detail-line';
-    notesLine.innerHTML = '<span class="detail-label">Notes:</span><span>' + (q.notes || '—') + '</span>';
+    notesLine.innerHTML = '<span class="detail-label">Notes:</span><span>' + window.sanitizeNoteHtml(q.notes || '—') + '</span>';
     detailsDiv.appendChild(notesLine);
 
     const internalLine = document.createElement('div');
     internalLine.className = 'detail-line';
-    internalLine.innerHTML = '<span class="detail-label">Internal:</span><span>' + escHtml(qParsed.note || '—') + '</span>';
+    internalLine.innerHTML = '<span class="detail-label">Internal:</span><span>' + window.sanitizeNoteHtml(qParsed.note || '—') + '</span>';
     detailsDiv.appendChild(internalLine);
 
     const filesLine = document.createElement('div');
