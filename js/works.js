@@ -202,13 +202,13 @@ function workCard(w) {
   let descHtml = w.notes ? `
     <div class="scope-lbl">Scope</div>
     <div class="scope-box">
-      <div class="scope-txt">${w.notes.includes("<") ? w.notes : w.notes.replace(/\n/g,"<br>")}</div>
+      <div class="scope-txt">${window.sanitizeNoteHtml(w.notes.includes("<") ? w.notes : w.notes.replace(/\n/g,"<br>"))}</div>
     </div>` : '';
 
   let privateHtml = _canViewInternal && parsed.note ? `
     <div class="inote-lbl">Internal notes <span class="in-tag">Committee only</span></div>
     <div class="inote-box">
-      <div class="inote-txt">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div>
+      <div class="inote-txt">${window.sanitizeNoteHtml(parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>"))}</div>
     </div>` : '';
 
   let filesHtml = '';
@@ -473,8 +473,8 @@ window.openEditWork = (quoteId) => {
   document.getElementById('editVendor').value         = work.vendor  || '';
   document.getElementById('editAmount').value         = work.amount ? Number(work.amount).toLocaleString('en-AU') : '';
   document.getElementById('editCategory').value       = work.category || 'General';
-  document.getElementById('editNotes').innerHTML      = work.notes   || '';
-  document.getElementById('editInternalNotes').innerHTML = parsed.note || '';
+  document.getElementById('editNotes').innerHTML      = window.sanitizeNoteHtml(work.notes || '');
+  document.getElementById('editInternalNotes').innerHTML = window.sanitizeNoteHtml(parsed.note || '');
   const workStartDate = work.work_start_date
     ? new Date(work.work_start_date).toISOString().split('T')[0]
     : new Date(work.created_at).toISOString().split('T')[0];
