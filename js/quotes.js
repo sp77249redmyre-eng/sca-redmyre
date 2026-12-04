@@ -798,7 +798,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         d.innerHTML = '<span class="detail-label">' + label + '</span><span>' + escHtml(val) + '</span>';
         return d;
       };
-      if(q.notes){const nd=document.createElement('div');nd.className='detail-line';nd.innerHTML='<span class="detail-label">Notes:</span><span>'+escHtml(q.notes || '—')+'</span>'detailsDiv.appendChild(nd);}else{detailsDiv.appendChild(mkLine('Notes:','—'));}
+      if(q.notes){const nd=document.createElement('div');nd.className='detail-line';nd.innerHTML='<span class="detail-label">Notes:</span><span>'+escHtml(q.notes || '—')+'</span>';detailsDiv.appendChild(nd);}else{detailsDiv.appendChild(mkLine('Notes:','—'));}
       if (['admin','committee','observer'].includes(role)) {
         if (qParsed.note) {
           const id = document.createElement('div');
