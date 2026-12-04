@@ -1,7 +1,7 @@
 
 import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
-if (!ctx) throw new Error('Layout init failed');
+if (ctx) {
 const { supabase, user, role } = ctx;
 if (!['admin','committee','observer','owner'].includes(role)) window.location.href='/pages/announcements.html';
 
@@ -164,3 +164,4 @@ document.getElementById('largestProjects').innerHTML=renderRows(largest,'largest
 window.showToast=(msg,isError=false)=>{const t=document.getElementById('toast');if(!t)return;t.textContent=msg;t.style.background=isError?'#991b1b':'#0f172a';t.style.display='block';setTimeout(()=>t.style.display='none',3000);};
 
 updateDateRange();
+}
