@@ -219,8 +219,8 @@ return `
 </div>`;
 }).join('')}</div>`
 : '<div class="nofile">No files attached</div>';
-const notesHtml = q.notes ? `<div><div class="lb2">Notes</div><div class="bx">${q.notes.includes("<") ? q.notes : q.notes.replace(/\n/g,"<br>")}</div></div>` : '';
-const noteHtml = (['admin','committee','observer'].includes(role) && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div></div>` : '';
+const notesHtml = q.notes ? `<div><div class="lb2">Notes</div><div class="bx">${window.sanitizeNoteHtml(q.notes.includes("<") ? q.notes : q.notes.replace(/\n/g,"<br>"))}</div></div>` : '';
+const noteHtml = (['admin','committee','observer'].includes(role) && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${window.sanitizeNoteHtml(parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>"))}</div></div>` : '';
 
 return `
 <div>
@@ -279,7 +279,7 @@ return '';
 function erHtmlToText(h) {
 if (!h || !/[<&]/.test(h)) return h || '';
 const d = document.createElement('div');
-d.innerHTML = String(h).replace(/<br\s*\/?>/gi,'\n').replace(/<(div|p|li|h[1-6])[\s>]/gi,m=>'\n'+m).replace(/<\/(div|p|li|h[1-6])>/gi,'\n');
+d.innerHTML = window.sanitizeNoteHtml(String(h).replace(/<br\s*\/?>/gi,'\n').replace(/<(div|p|li|h[1-6])[\s>]/gi,m=>'\n'+m).replace(/<\/(div|p|li|h[1-6])>/gi,'\n'));
 return (d.textContent || '').replace(/\u00a0/g,' ').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 let erOrig = { notesHtml:'', notesText:'', noteHtml:'', noteText:'' };
