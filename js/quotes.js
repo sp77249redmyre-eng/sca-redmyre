@@ -2744,7 +2744,7 @@ window.editQuote = function(id) {
   renderExistingFilesList();
 
   document.getElementById('quoteModal').classList.add('open');
-  setTimeout(()=>{ if(window._initQuill) window._initQuill(window.sanitizeNoteHtml(q.notes || ''), window.sanitizeNoteHtml(parsed.note || '')); },50);
+  setTimeout(()=>{ if(window._initQuill) window._initQuill(q.notes||'', parsed.note||''); },50);
 };
 
 window.renderExistingFilesList = function() {
