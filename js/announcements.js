@@ -1,4 +1,3 @@
-
 import { initLayout } from '/js/layout.js';
 const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
@@ -16,7 +15,8 @@ const annContentQuill = new Quill('#annContentEditor', {
     toolbar: {
       container: [
         ['bold', 'italic'],
-        [{ color: [] }]
+        [{ color: [] }],
+        ['image']
       ]
     }
   },
@@ -121,20 +121,384 @@ emojiButton.addEventListener('click', () => emojiPicker.classList.toggle('open')
 annToolbar.appendChild(emojiButton);
 annToolbar.appendChild(emojiPicker);
 
+const annImageInput = document.createElement('input');
+annImageInput.type = 'file';
+annImageInput.accept = 'image/jpeg,image/png,image/gif';
+annImageInput.style.display = 'none';
+annImageInput.setAttribute('aria-label', 'Choose an image for the announcement');
+document.body.appendChild(annImageInput);
+
+const annImageExtensions = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif'
+};
+const ANN_INLINE_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
+let annImageUploadBusy = false;
+let annSelectedImageIndex = null;
+
+const annImageSizeControl = document.createElement('div');
+annImageSizeControl.className = 'ann-image-size-control';
+
+const annImageSizeLabel = document.createElement('span');
+annImageSizeLabel.className = 'ann-image-size-label';
+annImageSizeLabel.textContent = 'Image width';
+
+const annImageSizeSlider = document.createElement('input');
+annImageSizeSlider.type = 'range';
+annImageSizeSlider.min = '80';
+annImageSizeSlider.max = '600';
+annImageSizeSlider.step = '10';
+annImageSizeSlider.value = '300';
+annImageSizeSlider.className = 'ann-image-size-slider';
+annImageSizeSlider.setAttribute('aria-label', 'Adjust selected image width');
+
+const annImageSizeValue = document.createElement('span');
+annImageSizeValue.className = 'ann-image-size-value';
+annImageSizeValue.textContent = '300 px';
+
+const annImageSizeReset = document.createElement('button');
+annImageSizeReset.type = 'button';
+annImageSizeReset.className = 'ann-image-size-reset';
+annImageSizeReset.textContent = 'Reset';
+annImageSizeReset.title = 'Restore the original image size';
+
+annImageSizeControl.appendChild(annImageSizeLabel);
+annImageSizeControl.appendChild(annImageSizeSlider);
+annImageSizeControl.appendChild(annImageSizeValue);
+annImageSizeControl.appendChild(annImageSizeReset);
+annToolbar.appendChild(annImageSizeControl);
+
+function annGetImageAtIndex(index) {
+  if (!Number.isInteger(index) || index < 0) return null;
+  const [blot] = annContentQuill.getLeaf(index);
+  return blot && blot.domNode && blot.domNode.tagName === 'IMG'
+    ? blot.domNode
+    : null;
+}
+
+function annSelectBodyImage(image) {
+  if (!image || !annContentQuill.root.contains(image)) return;
+  const blot = Quill.find(image);
+  if (!blot) return;
+
+  annContentQuill.root.querySelectorAll('img.ann-image-resize-selected')
+    .forEach(img => img.classList.remove('ann-image-resize-selected'));
+
+  annSelectedImageIndex = annContentQuill.getIndex(blot);
+  image.classList.add('ann-image-resize-selected');
+
+  const editorStyle = window.getComputedStyle(annContentQuill.root);
+  const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+  const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+  const availableWidth = Math.max(
+    80,
+    Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
+  );
+  const displayedWidth = Math.round(image.getBoundingClientRect().width);
+  const currentWidth = Math.min(availableWidth, Math.max(80, displayedWidth));
+
+  annImageSizeSlider.min = String(Math.min(80, availableWidth));
+  annImageSizeSlider.max = String(availableWidth);
+  annImageSizeSlider.value = String(currentWidth);
+  annImageSizeValue.textContent = currentWidth + ' px';
+  annImageSizeControl.classList.add('active');
+}
+
+function annHideImageSizeControl() {
+  annImageSizeControl.classList.remove('active');
+  annContentQuill.root.querySelectorAll('img.ann-image-resize-selected')
+    .forEach(img => img.classList.remove('ann-image-resize-selected'));
+  annSelectedImageIndex = null;
+}
+
+annContentQuill.root.addEventListener('click', event => {
+  const image = event.target.closest('img');
+  if (image && annContentQuill.root.contains(image)) {
+    annSelectBodyImage(image);
+  } else {
+    annHideImageSizeControl();
+  }
+});
+
+annImageSizeSlider.addEventListener('input', () => {
+  if (annSelectedImageIndex === null) return;
+  const width = Number(annImageSizeSlider.value);
+  annImageSizeValue.textContent = width + ' px';
+
+  annContentQuill.formatText(
+    annSelectedImageIndex,
+    1,
+    'width',
+    String(width),
+    'user'
+  );
+
+  const updatedImage = annGetImageAtIndex(annSelectedImageIndex);
+  if (updatedImage) {
+    updatedImage.classList.add('ann-image-resize-selected');
+  }
+});
+
+annImageSizeReset.addEventListener('mousedown', event => event.preventDefault());
+annImageSizeReset.addEventListener('click', () => {
+  if (annSelectedImageIndex === null) return;
+
+  annContentQuill.formatText(
+    annSelectedImageIndex,
+    1,
+    'width',
+    false,
+    'user'
+  );
+
+  const updatedImage = annGetImageAtIndex(annSelectedImageIndex);
+  if (updatedImage) {
+    updatedImage.classList.add('ann-image-resize-selected');
+    annSelectBodyImage(updatedImage);
+  }
+});
+
+async function annUploadBodyImage(file) {
+  const extension = annImageExtensions[file.type];
+  if (!extension) {
+    showToast('Please use a JPG, PNG or GIF image.', true);
+    return;
+  }
+  if (file.size > ANN_INLINE_IMAGE_MAX_SIZE) {
+    showToast('Inline images must be 10MB or smaller.', true);
+    return;
+  }
+  if (annImageUploadBusy) {
+    showToast('An image is already uploading. Please wait.', true);
+    return;
+  }
+
+  annImageUploadBusy = true;
+  const imageButton = annToolbar.querySelector('.ql-image');
+  if (imageButton) imageButton.disabled = true;
+
+  try {
+    const filePath = 'ann_inline_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2, 8) + '.' + extension;
+    const { data: uploadedFile, error: uploadError } = await supabase
+      .storage
+      .from('announcements')
+      .upload(filePath, file, {
+        cacheControl: '31536000',
+        contentType: file.type,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: imageUrlData } = supabase
+      .storage
+      .from('announcements')
+      .getPublicUrl(uploadedFile.path);
+
+    if (!imageUrlData || !imageUrlData.publicUrl) {
+      throw new Error('Could not create a public image URL.');
+    }
+
+    const selection = annContentQuill.getSelection() || annLastRange;
+    const maxIndex = Math.max(0, annContentQuill.getLength() - 1);
+    const insertIndex = Math.min(Math.max(0, selection.index || 0), maxIndex);
+    const availableLength = Math.max(0, annContentQuill.getLength() - insertIndex - 1);
+    const selectedLength = Math.min(
+      Math.max(0, selection.length || 0),
+      availableLength
+    );
+
+    if (selectedLength > 0) {
+      annContentQuill.deleteText(insertIndex, selectedLength, 'user');
+    }
+
+    annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
+    const insertedImage = annGetImageAtIndex(insertIndex);
+    if (insertedImage) annSelectBodyImage(insertedImage);
+    annContentQuill.setSelection(insertIndex + 1, 0, 'silent');
+    annLastRange = { index: insertIndex + 1, length: 0 };
+    annContentQuill.focus();
+    showToast('Image added to the announcement body ✓');
+  } catch (error) {
+    console.error('Announcement inline image upload failed:', error);
+    showToast(error.message || 'Image upload failed.', true);
+  } finally {
+    annImageUploadBusy = false;
+    if (imageButton) imageButton.disabled = false;
+    annImageInput.value = '';
+  }
+}
+
+const annToolbarModule = annContentQuill.getModule('toolbar');
+annToolbarModule.addHandler('image', () => {
+  const selection = annContentQuill.getSelection();
+  if (selection) {
+    annLastRange = { index: selection.index, length: selection.length };
+  }
+  annImageInput.click();
+});
+
+const annImageToolbarButton = annToolbar.querySelector('.ql-image');
+if (annImageToolbarButton) {
+  annImageToolbarButton.title = 'Insert image into the announcement body';
+  annImageToolbarButton.setAttribute('aria-label', 'Insert image');
+}
+
+annImageInput.addEventListener('change', async () => {
+  const file = annImageInput.files && annImageInput.files[0];
+  if (file) await annUploadBodyImage(file);
+});
+
+annContentQuill.root.addEventListener('paste', event => {
+  const items = Array.from(event.clipboardData?.items || []);
+  const imageItem = items.find(item =>
+    item.kind === 'file' && Object.prototype.hasOwnProperty.call(annImageExtensions, item.type)
+  );
+  if (!imageItem) return;
+
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
+  const file = imageItem.getAsFile();
+  if (!file) return;
+
+  const selection = annContentQuill.getSelection();
+  if (selection) {
+    annLastRange = { index: selection.index, length: selection.length };
+  }
+  annUploadBodyImage(file);
+}, true);
+
+
 document.addEventListener('click', event => {
   if (!annToolbar.contains(event.target)) emojiPicker.classList.remove('open');
 });
 
+// Raw HTML insert: lets you paste real HTML source (tables, inline-styled
+// announcement templates, etc.) and have Quill load it as actual markup
+// instead of escaping the angle brackets as plain text.
+const htmlButton = document.createElement('button');
+htmlButton.type = 'button';
+htmlButton.className = 'ann-html-toolbar-btn';
+htmlButton.textContent = '</> HTML';
+htmlButton.setAttribute('aria-label', 'Insert raw HTML');
+htmlButton.title = 'Paste raw HTML source';
+annToolbar.appendChild(htmlButton);
+
+const htmlOverlay = document.createElement('div');
+htmlOverlay.className = 'ann-html-overlay';
+htmlOverlay.innerHTML = `
+  <div class="ann-html-overlay-card">
+    <div class="ann-html-overlay-title">Paste HTML source</div>
+    <textarea class="ann-html-overlay-textarea" placeholder="Paste the full HTML code here..."></textarea>
+    <div class="ann-html-overlay-actions">
+      <button type="button" class="ann-html-overlay-cancel">Cancel</button>
+      <button type="button" class="ann-html-overlay-insert">Insert</button>
+    </div>
+  </div>
+`;
+document.body.appendChild(htmlOverlay);
+
+const htmlOverlayTextarea = htmlOverlay.querySelector('.ann-html-overlay-textarea');
+const htmlOverlayCancel = htmlOverlay.querySelector('.ann-html-overlay-cancel');
+const htmlOverlayInsert = htmlOverlay.querySelector('.ann-html-overlay-insert');
+
+htmlButton.addEventListener('mousedown', event => event.preventDefault());
+htmlButton.addEventListener('click', () => {
+  htmlOverlayTextarea.value = '';
+  htmlOverlay.classList.add('open');
+  htmlOverlayTextarea.focus();
+});
+htmlOverlayCancel.addEventListener('click', () => {
+  htmlOverlay.classList.remove('open');
+});
+htmlOverlayInsert.addEventListener('click', () => {
+  const html = htmlOverlayTextarea.value;
+  if (html && html.trim()) {
+    enterRawHtmlMode(html);
+  }
+  htmlOverlay.classList.remove('open');
+});
+htmlOverlay.addEventListener('click', event => {
+  if (event.target === htmlOverlay) htmlOverlay.classList.remove('open');
+});
+
+
 annContentQuill.on('text-change', () => {
+  if (annRawHtml !== null) return; // raw-HTML mode: Quill's own DOM is not the source of truth
   annContentField.value = annContentQuill.root.innerHTML;
 });
+
+// Raw-HTML mode: Quill only understands the formats it has blots for (bold/italic/
+// color/size). Anything else — tables, divs with inline layout styles, images,
+// links — gets silently stripped the moment Quill re-syncs its DOM from its
+// internal model (e.g. on save). So real HTML notices are kept OUTSIDE Quill
+// entirely: stored in annRawHtml and shown read-only in annHtmlPreview, while
+// the Quill editor itself stays hidden until raw mode is exited.
+let annRawHtml = null;
+const annHtmlPreview = document.createElement('div');
+annHtmlPreview.className = 'ann-html-preview';
+annHtmlPreview.style.display = 'none';
+annContentQuill.root.parentElement.insertAdjacentElement('afterend', annHtmlPreview);
+
+const annHtmlPreviewFrame = document.createElement('iframe');
+annHtmlPreviewFrame.className = 'ann-html-preview-frame';
+annHtmlPreviewFrame.setAttribute('sandbox', '');
+annHtmlPreview.appendChild(annHtmlPreviewFrame);
+
+const annHtmlPreviewExit = document.createElement('button');
+annHtmlPreviewExit.type = 'button';
+annHtmlPreviewExit.className = 'ann-html-preview-exit';
+annHtmlPreviewExit.textContent = '일반 텍스트 편집으로 전환 (HTML 내용 삭제됨)';
+annHtmlPreview.appendChild(annHtmlPreviewExit);
+
+function enterRawHtmlMode(html) {
+  annRawHtml = html;
+  annContentField.value = html;
+  annContentQuill.root.parentElement.style.display = 'none';
+  annToolbar.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = html;
+  annHtmlPreview.style.display = 'block';
+}
+function exitRawHtmlMode() {
+  annRawHtml = null;
+  annContentQuill.root.parentElement.style.display = '';
+  annToolbar.style.display = '';
+  annHtmlPreview.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = '';
+  setAnnouncementContent('');
+}
+annHtmlPreviewExit.addEventListener('click', exitRawHtmlMode);
+
+function looksLikeRawHtml(value) {
+  return /<table[\s>]|<div[^>]*style=/i.test(value || '');
+}
+
 function setAnnouncementContent(value = '') {
+  if (looksLikeRawHtml(value)) {
+    enterRawHtmlMode(value);
+    return;
+  }
+  exitRawHtmlModeSilently();
   annContentQuill.root.innerHTML = value || '';
   annContentField.value = value || '';
   annLastRange = { index: 0, length: 0 };
   annFontSize.value = '14px';
 }
+function exitRawHtmlModeSilently() {
+  annRawHtml = null;
+  annContentQuill.root.parentElement.style.display = '';
+  annToolbar.style.display = '';
+  annHtmlPreview.style.display = 'none';
+  annHtmlPreviewFrame.srcdoc = '';
+}
 function getAnnouncementContent() {
+  if (annRawHtml !== null) {
+    annContentField.value = annRawHtml;
+    return annRawHtml.trim();
+  }
   annContentField.value = annContentQuill.root.innerHTML;
   return annContentField.value.trim();
 }
