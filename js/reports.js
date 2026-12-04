@@ -220,7 +220,7 @@ return `
 }).join('')}</div>`
 : '<div class="nofile">No files attached</div>';
 const notesHtml = q.notes ? `<div><div class="lb2">Notes</div><div class="bx">${q.notes.includes("<") ? q.notes : q.notes.replace(/\n/g,"<br>")}</div></div>` : '';
-const noteHtml = (role!=='owner' && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div></div>` : '';
+const noteHtml = (['admin','committee','observer'].includes(role) && parsed.note) ? `<div><div class="lb2">Internal Note <span class="tag tag-direct">Committee only</span></div><div class="bx in">${parsed.note.includes("<") ? parsed.note : parsed.note.replace(/\n/g,"<br>")}</div></div>` : '';
 
 return `
 <div>
