@@ -1676,7 +1676,9 @@ function renderOnHoldQuotes(quotes) {
       };
 
       addLine('Scope / Notes', q.notes || '—', true, 'onhold-detail-scope');
-      addLine('Internal Notes', parsed.note || '—', true, 'onhold-detail-internal');
+      if (['admin','committee','observer'].includes(role)) {
+        addLine('Internal Notes', parsed.note || '—', true, 'onhold-detail-internal');
+      }
       addLine('Category', q.category || parsed.category || 'General', false, 'onhold-detail-category');
       addLine('Priority', parsed.priority || 'Normal', false, 'onhold-detail-priority');
 
