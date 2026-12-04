@@ -5,7 +5,7 @@ const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
 const isUnitObserver = ctx.isUnitAssignedObserver === true;
-const canViewInternal = ['admin','committee'].includes(role);
+const canViewInternal = ['admin','committee','observer'].includes(role);
 
 window._role = role;
 window._canViewInternal = canViewInternal;
