@@ -803,7 +803,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         if (qParsed.note) {
           const id = document.createElement('div');
           id.className = 'detail-line';
-          id.innerHTML = '<span class="detail-label">Internal:</span><span>' + qParsed.note + '</span>';
+          id.innerHTML = '<span class="detail-label">Internal:</span><span>' + escHtml(qParsed.note) + '</span>';
           detailsDiv.appendChild(id);
         } else {
           detailsDiv.appendChild(mkLine('Internal:', '—'));
@@ -2155,7 +2155,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 
     const internalLine = document.createElement('div');
     internalLine.className = 'detail-line';
-    internalLine.innerHTML = '<span class="detail-label">Internal:</span><span>' + (qParsed.note || '—') + '</span>';
+    internalLine.innerHTML = '<span class="detail-label">Internal:</span><span>' + escHtml(qParsed.note || '—') + '</span>';
     detailsDiv.appendChild(internalLine);
 
     const filesLine = document.createElement('div');
