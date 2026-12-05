@@ -1177,6 +1177,14 @@ document.getElementById('replyToggleBtn').addEventListener('click', () => {
   if (quill) quill.focus();
 });
 
+// Cancel: discard whatever was typed/attached/changed and collapse back to
+// the toggle button. Re-running openDetail is the simplest correct reset —
+// it already re-renders the status select, clears pendingReplyPhotos/preview,
+// and re-collapses the editor, so there is no separate reset path to keep in sync.
+document.getElementById('cancelReplyBtn').addEventListener('click', () => {
+  if (currentComplaintId != null) window.openDetail(currentComplaintId);
+});
+
 // Reply attach buttons
 document.getElementById('replyCameraBtn').addEventListener('click', () => document.getElementById('replyPhotoInputCamera').click());
 document.getElementById('replyFileBtn').addEventListener('click', () => document.getElementById('replyPhotoInputFile').click());
