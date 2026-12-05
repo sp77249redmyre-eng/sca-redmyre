@@ -35,6 +35,9 @@ const CAT_LABEL = { noise:'Noise / Vibration',leak:'Leak / Plumbing',cleaning:'C
 let allComplaints = [];
 let myUnits = [];
 let selectedUnit = null;
+let allUnitsForAdmin = [];
+let adminUnitsLoaded = false;
+let adminTargetUnit = null;
 let currentComplaintId = null;
 let pendingPhotos = [];
 let pendingReplyPhotos = [];
@@ -256,16 +259,21 @@ function renderComplaints() {
     const date = dateObj.toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
     const time = dateObj.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
     const isOwn = c.user_id === user.id;
+    const isAdminInitiated = c.submitter_role === 'admin_request';
 
-    // Admin sees the real submitter. All other roles see only You / A Resident.
-    const displayName = isAdmin
-      ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
-      : (isOwn ? 'You' : 'A Resident');
+    // Admin sees the real submitter. All other roles see only You / A Resident,
+    // except for a thread Building Management started, which everyone sees as such.
+    const displayName = isAdminInitiated
+      ? (isAdmin ? (isOwn ? 'You' : (c.submitter_name || 'Admin')) : 'Building Management')
+      : isAdmin
+        ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
+        : (isOwn ? 'You' : 'A Resident');
+    const adminBadge = isAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : '';
 
     const unreadBadge = unreadIndicatorHtml(c.id);
     return `<div class="resident-request-card status-${normalizedStatus}${Number(unreadMessageCounts[c.id] || 0) > 0 ? ' has-unread-message' : ''}" data-cid="${c.id}" onclick="toggleDetail('${c.id}')">
       <div class="resident-request-title-wrap">
-        <div class="resident-request-title">${unreadBadge}<span>${emoji} ${c.title || 'Untitled Request'}</span></div>        <div class="resident-request-meta">
+        <div class="resident-request-title">${unreadBadge}<span>${emoji} ${c.title || 'Untitled Request'}</span>${adminBadge}</div>        <div class="resident-request-meta">
           <span>${catLabel}</span><span class="resident-request-meta-sep">•</span><span>${displayName}</span><span class="resident-request-meta-sep">•</span><span>${date} ${time}</span>
         </div>
       </div>
@@ -390,7 +398,7 @@ window.removePreviewPhoto = (idx) => {
 };
 
 // Add complaint
-document.getElementById('addComplaintBtn').addEventListener('click', () => {
+document.getElementById('addComplaintBtn').addEventListener('click', async () => {
   document.getElementById('complaintModalTitle').textContent = 'New Request';
   document.getElementById('complaintEditId').value = '';
   document.getElementById('complaintCategory').value = 'noise';
@@ -398,10 +406,60 @@ document.getElementById('addComplaintBtn').addEventListener('click', () => {
   document.getElementById('complaintBody').value = '';
   document.getElementById('photoPreviewGrid').innerHTML = '';
   pendingPhotos = [];
-  renderUnitSelection();
+  if (isAdmin) {
+    adminTargetUnit = null;
+    document.getElementById('unitAutoBox').style.display = 'none';
+    document.getElementById('unitRadioBox').style.display = 'none';
+    if (!adminUnitsLoaded) await loadAllUnitsForAdmin();
+    renderAdminUnitPicker();
+    document.getElementById('adminUnitPickerBox').style.display = 'block';
+  } else {
+    document.getElementById('adminUnitPickerBox').style.display = 'none';
+    renderUnitSelection();
+  }
   document.getElementById('complaintModal').classList.add('open');
   setTimeout(() => window._initQuillBody && window._initQuillBody(''), 50);
 });
+
+// Admin: load every unit (not just the caller's own) so a request can be sent to any resident
+async function loadAllUnitsForAdmin() {
+  try {
+    const { data, error } = await supabase.from('occupants').select('*');
+    if (error) throw error;
+    allUnitsForAdmin = (data || []).slice().sort((a, b) => String(a.unit||'').localeCompare(String(b.unit||'')));
+    adminUnitsLoaded = true;
+  } catch (e) {
+    console.error('Failed to load units for admin picker:', e);
+    allUnitsForAdmin = [];
+  }
+}
+
+function renderAdminUnitPicker() {
+  const sel = document.getElementById('adminUnitPicker');
+  sel.innerHTML = '<option value="">Select a unit…</option>' + allUnitsForAdmin.map((u, idx) => {
+    const label = `${u.unit}${u.business_name ? ' — ' + u.business_name : ''}`;
+    return `<option value="${idx}">${label}</option>`;
+  }).join('');
+  document.getElementById('adminTargetRecipient').textContent = '';
+}
+
+document.getElementById('adminUnitPicker').addEventListener('change', (e) => {
+  const idx = e.target.value;
+  const recipientEl = document.getElementById('adminTargetRecipient');
+  if (idx === '') { adminTargetUnit = null; recipientEl.textContent = ''; return; }
+  adminTargetUnit = allUnitsForAdmin[parseInt(idx)];
+  const emails = adminTargetUnitEmails(adminTargetUnit);
+  recipientEl.textContent = emails.length ? `받는 사람: ${emails.join(', ')}` : 'No contact email found for this unit';
+});
+
+// Collects every distinct email (primary + business) attached to a unit, lowercased
+function adminTargetUnitEmails(unitRow) {
+  if (!unitRow) return [];
+  const emails = new Set();
+  String(unitRow.primary_email || '').split(/[,;]/).forEach(e => { const v = e.trim().toLowerCase(); if (v) emails.add(v); });
+  String(unitRow.business_email || '').split(/[,;]/).forEach(e => { const v = e.trim().toLowerCase(); if (v) emails.add(v); });
+  return Array.from(emails);
+}
 
 document.getElementById('saveComplaintBtn').addEventListener('click', async () => {
   const title    = document.getElementById('complaintTitle').value.trim();
@@ -410,10 +468,20 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
   const btn = document.getElementById('saveComplaintBtn');
   if (!title || !body) { showToast('Please fill in all fields', true); return; }
 
+  const editId = document.getElementById('complaintEditId').value;
+  const isAdminNewRequest = isAdmin && !editId;
+
   // Get unit info
   let unitInfo = null;
-  if (selectedUnit) {
+  if (isAdminNewRequest) {
+    unitInfo = adminTargetUnit ? adminTargetUnit.unit : null;
+  } else if (selectedUnit) {
     unitInfo = selectedUnit.unit;
+  }
+
+  if (isAdminNewRequest && !adminTargetUnit) {
+    showToast('Select a unit to send this request to', true);
+    return;
   }
 
   if (isUnitObserver && (!selectedUnit || !myUnits.some(u => String(u.unit || '').trim().toUpperCase() === String(selectedUnit.unit || '').trim().toUpperCase()))) {
@@ -423,7 +491,6 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
 
   btn.disabled = true; btn.textContent = 'Submitting…';
   try {
-    const editId = document.getElementById('complaintEditId').value;
     if (editId) {
       // All requests are private. Keep the existing database column for
       // backward compatibility and force edited requests to private.
@@ -484,7 +551,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
         title, body, category,
         user_id: user.id,
         submitter_name: name,
-        submitter_role: isUnitObserver ? 'owner' : role,
+        submitter_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
         unit: unitInfo,
         status: 'open',
         has_photos: pendingPhotos.length > 0,
@@ -507,7 +574,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
         complaint_id: inserted.id,
         user_id: user.id,
         sender_name: name,
-        sender_role: isUnitObserver ? 'owner' : role,
+        sender_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
         message: body,
         attachments: uploadedPaths
       });
@@ -522,11 +589,28 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
       await logActivity('COMPLAINT_CREATED', inserted.id);
       try {
         const { data: { session: pushSession } } = await supabase.auth.getSession();
-        await fetch('/api/send-push', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-          body: JSON.stringify({ target_role: 'admin', title: '📬 New Resident Request', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
-        });
+        if (isAdminNewRequest) {
+          // Notify the specific resident(s) attached to the targeted unit, not a role-wide broadcast
+          const targetEmails = adminTargetUnitEmails(adminTargetUnit);
+          let targetUserIds = [];
+          if (targetEmails.length) {
+            const { data: targetProfiles } = await supabase.from('profiles').select('id, email').in('email', targetEmails);
+            targetUserIds = (targetProfiles || []).map(p => p.id);
+          }
+          for (const uid of targetUserIds) {
+            await fetch('/api/send-push', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+              body: JSON.stringify({ user_id: uid, title: '📬 Message from Building Management', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
+            });
+          }
+        } else {
+          await fetch('/api/send-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+            body: JSON.stringify({ target_role: 'admin', title: '📬 New Resident Request', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
+          });
+        }
       } catch(pushErr) {}
       showToast('Request submitted ✓');
     }
@@ -768,10 +852,15 @@ window.openDetail = async (id) => {
   const emoji = CAT_EMOJI[c.category] || '📝';
   const catLabel = CAT_LABEL[c.category] || c.category;
   const date = new Date(c.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  document.getElementById('detailModalTitle').textContent = `${emoji} ${c.title}`;
+  const detailIsAdminInitiated = c.submitter_role === 'admin_request';
+  document.getElementById('detailModalTitle').innerHTML = `${emoji} ${c.title}${detailIsAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : ''}`;
   document.getElementById('detailStatusBadge').className = `badge ${st.cls}`;
   document.getElementById('detailStatusBadge').textContent = st.label;
-  const detailDisplayName = isAdmin ? (c.user_id === user.id ? 'You' : (c.submitter_name || 'Unknown')) : (c.user_id === user.id ? 'You' : 'A Resident');
+  const detailDisplayName = detailIsAdminInitiated
+    ? (isAdmin ? (c.user_id === user.id ? 'You' : (c.submitter_name || 'Admin')) : 'Building Management')
+    : isAdmin
+      ? (c.user_id === user.id ? 'You' : (c.submitter_name || 'Unknown'))
+      : (c.user_id === user.id ? 'You' : 'A Resident');
   document.getElementById('detailSubmitter').textContent = `${detailDisplayName} · ${catLabel} · ${date}`;
   document.getElementById('detailBody').innerHTML = c.body || '—';
   document.getElementById('detailProgressWrap').innerHTML = buildProgressBar(c.status);
@@ -793,14 +882,20 @@ window.openDetail = async (id) => {
     document.getElementById('replyAttachWrap').style.display = 'block';
     pendingReplyPhotos = [];
     document.getElementById('replyPhotoPreviewGrid').innerHTML = '';
-  } else if (canSubmit.includes(role) && c.user_id === user.id) {
+  } else if (canSubmit.includes(role) && (
+    c.user_id === user.id ||
+    (detailIsAdminInitiated && myUnits.some(u => String(u.unit || '').trim().toUpperCase() === String(c.unit || '').trim().toUpperCase()))
+  )) {
+    // The second clause covers the actual resident of an admin-initiated thread —
+    // c.user_id there is the admin's own id, not theirs, so they'd otherwise be
+    // silently blocked from replying to a request sent to them.
     replyWrap.style.display = 'block';
     replyWrap.style.background = '';
     document.getElementById('adminResponse').style.borderColor = '';
     document.getElementById('adminResponse').style.background = '';
     statusSel.style.display = 'none';
     document.getElementById('deleteComplaintBtn').style.display = 'none';
-    document.getElementById('editComplaintBtn').style.display = c.status !== 'resolved' ? 'inline-flex' : 'none';
+    document.getElementById('editComplaintBtn').style.display = (!detailIsAdminInitiated && c.status !== 'resolved') ? 'inline-flex' : 'none';
     document.getElementById('replyAttachWrap').style.display = 'block';
     pendingReplyPhotos = [];
     document.getElementById('replyPhotoPreviewGrid').innerHTML = '';
@@ -1075,6 +1170,8 @@ window.openEditComplaint = () => {
   pendingPhotos = [];
   document.getElementById('unitAutoBox').style.display = 'none';
   document.getElementById('unitRadioBox').style.display = 'none';
+  document.getElementById('adminUnitPickerBox').style.display = 'none';
+  adminTargetUnit = null;
   closeInlineDetail();
   expandedComplaintId = null;
   document.getElementById('complaintModal').classList.add('open');
