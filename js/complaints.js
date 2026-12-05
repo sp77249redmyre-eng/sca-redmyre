@@ -1014,6 +1014,17 @@ window.openDetail = async (id) => {
     document.getElementById('editComplaintBtn').style.display = 'none';
   }
 
+  // Collapsed by default so the reply/attachments/status editor doesn't sit
+  // open and distracting every time a request is viewed — just a single
+  // "Write a reply" trigger. Re-collapses each time this detail is opened,
+  // including right after a save (openDetail runs again post-save).
+  if (replyWrap.style.display === 'block') {
+    document.getElementById('replyEditorArea').style.display = 'none';
+    const toggleBtn = document.getElementById('replyToggleBtn');
+    toggleBtn.style.display = 'flex';
+    toggleBtn.textContent = role === 'admin' ? '💬 Reply / Update Status' : '💬 Write a reply';
+  }
+
   setTimeout(() => window._initQuillReply && window._initQuillReply(''), 50);
 };
 
@@ -1155,6 +1166,15 @@ document.getElementById('saveAdminResponseBtn').addEventListener('click', async 
     btn.disabled = false;
     btn.textContent = originalLabel;
   }
+});
+
+// Reply toggle: the reply editor/attachments/status row starts collapsed
+// behind this single button (see openDetail) and expands in place on click.
+document.getElementById('replyToggleBtn').addEventListener('click', () => {
+  document.getElementById('replyToggleBtn').style.display = 'none';
+  document.getElementById('replyEditorArea').style.display = 'block';
+  const quill = window._getQuill && window._getQuill('adminResponse');
+  if (quill) quill.focus();
 });
 
 // Reply attach buttons
