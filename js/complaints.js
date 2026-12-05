@@ -453,8 +453,8 @@ function renderBatchCard(batchId, group) {
         <div class="resident-request-title"><span class="cpl-batch-chevron">${chevron}</span><span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span></div>
       </div>
       <div class="resident-request-meta">
-        <span class="cpl-cat-badge cpl-cat-other">${group.length}개 유닛</span>
-        <span>답장 ${repliedCount}/${group.length}</span>
+        <span class="cpl-cat-badge cpl-cat-other">${group.length} units</span>
+        <span>${repliedCount}/${group.length} replied</span>
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">${unitRows}</div>` : ''}
