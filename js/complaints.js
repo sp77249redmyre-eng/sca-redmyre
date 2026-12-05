@@ -77,6 +77,10 @@ cplInlineImageInput.addEventListener('change', async () => {
     const maxIndex = Math.max(0, quill.getLength() - 1);
     const insertIndex = Math.min(Math.max(0, selection ? selection.index : maxIndex), maxIndex);
     quill.insertEmbed(insertIndex, 'image', urlData.publicUrl, 'user');
+    const [insertedBlot] = quill.getLeaf(insertIndex);
+    const insertedImage = insertedBlot && insertedBlot.domNode && insertedBlot.domNode.tagName === 'IMG'
+      ? insertedBlot.domNode : null;
+    if (insertedImage && window._cplSelectImage) window._cplSelectImage(taId, insertedImage);
     quill.setSelection(insertIndex + 1, 0, 'silent');
     quill.focus();
   } catch (e) {

@@ -50,6 +50,116 @@ function _buildSizeSelect(quill, toolbar) {
   });
 }
 
+// Inline image-width control (slider + reset), same approach and behavior
+// as the Announcements editor's image resize feature: click an inserted
+// image to select it, drag the slider to set its width as an inline
+// attribute on the <img> (Quill's built-in image blot already supports
+// width/height/alt, so no custom blot registration is needed), Reset
+// clears it back to natural size.
+const _imageControls = {};
+
+function _buildImageSizeControl(quill, toolbar, taId) {
+  const control = document.createElement('div');
+  control.className = 'cpl-image-size-control';
+
+  const label = document.createElement('span');
+  label.className = 'cpl-image-size-label';
+  label.textContent = 'Image width';
+
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '80';
+  slider.max = '600';
+  slider.step = '10';
+  slider.value = '300';
+  slider.className = 'cpl-image-size-slider';
+  slider.setAttribute('aria-label', 'Adjust selected image width');
+
+  const valueEl = document.createElement('span');
+  valueEl.className = 'cpl-image-size-value';
+  valueEl.textContent = '300 px';
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'cpl-image-size-reset';
+  resetBtn.textContent = 'Reset';
+  resetBtn.title = 'Restore the original image size';
+
+  control.appendChild(label);
+  control.appendChild(slider);
+  control.appendChild(valueEl);
+  control.appendChild(resetBtn);
+  toolbar.appendChild(control);
+
+  let selectedIndex = null;
+
+  function getImageAtIndex(index) {
+    if (!Number.isInteger(index) || index < 0) return null;
+    const [blot] = quill.getLeaf(index);
+    return blot && blot.domNode && blot.domNode.tagName === 'IMG' ? blot.domNode : null;
+  }
+
+  function selectImage(image) {
+    if (!image || !quill.root.contains(image)) return;
+    const blot = Quill.find(image);
+    if (!blot) return;
+
+    quill.root.querySelectorAll('img.cpl-image-resize-selected')
+      .forEach(img => img.classList.remove('cpl-image-resize-selected'));
+
+    selectedIndex = quill.getIndex(blot);
+    image.classList.add('cpl-image-resize-selected');
+
+    const editorStyle = window.getComputedStyle(quill.root);
+    const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+    const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+    const availableWidth = Math.max(80, Math.floor(quill.root.clientWidth - paddingLeft - paddingRight));
+    const displayedWidth = Math.round(image.getBoundingClientRect().width);
+    const currentWidth = Math.min(availableWidth, Math.max(80, displayedWidth));
+
+    slider.min = String(Math.min(80, availableWidth));
+    slider.max = String(availableWidth);
+    slider.value = String(currentWidth);
+    valueEl.textContent = currentWidth + ' px';
+    control.classList.add('active');
+  }
+
+  function hideControl() {
+    control.classList.remove('active');
+    quill.root.querySelectorAll('img.cpl-image-resize-selected')
+      .forEach(img => img.classList.remove('cpl-image-resize-selected'));
+    selectedIndex = null;
+  }
+
+  quill.root.addEventListener('click', e => {
+    const image = e.target.closest('img');
+    if (image && quill.root.contains(image)) selectImage(image);
+    else hideControl();
+  });
+
+  slider.addEventListener('input', () => {
+    if (selectedIndex === null) return;
+    const width = Number(slider.value);
+    valueEl.textContent = width + ' px';
+    quill.formatText(selectedIndex, 1, 'width', String(width), 'user');
+    const updated = getImageAtIndex(selectedIndex);
+    if (updated) updated.classList.add('cpl-image-resize-selected');
+  });
+
+  resetBtn.addEventListener('mousedown', e => e.preventDefault());
+  resetBtn.addEventListener('click', () => {
+    if (selectedIndex === null) return;
+    quill.formatText(selectedIndex, 1, 'width', false, 'user');
+    const updated = getImageAtIndex(selectedIndex);
+    if (updated) {
+      updated.classList.add('cpl-image-resize-selected');
+      selectImage(updated);
+    }
+  });
+
+  _imageControls[taId] = { selectImage, hideControl };
+}
+
 function _initQ(varRef, taId, placeholder, val, opts) {
   const ta = document.getElementById(taId);
   if (!ta || !window.Quill) return;
@@ -75,6 +185,7 @@ function _initQ(varRef, taId, placeholder, val, opts) {
       });
       const btn = toolbarEl.querySelector('.ql-image');
       if (btn) { btn.title = 'Insert image'; btn.setAttribute('aria-label', 'Insert image'); }
+      _buildImageSizeControl(varRef.q, toolbarEl, taId);
     }
   }
   varRef.q.root.innerHTML = val || '';
@@ -90,4 +201,12 @@ window._getQuill = (taId) => {
   if (taId === 'adminResponse') return _qReply && _qReply.q;
   if (taId === 'editMsgText') return _qEdit && _qEdit.q;
   return null;
+};
+
+// Called by complaints.js right after it inserts an uploaded image, so the
+// image is immediately selected and the width slider appears — same flow
+// as the Announcements editor.
+window._cplSelectImage = (taId, imgEl) => {
+  const ctrl = _imageControls[taId];
+  if (ctrl) ctrl.selectImage(imgEl);
 };
