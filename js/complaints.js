@@ -610,6 +610,11 @@ async function openInlineDetail(id) {
   const detailRow = document.createElement('div');
   detailRow.className = 'resident-request-detail-row';
   detailRow.innerHTML = `<div class="resident-request-detail-box status-${status}"><div id="cplDetailSlot"></div></div>`;
+  // Inside a batch card, detailRow is a sibling of the unit row but still a
+  // descendant of the outer card's onclick="toggleBatchGroup(...)" — without
+  // this, any click inside the open reply panel (e.g. "Reply / Update
+  // Status") bubbled up and collapsed the whole batch out from under it.
+  detailRow.addEventListener('click', e => e.stopPropagation());
   card.after(detailRow);
 
   box.style.background = PASTEL[status] || PASTEL.open;
