@@ -330,7 +330,19 @@
     set('myprofAvatar', getInitials(name));
     set('myprofRailName', name);
     set('myprofRailRole', getRoleLabel(role));
-    set('myprofRailEmail', email || '—');
+    // Insert a <wbr> after '@' so long emails wrap cleanly between the
+    // local part and the domain instead of breaking mid-character.
+    const emailEl = document.getElementById('myprofRailEmail');
+    if (emailEl) {
+      if (email) {
+        const atIdx = email.indexOf('@');
+        emailEl.innerHTML = atIdx === -1
+          ? escapeHtml(email)
+          : `${escapeHtml(email.slice(0, atIdx + 1))}<wbr>${escapeHtml(email.slice(atIdx + 1))}`;
+      } else {
+        emailEl.textContent = '—';
+      }
+    }
   }
 
   function setRailSuite(text) {
