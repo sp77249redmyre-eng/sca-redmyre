@@ -3088,7 +3088,26 @@ async function loadMyRequests() {
   let unitList = [];
 
   if (isUnitObserver) {
+    // Unit-assigned Observer keeps their assigned unit, plus any additional
+    // unit they are actually linked to by email (e.g. an Owner who also
+    // owns/operates another unit) — same matching rule used below for
+    // Owner/Tenant/Committee, just merged with the assigned-unit row.
     if (assignedUnit) unitList = [assignedUnit];
+    const [occRes, businessRes] = await Promise.all([
+      supabase.from('occupants').select('unit, owner_type, primary_email, business_email'),
+      supabase.rpc('get_my_occupant_businesses')
+    ]);
+    const userEmail = user.email.toLowerCase();
+    const matched = (occRes.data || []).filter(o => {
+      const primary = (o.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
+      const business = (o.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
+      return primary.includes(userEmail) || (o.owner_type === 'Owner' && business.includes(userEmail));
+    });
+    unitList = [...new Set([
+      ...unitList,
+      ...matched.map(o => o.unit),
+      ...(businessRes.data || []).map(o => o.unit)
+    ].filter(Boolean))];
   } else {
     const [occRes, businessRes] = await Promise.all([
       supabase.from('occupants').select('unit, owner_type, primary_email, business_email'),
@@ -3212,9 +3231,25 @@ async function loadMyUnits() {
     if (error) throw error;
 
     if (isUnitObserver) {
-      myUnits = (data || []).filter(occ =>
+      // Keep the assigned-unit row, and also add any other unit this person
+      // is actually linked to by email (e.g. owns 4C and is also the
+      // registered Owner of 2F) — same email matching used for Owner/Tenant
+      // below, merged with the assigned-unit row.
+      const assignedRows = (data || []).filter(occ =>
         String(occ.unit || '').trim().toUpperCase() === assignedUnit
       );
+      const userEmail = user.email.toLowerCase();
+      const directUnits = (data || []).filter(occ => {
+        const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        return primaryEmails.includes(userEmail) || (occ.owner_type === 'Owner' && businessEmails.includes(userEmail));
+      });
+      const { data: businessUnits, error: businessError } = await supabase.rpc('get_my_occupant_businesses');
+      if (businessError) throw businessError;
+      const byId = new Map(assignedRows.map(occ => [occ.id, occ]));
+      directUnits.forEach(occ => byId.set(occ.id, occ));
+      (businessUnits || []).forEach(occ => byId.set(occ.id, occ));
+      myUnits = Array.from(byId.values());
     } else {
       const userEmail = user.email.toLowerCase();
       const directUnits = (data || []).filter(occ => {

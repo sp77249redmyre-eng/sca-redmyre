@@ -416,7 +416,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
     unitInfo = selectedUnit.unit;
   }
 
-  if (isUnitObserver && (!selectedUnit || String(selectedUnit.unit || '').trim().toUpperCase() !== assignedUnit)) {
+  if (isUnitObserver && (!selectedUnit || !myUnits.some(u => String(u.unit || '').trim().toUpperCase() === String(selectedUnit.unit || '').trim().toUpperCase()))) {
     showToast('Your assigned unit could not be found. Please contact Building Management.', true);
     return;
   }
@@ -1091,9 +1091,17 @@ async function loadMyUnits() {
     if (error) throw error;
 
     if (isUnitObserver) {
-      myUnits = (data || []).filter(occ =>
-        String(occ.unit || '').trim().toUpperCase() === assignedUnit
-      );
+      // Keep the assigned-unit row, and also include any other unit this
+      // person is actually linked to by email (e.g. owns 4C and is also the
+      // registered Owner of 2F) — same email matching used for Owner/Tenant.
+      const userEmail = user.email.toLowerCase();
+      myUnits = (data || []).filter(occ => {
+        const unitMatch = String(occ.unit || '').trim().toUpperCase() === assignedUnit;
+        const primaryEmails = (occ.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        const businessEmails = (occ.business_email || '').split(/[,;]/).map(e => e.trim().toLowerCase());
+        const emailMatch = primaryEmails.includes(userEmail) || businessEmails.includes(userEmail);
+        return unitMatch || emailMatch;
+      });
     } else {
       const userEmail = user.email.toLowerCase();
       myUnits = (data || []).filter(occ => {
