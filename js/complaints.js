@@ -671,7 +671,7 @@ document.getElementById('addComplaintBtn').addEventListener('click', async () =>
 // and still work fine if ever targeted some other way; they're just not shown here.
 // Jin & Partners-style multi-business units (4D etc.) are a different, unrelated
 // case and are NOT touched by this list — those still split into separate rows.
-const ADMIN_PICKER_HIDDEN_UNITS = new Set(['3B','3C','3E','1D','1F','1A','2D','2A']);
+const ADMIN_PICKER_HIDDEN_UNITS = new Set(['3B','3C','3E','1D','1F','1A','1C','2D','2A']);
 
 // Admin: load every unit (not just the caller's own) so a request can be sent to any resident
 async function loadAllUnitsForAdmin() {
