@@ -469,12 +469,15 @@ function renderBatchCard(batchId, group) {
         <span class="cpl-cat-badge cpl-cat-other">${group.length} units</span>
         <span>${repliedCount}/${group.length} replied</span>
         <span>${batchDate} ${batchTime}</span>
-        <button class="cpl-batch-delete-btn" title="Delete this entire request (all ${group.length} units)" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">🗑️</button>
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">
       ${first.body ? `<div class="cpl-batch-body">${first.body}</div>` : ''}
       ${unitRows}
+      <div class="cpl-batch-actions">
+        <button class="btn-secondary" onclick="event.stopPropagation();openEditBatch('${batchId}')">✏️ Edit</button>
+        <button class="btn-danger" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">Delete</button>
+      </div>
     </div>` : ''}
   </div>`;
 }
@@ -565,6 +568,30 @@ window.deleteBatchGroup = async (batchId) => {
     console.error('Failed to delete batch:', e);
     showToast(e?.message || 'Failed to delete', true);
   }
+};
+
+// Edit a whole Send To batch at once (title/body/category are shared across
+// every unit in it) — reuses the New/Edit Request modal, but saves to every
+// row sharing this batch_id instead of a single complaint id.
+window.openEditBatch = (batchId) => {
+  const group = allComplaints.filter(c => String(c.batch_id) === String(batchId));
+  if (!group.length) return;
+  const first = group[0];
+  document.getElementById('complaintModalTitle').textContent = `Edit Request (${group.length} units)`;
+  document.getElementById('complaintEditId').value = '';
+  document.getElementById('complaintEditBatchId').value = batchId;
+  document.getElementById('complaintCategory').value = first.category || 'other';
+  document.getElementById('complaintTitle').value = first.title || '';
+  document.getElementById('complaintBody').value = first.body || '';
+  document.getElementById('photoPreviewGrid').innerHTML = '';
+  pendingPhotos = [];
+  document.getElementById('unitAutoBox').style.display = 'none';
+  document.getElementById('unitRadioBox').style.display = 'none';
+  document.getElementById('adminUnitPickerBox').style.display = 'none';
+  adminTargetUnits = [];
+  expandedBatchId = null;
+  document.getElementById('complaintModal').classList.add('open');
+  setTimeout(() => window._initQuillBody && window._initQuillBody(document.getElementById('complaintBody').value), 50);
 };
 
 async function openInlineDetail(id) {
@@ -679,6 +706,7 @@ window.removePreviewPhoto = (idx) => {
 document.getElementById('addComplaintBtn').addEventListener('click', async () => {
   document.getElementById('complaintModalTitle').textContent = 'New Request';
   document.getElementById('complaintEditId').value = '';
+  document.getElementById('complaintEditBatchId').value = '';
   document.getElementById('complaintCategory').value = 'noise';
   document.getElementById('complaintTitle').value = '';
   document.getElementById('complaintBody').value = '';
@@ -811,7 +839,8 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
   if (!title || !body) { showToast('Please fill in all fields', true); return; }
 
   const editId = document.getElementById('complaintEditId').value;
-  const isAdminNewRequest = isAdmin && !editId;
+  const editBatchId = document.getElementById('complaintEditBatchId').value;
+  const isAdminNewRequest = isAdmin && !editId && !editBatchId;
 
   // Get unit info (resident-submit / edit path — admin path is resolved per-unit below)
   let unitInfo = null;
@@ -974,6 +1003,19 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
         }
       }
 
+      closeModal('complaintModal');
+      pendingPhotos = [];
+      await loadComplaints();
+      showToast('Request updated ✓');
+    } else if (editBatchId) {
+      // Batch edit: title/body/category are shared across every unit in the
+      // batch, so update every row at once. Per-row fields (recipient_label,
+      // unit, status, photos, replies) are untouched.
+      const { error } = await supabase.from('complaints').update({
+        title, body, category,
+        updated_at: new Date().toISOString()
+      }).eq('batch_id', editBatchId);
+      if (error) throw error;
       closeModal('complaintModal');
       pendingPhotos = [];
       await loadComplaints();
@@ -1586,6 +1628,7 @@ window.openEditComplaint = () => {
   if (!c) return;  if (role !== 'admin' && c.user_id !== user.id) return;
   document.getElementById('complaintModalTitle').textContent = 'Edit Request';
   document.getElementById('complaintEditId').value = c.id;
+  document.getElementById('complaintEditBatchId').value = '';
   document.getElementById('complaintCategory').value = c.category || 'other';
   document.getElementById('complaintTitle').value = c.title || '';
   document.getElementById('complaintBody').value = c.body || '';
