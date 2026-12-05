@@ -645,11 +645,15 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
     return;
   }
 
-  // Creates exactly one complaint row (insert → photo upload → first message → push notify).
-  // adminUnitRow is the admin's selected target unit for THIS row, or null for an internal
-  // note / a resident's own submission. Called once directly for the no-unit/single-unit/
-  // resident-submit cases, and once per selected unit in the loop below for the multi-unit case.
-  async function createOneRequest(adminUnitRow) {
+  // Creates exactly one complaint row (insert → photo upload → first message → push notify
+  // → email notify). adminUnitRow is the admin's selected target unit for THIS row, or null
+  // for an internal note / a resident's own submission. groupUnits is the full list of units
+  // belonging to THIS recipient group only (e.g. [1D,1E,1F] for one multi-unit owner) — used
+  // for the email's unit list, never the admin's full multi-select batch, so each recipient's
+  // email only ever names their own unit(s). Defaults to [adminUnitRow] for the single-unit path.
+  // Called once directly for the no-unit/single-unit/resident-submit cases, and once per group
+  // in the multi-unit loop below.
+  async function createOneRequest(adminUnitRow, groupUnits) {
     const resolvedUnit = isAdminNewRequest ? (adminUnitRow ? adminUnitRow.unit : null) : unitInfo;
     const { data: inserted, error } = await supabase.from('complaints').insert({
       title, body, category,
@@ -703,6 +707,21 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
             body: JSON.stringify({ user_id: uid, title: '📬 Message from Building Management', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
           });
+        }
+        // Email notify: residents who never open the BMS app would otherwise never
+        // learn a request is waiting for them. Generic content only (no title/body —
+        // Jacob's explicit instruction), and unit_labels is THIS group's own units only,
+        // never the admin's full multi-select batch.
+        if (targetEmails.length) {
+          try {
+            await supabase.functions.invoke('email-admin-request', {
+              body: {
+                recipients: targetEmails,
+                unit_labels: (groupUnits && groupUnits.length ? groupUnits : [adminUnitRow]).map(u => u.unit),
+                business_name: adminUnitRow ? adminUnitRow.business_name : null
+              }
+            });
+          } catch (emailErr) {}
         }
       } else {
         await fetch('/api/send-push', {
@@ -778,7 +797,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
       // not one per unit they happen to own. See groupAdminTargetUnits().
       const groups = groupAdminTargetUnits(adminTargetUnits);
       for (const g of groups) {
-        await createOneRequest(g.representative);
+        await createOneRequest(g.representative, g.units);
       }
       closeModal('complaintModal');
       pendingPhotos = [];
