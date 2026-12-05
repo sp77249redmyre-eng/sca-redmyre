@@ -94,7 +94,15 @@
 /* Building Services — Option 3 accordion */
 .service-search{width:180px;height:34px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;padding:0 10px;font-size:13px;font-family:'DM Sans',sans-serif}
 .service-search:focus{outline:none;border-color:#2563EB}
-@media(max-width:600px){.service-search{width:100%}}
+@media(max-width:600px){
+  /* 검색창 width:100%가 효과 없던 이유: 부모(.sec-head-between의 두번째
+     div, inline display:flex)가 자체 폭을 콘텐츠 기준으로 잡는 상자라
+     퍼센트 폭의 기준이 되지 못함(shrink-to-fit) → 부모를 전체 폭으로
+     만들고 검색창은 flex:1로 나머지 공간을 채우게 함 */
+  .sec-head-between{flex-direction:column;align-items:stretch}
+  .sec-head-between > div:last-child{width:100%}
+  .service-search{flex:1;width:auto;min-width:0}
+}
 .accordion{display:flex;flex-direction:column;gap:5px;margin-top:5px}
 .acc-row{background:#F3F8FF;border:1px solid #DCEAF8;border-radius:8px;overflow:hidden;margin-bottom:5px}
 .acc-head{min-height:64px;display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;box-sizing:border-box}
