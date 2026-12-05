@@ -260,7 +260,7 @@
   // Build per-unit editable state
   function prepareUnits() {
     editUnits = myUnits.filter(u =>
-      (u.my_role === 'OWNER' && !u.leased) || u.my_role === 'TENANT');
+      (u.my_role === 'OWNER' && !u.leased) || u.my_role === 'TENANT' || u.my_role === 'STAFF');
     leasedUnits = myUnits.filter(u => u.my_role === 'OWNER' && u.leased);
 
     editUnits.forEach(u => {
@@ -492,7 +492,7 @@
       html += `<div class="myprof-section-title" style="margin-top:20px">Your Units (${all.length})</div>`;
       html += `<div class="myprof-utabs">` + all.map(x => {
         const ed = isEditable(x);
-        const badge = ed ? (x.my_role === 'OWNER' ? 'OWNER' : 'TENANT') : '🔒 TENANT';
+        const badge = ed ? (x.my_role === 'OWNER' ? 'OWNER' : (x.my_role === 'STAFF' ? 'STAFF' : 'TENANT')) : '🔒 TENANT';
         return `<button type="button" class="myprof-utab${x.id === activeId ? ' on' : ''}${ed ? '' : ' lease'}" data-uid="${escapeHtml(x.id)}">${escapeHtml(x.unit)}<small>${badge}</small></button>`;
       }).join('') + `</div>`;
     }
