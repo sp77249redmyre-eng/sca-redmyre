@@ -472,7 +472,7 @@ function renderBatchCard(batchId, group) {
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">
-      ${first.body ? `<div class="cpl-batch-body">${first.body}</div>` : ''}
+      ${first.body ? `<div class="cpl-batch-body"><div class="cpl-batch-body-label">Description</div><div class="cpl-batch-body-text">${first.body}</div></div>` : ''}
       ${unitRows}
       <div class="cpl-batch-actions">
         <button class="btn-danger" style="margin-right:auto" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">Delete</button>
