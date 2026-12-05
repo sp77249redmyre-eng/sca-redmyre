@@ -442,6 +442,9 @@ function renderBatchCard(batchId, group) {
   const repliedCount = group.filter(c => batchHasReply[String(c.id)]).length;
   const isExpanded = String(expandedBatchId) === String(batchId);
   const chevron = isExpanded ? '▾' : '▸';
+  const batchDateObj = new Date(first.created_at);
+  const batchDate = batchDateObj.toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
+  const batchTime = batchDateObj.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
 
   const unitRows = sorted.map(c => {
     const replied = !!batchHasReply[String(c.id)];
@@ -465,6 +468,7 @@ function renderBatchCard(batchId, group) {
       <div class="resident-request-meta">
         <span class="cpl-cat-badge cpl-cat-other">${group.length} units</span>
         <span>${repliedCount}/${group.length} replied</span>
+        <span>${batchDate} ${batchTime}</span>
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">${unitRows}</div>` : ''}
