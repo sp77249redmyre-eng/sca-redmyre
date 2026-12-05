@@ -31,6 +31,14 @@ const STATUS_MAP = {
 };
 const CAT_EMOJI = { noise:'🔊',leak:'💧',cleaning:'🧹',parking:'🚗',elevator:'🛗',access:'🔒',hvac:'❄️',common:'🏢',other:'📝' };
 const CAT_LABEL = { noise:'Noise / Vibration',leak:'Leak / Plumbing',cleaning:'Cleaning',parking:'Parking',elevator:'Elevator',access:'Access / Security',hvac:'HVAC / Temperature',common:'Common Area',other:'Other' };
+// Short label + color class for the list-row category pill (list rows are one line
+// now, so the long CAT_LABEL text is reserved for the detail view / New Request form).
+const CAT_SHORT = { noise:'Noise',leak:'Leak',cleaning:'Cleaning',parking:'Parking',elevator:'Elevator',access:'Security',hvac:'HVAC',common:'Common',other:'Other' };
+const CAT_COLOR_CLASS = { noise:'cpl-cat-noise',leak:'cpl-cat-leak',cleaning:'cpl-cat-cleaning',parking:'cpl-cat-parking',elevator:'cpl-cat-elevator',access:'cpl-cat-access',hvac:'cpl-cat-hvac',common:'cpl-cat-common',other:'cpl-cat-other' };
+
+function escapeAttr(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 // Inline image insertion inside the Quill editors (request body / admin reply / edit message),
 // same pattern as the Announcements page. complaints-quill.js owns the editor instances and
@@ -363,7 +371,8 @@ function renderComplaints() {
     const st = STATUS_MAP[c.status] || STATUS_MAP.open;
     const normalizedStatus = normalizeStatus(c);
     const emoji = CAT_EMOJI[c.category] || '📝';
-    const catLabel = CAT_LABEL[c.category] || c.category || 'Other';
+    const catShort = CAT_SHORT[c.category] || c.category || 'Other';
+    const catColorClass = CAT_COLOR_CLASS[c.category] || 'cpl-cat-other';
     const dateObj = new Date(c.created_at);
     const date = dateObj.toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
     const time = dateObj.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
@@ -377,13 +386,22 @@ function renderComplaints() {
       : isAdmin
         ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
         : (isOwn ? 'You' : 'A Resident');
+    const unitSuffix = c.unit ? ` · ${c.unit}` : '';
     const adminBadge = isAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : '';
 
     const unreadBadge = unreadIndicatorHtml(c.id);
+    const fullTitle = c.title || 'Untitled Request';
+    // Single-line row: bold title on the left (truncated with an ellipsis + a
+    // title= tooltip for the full text), category/name·unit/date right-aligned.
     return `<div class="resident-request-card status-${normalizedStatus}${Number(unreadMessageCounts[c.id] || 0) > 0 ? ' has-unread-message' : ''}" data-cid="${c.id}" onclick="toggleDetail('${c.id}')">
-      <div class="resident-request-title-wrap">
-        <div class="resident-request-title">${unreadBadge}<span>${emoji} ${c.title || 'Untitled Request'}</span>${adminBadge}</div>        <div class="resident-request-meta">
-          <span>${catLabel}</span><span class="resident-request-meta-sep">•</span><span>${displayName}</span><span class="resident-request-meta-sep">•</span><span>${date} ${time}</span>
+      <div class="resident-request-row">
+        <div class="resident-request-title-wrap">
+          <div class="resident-request-title">${unreadBadge}<span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span>${adminBadge}</div>
+        </div>
+        <div class="resident-request-meta">
+          <span class="cpl-cat-badge ${catColorClass}">${catShort}</span>
+          <span>${displayName}${unitSuffix}</span>
+          <span>${date} ${time}</span>
         </div>
       </div>
     </div>`;

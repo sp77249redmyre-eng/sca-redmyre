@@ -63,15 +63,31 @@
 .resident-request-card.status-resolved{background:#f8fafc;border-color:#e2e8f0;color:#1a1a1a}
 .resident-request-card.has-unread-message{box-shadow:0 0 0 3px rgba(37,99,235,.18),0 6px 18px rgba(15,23,42,.08)}
 .resident-request-card.status-open.has-unread-message{box-shadow:0 0 0 3px rgba(185,28,28,.16),0 6px 18px rgba(127,29,29,.10)}
-.resident-request-title-wrap{min-width:0;flex:1}
-.resident-request-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;font-size:20px;line-height:1.35;color:#0f172a}
+/* Single-line row: title left (truncates), category/name·unit/date right-aligned. */
+.resident-request-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.resident-request-title-wrap{min-width:220px;flex:1}
+.resident-request-title{display:flex;align-items:center;gap:10px;min-width:0;font-size:20px;line-height:1.35;color:#0f172a}
+.rr-title-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resident-request-card.status-open .resident-request-title{font-weight:500;color:#7f1d1d}
 .resident-request-card.status-inprog .resident-request-title{font-weight:500;color:#78350f}
 .resident-request-card.status-resolved .resident-request-title{font-weight:500;color:#1a1a1a}
 .rr-new-badge{display:inline-flex;align-items:center;justify-content:center;height:34px;min-width:72px;box-sizing:border-box;padding:0 13px;border-radius:7px;background:#dc2626;color:#fff!important;font-size:12px;font-weight:900!important;line-height:1;letter-spacing:.05em;white-space:nowrap;animation:rrNewPulse 1.8s ease-in-out infinite;flex:0 0 auto;border:0;vertical-align:middle;box-shadow:0 2px 5px rgba(220,38,38,.22)}
 @keyframes rrNewPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.22)}50%{box-shadow:0 0 0 4px rgba(220,38,38,0)}}
-.resident-request-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:15px;color:#1a1a1a}
+.resident-request-meta{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;flex-shrink:0;justify-content:flex-end;font-size:13px;color:#1a1a1a;white-space:nowrap}
 .resident-request-meta-sep{color:#1a1a1a}
+
+/* Category pill — a small colored badge instead of a plain text label, for
+   quick visual scanning of the list. One color per category. */
+.cpl-cat-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.cpl-cat-noise{background:#EEEDFE;color:#26215C}
+.cpl-cat-leak{background:#E6F1FB;color:#042C53}
+.cpl-cat-cleaning{background:#E1F5EE;color:#04342C}
+.cpl-cat-parking{background:#FAEEDA;color:#412402}
+.cpl-cat-elevator{background:#F1EFE8;color:#2C2C2A}
+.cpl-cat-access{background:#FCEBEB;color:#501313}
+.cpl-cat-hvac{background:#FAECE7;color:#4A1B0C}
+.cpl-cat-common{background:#FBEAF0;color:#4B1528}
+.cpl-cat-other{background:#EAF3DE;color:#173404}
 
 /* Read-state typography. Status is shown by card background; unread state alone
    controls the strong black typography. Once a request is read, it returns to
@@ -114,6 +130,24 @@
   text-shadow:none!important;
   opacity:1!important;
 }
+
+/* Category pill must keep its own color regardless of status/unread state —
+   comes after those wildcard rules for the same reason as rr-new-badge above. */
+.resident-request-card .cpl-cat-badge,
+.resident-request-card.status-open .cpl-cat-badge,
+.resident-request-card.status-inprog .cpl-cat-badge,
+.resident-request-card.status-resolved .cpl-cat-badge,
+.resident-request-card.has-unread-message .cpl-cat-badge{font-weight:600!important}
+.resident-request-card .cpl-cat-noise,.resident-request-card.has-unread-message .cpl-cat-noise{background:#EEEDFE!important;color:#26215C!important}
+.resident-request-card .cpl-cat-leak,.resident-request-card.has-unread-message .cpl-cat-leak{background:#E6F1FB!important;color:#042C53!important}
+.resident-request-card .cpl-cat-cleaning,.resident-request-card.has-unread-message .cpl-cat-cleaning{background:#E1F5EE!important;color:#04342C!important}
+.resident-request-card .cpl-cat-parking,.resident-request-card.has-unread-message .cpl-cat-parking{background:#FAEEDA!important;color:#412402!important}
+.resident-request-card .cpl-cat-elevator,.resident-request-card.has-unread-message .cpl-cat-elevator{background:#F1EFE8!important;color:#2C2C2A!important}
+.resident-request-card .cpl-cat-access,.resident-request-card.has-unread-message .cpl-cat-access{background:#FCEBEB!important;color:#501313!important}
+.resident-request-card .cpl-cat-hvac,.resident-request-card.has-unread-message .cpl-cat-hvac{background:#FAECE7!important;color:#4A1B0C!important}
+.resident-request-card .cpl-cat-common,.resident-request-card.has-unread-message .cpl-cat-common{background:#FBEAF0!important;color:#4B1528!important}
+.resident-request-card .cpl-cat-other,.resident-request-card.has-unread-message .cpl-cat-other{background:#EAF3DE!important;color:#173404!important}
+
 .resident-request-detail-box.status-open{border-color:#ef4444;background:rgba(255,255,255,.18);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
 .resident-request-detail-box.status-inprog{border-color:#f59e0b;background:rgba(255,255,255,.18);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
 .resident-request-detail-box.status-resolved{border-color:#94a3b8;background:rgba(255,255,255,.18);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
@@ -125,7 +159,8 @@
   .resident-request-card{padding:13px 14px}
   .resident-request-title{font-size:16px}
   .resident-request-status .badge{font-size:11px;padding:5px 9px}
-  .resident-request-meta{font-size:11px}
+  .resident-request-title-wrap{min-width:100%}
+  .resident-request-meta{font-size:11px;width:100%;justify-content:flex-end}
 }
 .ct{width:100%;border-collapse:separate;border-spacing:0 10px;font-size:13px}
 .ct th{text-align:left;font-size:14px;font-weight:700;color:var(--text);padding:4px 14px;white-space:nowrap;letter-spacing:0.02em}
