@@ -36,14 +36,16 @@ admin:{text:'#c084fc',border:'#9333ea',background:'#2a1548'},
 committee:{text:'#60a5fa',border:'#2563eb',background:'#132a4a'},
 observer:{text:'#4ade80',border:'#16a34a',background:'#0f2a1a'},
 owner:{text:'#fbbf24',border:'#d97706',background:'#3a2a08'},
-tenant:{text:'#fb7185',border:'#e11d48',background:'#3a1220'}
+tenant:{text:'#fb7185',border:'#e11d48',background:'#3a1220'},
+staff:{text:'#2dd4bf',border:'#0d9488',background:'#052e2b'}
 };
 const ROLE_BADGES = {
 admin:{className:'role-admin',...ROLE_COLORS.admin},
 committee:{className:'role-committee',...ROLE_COLORS.committee},
 observer:{className:'role-observer',...ROLE_COLORS.observer},
 owner:{className:'role-owner',...ROLE_COLORS.owner},
-tenant:{className:'role-tenant',...ROLE_COLORS.tenant}
+tenant:{className:'role-tenant',...ROLE_COLORS.tenant},
+staff:{className:'role-staff',...ROLE_COLORS.staff}
 };
 const roleStyle=r=>{const c=ROLE_COLORS[r]||ROLE_COLORS.tenant;return `color:${c.text};border-color:${c.border};background:${c.background}`;};
 
@@ -214,6 +216,13 @@ return {label:'Inactive',active:false,never:false};
 }
 const roleLabel=r=>r==='observer'?'Observer':r?r.charAt(0).toUpperCase()+r.slice(1):'—';
 const roleClass=r=>(ROLE_BADGES[r]||ROLE_BADGES.tenant).className;
+// There's no dedicated Staff login role in the DB — an Owner's own employee
+// signs in with the same profiles.role='tenant' as an actual leased-unit
+// Tenant business, so both showed as "Tenant" here. ownerStaffEmails (built
+// in loadUsers from occupants.business_email on owner_type='Owner' rows)
+// lets us tell them apart for display only; DB role/filtering is untouched.
+let ownerStaffEmails = new Set();
+const effectiveRoleKey=p=>(p.role==='tenant' && ownerStaffEmails.has((p.email||'').trim().toLowerCase())) ? 'staff' : (p.role||'tenant');
 const ini=p=>(p.full_name||p.email||'U').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const safeAttr=s=>String(s??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
@@ -240,13 +249,13 @@ countLabel.textContent=`${filtered.length} / ${allProfiles.length} users`;
 const renderUserCard=p=>{
 const id=esc(p.id),name=esc(p.full_name||p.email?.split('@')[0]||'—'),unit=esc(p.unit||'—');
 const status=getUserStatus(p);
-const roleKey=p.role||'tenant';
+const roleKey=effectiveRoleKey(p);
 const latestActivity=getLatestUserActivity(p);
 const lastLogin=Number.isFinite(latestActivity)?new Date(latestActivity).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}):'Never';
 return `<button type="button" class="user-card" data-user-id="${id}" onclick="selectUser('${safeAttr(p.id)}')" aria-label="View ${name}">
 <span class="user-card-status ${status.active?'is-active':''}" title="${status.label}"></span>
 <span class="user-card-avatar av-${roleKey}" style="color:${ROLE_COLORS[roleKey].text};background:${ROLE_COLORS[roleKey].background};border-color:${ROLE_COLORS[roleKey].border}">${esc(ini(p))}</span>
-<span class="user-card-copy"><span class="user-card-name">${name}</span><span class="user-card-unit">Unit ${unit}</span><span class="role-badge ${roleClass(p.role)}" style="${roleStyle(p.role)}">${roleLabel(p.role)}</span></span>
+<span class="user-card-copy"><span class="user-card-name">${name}</span><span class="user-card-unit">Unit ${unit}</span><span class="role-badge ${roleClass(roleKey)}" style="${roleStyle(roleKey)}">${roleLabel(roleKey)}</span></span>
 <span class="user-card-login">${lastLogin}</span>
 </button>`;
 };
@@ -305,14 +314,15 @@ selectedUserId=uid;
 document.querySelectorAll('.user-card.selected').forEach(x=>x.classList.remove('selected'));
 const row=document.querySelector(`.user-card[data-user-id="${CSS.escape(uid)}"]`);
 if(row)row.classList.add('selected');
-const role=p.role? p.role.charAt(0).toUpperCase()+p.role.slice(1):'—';
+const ek=effectiveRoleKey(p);
+const role=roleLabel(ek);
 const ini=(p.full_name||p.email||'U').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const safe=(s)=>String(s??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 const status=getUserStatus(p);
 const statusColor=status.active?'#43e67f':'#ffb52e';
 const latestActivity=getLatestUserActivity(p);
 const lastLogin=Number.isFinite(latestActivity)?new Date(latestActivity).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}):'Never';
-document.getElementById('userDetail').innerHTML=`<div class="detail-top"><div class="detail-meta"><span style="border:1px solid #176078;border-radius:5px;padding:4px 7px;color:#b9e9f1">${p.unit?'Unit '+p.unit:'External'}</span><span style="color:${statusColor}">● ${status.label}</span><span>Last login ${lastLogin}</span></div><div class="detail-profile"><div class="detail-avatar av-${p.role||'tenant'}" style="${roleStyle(p.role)}">${ini}</div><div><div class="detail-name">${p.full_name||p.email||'—'}</div><div class="detail-email">${p.email||'—'}</div></div><span class="role-badge ${roleClass(p.role)}" style="margin-left:auto">${role}</span></div><div class="detail-actions"><button class="detail-btn" onclick="openEditProfile('${safe(p.id)}','${safe(p.full_name||'')}','${safe(p.email||'')}','${safe(p.unit||'')}')">✎ Edit Profile</button><button class="detail-btn" onclick="openSetPassword('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">♙ Set Password</button><button class="detail-btn danger" onclick="removeUser('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">▣ Remove User</button></div></div><div class="detail-section"><div class="detail-title">User Information</div><div class="detail-grid"><div class="detail-field"><label>Full Name</label><div>${p.full_name||'—'}</div></div><div class="detail-field"><label>Email</label><div>${p.email||'—'}</div></div><div class="detail-field"><label>Phone</label><div>${p.phone||'—'}</div></div><div class="detail-field"><label>Role</label><div>${role}</div></div><div class="detail-field"><label>Unit</label><div>${p.unit||'—'}</div></div><div class="detail-field"><label>Account Status</label><div><span class="dot" style="display:inline-block;margin-right:5px;background:${statusColor}"></span>${status.label}</div></div></div></div><div class="detail-section"><div class="detail-title">Quick Actions</div><div class="quick-actions">${p.setup_complete===false?`<button class="detail-btn" onclick="sendExistingUserInvite('${safe(p.id)}')">✉ Resend Invite Email</button>`:`<button class="detail-btn" onclick="openSetPassword('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">♙ Reset Password</button>`}<button class="detail-btn" onclick="document.querySelector('[data-tab=activity]').click()">◷ View Activity Log</button></div></div>`;
+document.getElementById('userDetail').innerHTML=`<div class="detail-top"><div class="detail-meta"><span style="border:1px solid #176078;border-radius:5px;padding:4px 7px;color:#b9e9f1">${p.unit?'Unit '+p.unit:'External'}</span><span style="color:${statusColor}">● ${status.label}</span><span>Last login ${lastLogin}</span></div><div class="detail-profile"><div class="detail-avatar av-${ek}" style="${roleStyle(ek)}">${ini}</div><div><div class="detail-name">${p.full_name||p.email||'—'}</div><div class="detail-email">${p.email||'—'}</div></div><span class="role-badge ${roleClass(ek)}" style="margin-left:auto">${role}</span></div><div class="detail-actions"><button class="detail-btn" onclick="openEditProfile('${safe(p.id)}','${safe(p.full_name||'')}','${safe(p.email||'')}','${safe(p.unit||'')}')">✎ Edit Profile</button><button class="detail-btn" onclick="openSetPassword('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">♙ Set Password</button><button class="detail-btn danger" onclick="removeUser('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">▣ Remove User</button></div></div><div class="detail-section"><div class="detail-title">User Information</div><div class="detail-grid"><div class="detail-field"><label>Full Name</label><div>${p.full_name||'—'}</div></div><div class="detail-field"><label>Email</label><div>${p.email||'—'}</div></div><div class="detail-field"><label>Phone</label><div>${p.phone||'—'}</div></div><div class="detail-field"><label>Role</label><div>${role}</div></div><div class="detail-field"><label>Unit</label><div>${p.unit||'—'}</div></div><div class="detail-field"><label>Account Status</label><div><span class="dot" style="display:inline-block;margin-right:5px;background:${statusColor}"></span>${status.label}</div></div></div></div><div class="detail-section"><div class="detail-title">Quick Actions</div><div class="quick-actions">${p.setup_complete===false?`<button class="detail-btn" onclick="sendExistingUserInvite('${safe(p.id)}')">✉ Resend Invite Email</button>`:`<button class="detail-btn" onclick="openSetPassword('${safe(p.id)}','${safe(p.full_name||p.email||'')}')">♙ Reset Password</button>`}<button class="detail-btn" onclick="document.querySelector('[data-tab=activity]').click()">◷ View Activity Log</button></div></div>`;
 };
 
 window.toggleUserRow = function(){};
@@ -379,6 +389,19 @@ document.getElementById('userRoleFilter').addEventListener('change', filterAndRe
 async function loadUsers() {
 const { data:profiles } = await supabase.from('profiles').select('*');
 if (!profiles) return;
+
+const { data:ownerStaffRows } = await supabase
+.from('occupants')
+.select('business_email')
+.eq('owner_type','Owner');
+const staffEmails = new Set();
+(ownerStaffRows||[]).forEach(o=>{
+String(o.business_email||'').split(/[,;]/).forEach(e=>{
+const v=e.trim().toLowerCase();
+if(v) staffEmails.add(v);
+});
+});
+ownerStaffEmails = staffEmails;
 
 const { data:activityLogs } = await supabase
 .from('audit_logs')
