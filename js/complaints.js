@@ -563,7 +563,7 @@ async function loadAllUnitsForAdmin() {
 
 function renderAdminUnitPicker() {
   const sel = document.getElementById('adminUnitPicker');
-  sel.innerHTML = '<option value="">Select a unit…</option>' + allUnitsForAdmin.map((u, idx) => {
+  sel.innerHTML = '<option value="">No specific unit (internal note)</option>' + allUnitsForAdmin.map((u, idx) => {
     const label = `${u.unit}${u.business_name ? ' — ' + u.business_name : ''}`;
     return `<option value="${idx}">${label}</option>`;
   }).join('');
@@ -604,11 +604,6 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
     unitInfo = adminTargetUnit ? adminTargetUnit.unit : null;
   } else if (selectedUnit) {
     unitInfo = selectedUnit.unit;
-  }
-
-  if (isAdminNewRequest && !adminTargetUnit) {
-    showToast('Select a unit to send this request to', true);
-    return;
   }
 
   if (isUnitObserver && (!selectedUnit || !myUnits.some(u => String(u.unit || '').trim().toUpperCase() === String(selectedUnit.unit || '').trim().toUpperCase()))) {
