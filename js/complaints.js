@@ -990,7 +990,12 @@ window.openDetail = async (id) => {
       : (c.user_id === user.id ? 'You' : 'A Resident');
   document.getElementById('detailSubmitter').textContent = `${detailDisplayName} · ${catLabel} · ${date}`;
   document.getElementById('detailBody').innerHTML = c.body || '—';
-  document.getElementById('detailProgressWrap').innerHTML = buildProgressBar(c.status);
+  // The Open/In Progress/Resolved stepper is redundant with the card's own
+  // status color (red/yellow/green) — Jacob asked to drop it from the detail
+  // view. Kept the wrapper element + buildProgressBar() in place, just unused,
+  // so this is a one-line revert if it's ever wanted back.
+  document.getElementById('detailProgressWrap').innerHTML = '';
+  document.getElementById('detailProgressWrap').style.display = 'none';
   await loadMessageThread(id, c);
 
   const replyWrap = document.getElementById('replyWrap');
