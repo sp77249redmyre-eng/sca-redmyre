@@ -103,6 +103,7 @@ let currentComplaintId = null;
 let pendingPhotos = [];
 let pendingReplyPhotos = [];
 let expandedComplaintId = null;
+let currentListTab = 'active'; // 'active' = Open + In Progress, 'resolved' = Resolved
 
 // Unread conversation state. Stored per signed-in user without changing the DB schema,
 // matching the existing HVAC request-page approach.
@@ -293,6 +294,46 @@ function getRequestPreview(body) {
   return String(el.textContent || el.innerText || '').replace(/\s+/g, ' ').trim();
 }
 
+function normalizeStatus(c) {
+  return ['open', 'inprog', 'resolved'].includes(c.status) ? c.status : 'open';
+}
+
+// Tab bar: Open/In Progress and Resolved live in separate tabs so a long list
+// of already-handled requests doesn't bury what still needs attention. The
+// active tab's own color tracks the most urgent status still inside it —
+// red while anything is still unanswered (open), amber once everything left
+// is already answered and just waiting (inprog) — same red/yellow/green
+// meaning already used for the per-request card colors and status badges.
+function renderTabBar() {
+  const tabs = document.getElementById('cplTabs');
+  if (!tabs) return;
+
+  const openCount = allComplaints.filter(c => normalizeStatus(c) === 'open').length;
+  const inprogCount = allComplaints.filter(c => normalizeStatus(c) === 'inprog').length;
+  const resolvedCount = allComplaints.filter(c => normalizeStatus(c) === 'resolved').length;
+  const activeCount = openCount + inprogCount;
+
+  const activeColor = openCount > 0 ? 'red' : (inprogCount > 0 ? 'yellow' : 'neutral');
+
+  const activeTab = tabs.querySelector('[data-tab="active"]');
+  const resolvedTab = tabs.querySelector('[data-tab="resolved"]');
+  if (activeTab) {
+    activeTab.className = `cpl-tab cpl-tab-${activeColor}${currentListTab === 'active' ? ' active' : ''}`;
+    activeTab.querySelector('.cpl-tab-count').textContent = activeCount;
+  }
+  if (resolvedTab) {
+    resolvedTab.className = `cpl-tab cpl-tab-green${currentListTab === 'resolved' ? ' active' : ''}`;
+    resolvedTab.querySelector('.cpl-tab-count').textContent = resolvedCount;
+  }
+}
+
+window.cplSwitchTab = (tab) => {
+  if (currentListTab === tab) return;
+  currentListTab = tab;
+  expandedComplaintId = null;
+  renderComplaints();
+};
+
 function renderComplaints() {
   const list = document.getElementById('complaintList');
   // Rescue the detail box before re-rendering because openInlineDetail physically
@@ -303,17 +344,24 @@ function renderComplaints() {
     modalEl.appendChild(boxEl);
   }
 
-  const sourceData = allComplaints;
+  renderTabBar();
+
+  const sourceData = allComplaints.filter(c =>
+    currentListTab === 'resolved' ? normalizeStatus(c) === 'resolved' : normalizeStatus(c) !== 'resolved'
+  );
 
   if (!sourceData.length) {
-    const emptyDesc = canSubmit.includes(role) ? 'Click "+ New Request" to submit one.' : 'Check back later.';
-    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📝</div><div class="empty-title">No Requests yet</div><div style="font-size:15px;color:#1a1a1a">${emptyDesc}</div></div>`;
+    const emptyDesc = currentListTab === 'resolved'
+      ? 'Resolved requests will appear here.'
+      : (canSubmit.includes(role) ? 'Click "+ New Request" to submit one.' : 'Check back later.');
+    const emptyTitle = currentListTab === 'resolved' ? 'No resolved requests yet' : 'No open requests';
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📝</div><div class="empty-title">${emptyTitle}</div><div style="font-size:15px;color:#1a1a1a">${emptyDesc}</div></div>`;
     return;
   }
 
   const cards = sourceData.map(c => {
     const st = STATUS_MAP[c.status] || STATUS_MAP.open;
-    const normalizedStatus = ['open','inprog','resolved'].includes(c.status) ? c.status : 'open';
+    const normalizedStatus = normalizeStatus(c);
     const emoji = CAT_EMOJI[c.category] || '📝';
     const catLabel = CAT_LABEL[c.category] || c.category || 'Other';
     const dateObj = new Date(c.created_at);
