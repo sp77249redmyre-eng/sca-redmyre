@@ -469,6 +469,7 @@ function renderBatchCard(batchId, group) {
         <span class="cpl-cat-badge cpl-cat-other">${group.length} units</span>
         <span>${repliedCount}/${group.length} replied</span>
         <span>${batchDate} ${batchTime}</span>
+        <button class="cpl-batch-delete-btn" title="Delete this entire request (all ${group.length} units)" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">🗑️</button>
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">${unitRows}</div>` : ''}
@@ -535,6 +536,32 @@ window.toggleBatchGroup = (batchId) => {
   expandedComplaintId = null;
   expandedBatchId = (String(expandedBatchId) === String(batchId)) ? null : batchId;
   renderComplaints();
+};
+
+// Delete an entire multi-unit "Send To" batch in one go (all units at once),
+// instead of having to open and delete each unit row individually.
+window.deleteBatchGroup = async (batchId) => {
+  const group = allComplaints.filter(c => String(c.batch_id) === String(batchId));
+  if (!group.length) return;
+  if (!confirm(`Delete this entire request (all ${group.length} units)?`)) return;
+  try {
+    for (const c of group) {
+      const { data: files, error: listError } = await supabase.storage.from('complaint-images').list(c.id);
+      if (listError) throw listError;
+      if (files && files.length > 0) {
+        const { error: removeError } = await supabase.storage.from('complaint-images').remove(files.map(f => `${c.id}/${f.name}`));
+        if (removeError) throw removeError;
+      }
+    }
+    const { error: deleteError } = await supabase.from('complaints').delete().eq('batch_id', batchId);
+    if (deleteError) throw deleteError;
+    expandedBatchId = null;
+    await loadComplaints();
+    showToast('Request deleted ✓');
+  } catch(e) {
+    console.error('Failed to delete batch:', e);
+    showToast(e?.message || 'Failed to delete', true);
+  }
 };
 
 async function openInlineDetail(id) {
