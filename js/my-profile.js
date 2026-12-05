@@ -972,3 +972,59 @@
   }
 
 })();
+
+// ============================================================
+// Sidebar/topbar role-badge display fix (display only, no DB change)
+//
+// There's no dedicated "Staff" login role — an Owner's own employee
+// signs in with the same profiles.role = 'tenant' as an actual leased-
+// unit Tenant business, so layout.js's updateUserUI() labels both
+// "Tenant" in the sidebar/topbar badge. This distinguishes them for
+// display: if this 'tenant' login is actually in an owner_type='Owner'
+// unit's business_email (i.e. an Owner's Staff, not a real Tenant),
+// relabel the badge to "Staff". Runs on every page (this file is
+// imported by layout.js), independent of whether My Profile is opened.
+// layout.js itself is left untouched.
+// ============================================================
+(function() {
+  'use strict';
+
+  function relabelBadges(label) {
+    ['sbRole', 'topRole', 'topbarRole'].forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = label;
+    });
+  }
+
+  async function checkStaffBadge(ctx) {
+    if (!ctx || ctx.role !== 'tenant' || !ctx.supabase || !ctx.user?.email) return;
+    try {
+      const myEmail = ctx.user.email.toLowerCase();
+      const { data, error } = await ctx.supabase
+        .from('occupants')
+        .select('business_email, owner_type');
+      if (error || !data) return;
+      const isOwnerStaff = data.some(function(o) {
+        if (o.owner_type !== 'Owner') return false;
+        return String(o.business_email || '')
+          .split(/[,;]/)
+          .map(function(e) { return e.trim().toLowerCase(); })
+          .includes(myEmail);
+      });
+      if (isOwnerStaff) relabelBadges('Staff');
+    } catch (e) {
+      console.warn('[my-profile] staff-badge check failed:', e);
+    }
+  }
+
+  function waitForCtx(triesLeft) {
+    if (window.__bmsCtx) {
+      checkStaffBadge(window.__bmsCtx);
+      return;
+    }
+    if (triesLeft <= 0) return;
+    setTimeout(function() { waitForCtx(triesLeft - 1); }, 150);
+  }
+
+  waitForCtx(40); // ~6s max wait for layout.js to finish initLayout()
+})();
