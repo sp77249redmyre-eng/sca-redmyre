@@ -573,7 +573,7 @@ function renderAdminUnitPicker() {
 // Delegated listener: a checkbox for any unit in the list toggles that unit in/out
 // of adminTargetUnits (array, not a single value — this is what makes the 3-mode
 // Send To behavior possible: 0 selected = internal note, 1 = single-unit request,
-// 2+ = one complaint row sent to each selected unit).
+// 2+ = one complaint per unique recipient, see groupAdminTargetUnits()).
 document.getElementById('adminUnitChecklist').addEventListener('change', (e) => {
   if (!e.target.classList.contains('admin-unit-check')) return;
   const unitRow = allUnitsForAdmin[parseInt(e.target.dataset.idx)];
@@ -589,8 +589,10 @@ document.getElementById('adminUnitChecklist').addEventListener('change', (e) => 
   }
   const allEmails = Array.from(new Set(adminTargetUnits.flatMap(u => adminTargetUnitEmails(u))));
   const unitLabels = adminTargetUnits.map(u => u.unit).join(', ');
+  const groupCount = groupAdminTargetUnits(adminTargetUnits).length;
+  const mergeNote = groupCount < adminTargetUnits.length ? ` (${groupCount}명에게 발송 — 동일 소유자 유닛은 중복 없이 1건만)` : '';
   recipientEl.textContent = allEmails.length
-    ? `${unitLabels} — 받는 사람: ${allEmails.join(', ')}`
+    ? `${unitLabels} — 받는 사람: ${allEmails.join(', ')}${mergeNote}`
     : `${unitLabels} — No contact email found for ${adminTargetUnits.length > 1 ? 'these units' : 'this unit'}`;
 });
 
@@ -601,6 +603,25 @@ function adminTargetUnitEmails(unitRow) {
   String(unitRow.primary_email || '').split(/[,;]/).forEach(e => { const v = e.trim().toLowerCase(); if (v) emails.add(v); });
   String(unitRow.business_email || '').split(/[,;]/).forEach(e => { const v = e.trim().toLowerCase(); if (v) emails.add(v); });
   return Array.from(emails);
+}
+
+// A multi-unit owner (same email on several units) only needs ONE complaint, not
+// one per unit — otherwise they'd get the same request duplicated N times. Groups
+// the selected units by their exact recipient-email set and returns one row per
+// group, using the first unit in each group as the representative `unit` value
+// stored on the complaint (RLS matches admin requests by email, not by which of
+// the owner's units is recorded, so any one of their units works as the target).
+// Units with no email on file are never merged with each other — each stays its
+// own group, since there's no shared recipient to collapse them by.
+function groupAdminTargetUnits(units) {
+  const groups = new Map();
+  for (const u of units) {
+    const emails = adminTargetUnitEmails(u).slice().sort();
+    const key = emails.length ? emails.join(',') : `__no_email_${u.unit}`;
+    if (!groups.has(key)) groups.set(key, { representative: u, units: [u] });
+    else groups.get(key).units.push(u);
+  }
+  return Array.from(groups.values());
 }
 
 document.getElementById('saveComplaintBtn').addEventListener('click', async () => {
@@ -753,14 +774,18 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
     } else if (isAdminNewRequest && adminTargetUnits.length > 1) {
       // Multi-unit Send To: the complaints table has only a single `unit` column per
       // row, so sending the same content to several units means one complaint row
-      // per selected unit (each separately notified), not a schema change.
-      for (const unitRow of adminTargetUnits) {
-        await createOneRequest(unitRow);
+      // per unique RECIPIENT (not per unit) — a multi-unit owner only gets one copy,
+      // not one per unit they happen to own. See groupAdminTargetUnits().
+      const groups = groupAdminTargetUnits(adminTargetUnits);
+      for (const g of groups) {
+        await createOneRequest(g.representative);
       }
       closeModal('complaintModal');
       pendingPhotos = [];
       await loadComplaints();
-      showToast(`Request sent to ${adminTargetUnits.length} units ✓`);
+      showToast(groups.length < adminTargetUnits.length
+        ? `Request sent to ${groups.length} recipients (${adminTargetUnits.length} units, duplicates merged) ✓`
+        : `Request sent to ${adminTargetUnits.length} units ✓`);
     } else {
       await createOneRequest(isAdminNewRequest ? (adminTargetUnits[0] || null) : null);
       closeModal('complaintModal');
