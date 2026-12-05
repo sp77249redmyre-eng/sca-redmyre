@@ -257,14 +257,18 @@ async function refreshUnreadForComplaint(id) {
 }
 
 async function loadComplaints(options = {}) {
-  // Admin can review all requests. Owner and unit-assigned Observer use the
-  // same public/own-unit visibility; other roles retain own-request scope.
-  // RLS remains the authoritative security boundary.
+  // Admin can review all requests. Owner, Tenant (real tenants AND owner's staff —
+  // both are stored as role='tenant', see /js/my-profile.js Staff relabeling) and
+  // unit-assigned Observer use the same same-unit visibility; other roles retain
+  // own-request scope. RLS remains the authoritative security boundary — in
+  // particular tenant_business_match() on the DB side already keeps unrelated
+  // businesses sharing one physical unit (e.g. 4D) from seeing each other even
+  // though this query no longer filters to user_id for role='tenant'.
   const refreshUnread = options.refreshUnread !== false;
   let query = supabase
     .from('complaints')
     .select('*');
-  const hasOwnerComplaintScope = role === 'owner' || isUnitObserver;
+  const hasOwnerComplaintScope = role === 'owner' || role === 'tenant' || isUnitObserver;
   if (role !== 'admin' && !hasOwnerComplaintScope) {
     query = query.eq('user_id', user.id);
   }
