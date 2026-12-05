@@ -475,8 +475,9 @@ function renderBatchCard(batchId, group) {
       ${first.body ? `<div class="cpl-batch-body">${first.body}</div>` : ''}
       ${unitRows}
       <div class="cpl-batch-actions">
+        <button class="btn-danger" style="margin-right:auto" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">Delete</button>
         <button class="btn-secondary" onclick="event.stopPropagation();openEditBatch('${batchId}')">✏️ Edit</button>
-        <button class="btn-danger" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">Delete</button>
+        <button class="btn-secondary" onclick="event.stopPropagation();toggleBatchGroup('${batchId}')">Close</button>
       </div>
     </div>` : ''}
   </div>`;
