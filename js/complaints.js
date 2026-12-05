@@ -403,7 +403,13 @@ function renderOneCard(c) {
     : isAdmin
       ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
       : (isOwn ? 'You' : 'A Resident');
-  const unitSuffix = c.unit ? ` · ${c.unit}` : '';
+  // For admin viewing their own sent requests, disambiguate units with several
+  // distinct occupants (e.g. 4D's 3 tenant businesses) the same way the batch
+  // card does. Residents never see another occupant's business name here.
+  const unitLabel = (isAdmin && isAdminInitiated && c.recipient_label)
+    ? `${c.unit || ''} — ${c.recipient_label}`
+    : c.unit;
+  const unitSuffix = unitLabel ? ` · ${unitLabel}` : '';
   const adminBadge = isAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : '';
 
   const unreadBadge = unreadIndicatorHtml(c.id);
@@ -441,8 +447,12 @@ function renderBatchCard(batchId, group) {
     const replied = !!batchHasReply[String(c.id)];
     const dotClass = replied ? 'replied' : 'pending';
     const label = replied ? 'Replied' : 'Awaiting reply';
+    // recipient_label disambiguates units with several distinct occupants
+    // (e.g. 4D's 3 separate tenant businesses) — falls back to the bare unit
+    // code when there's no business/contact name on file (e.g. owner-occupied).
+    const unitText = c.recipient_label ? `${c.unit || '—'} — ${c.recipient_label}` : (c.unit || '—');
     return `<div class="cpl-batch-unit-row" data-cid="${c.id}" onclick="event.stopPropagation();toggleDetail('${c.id}')">
-      <span><span class="cpl-batch-dot ${dotClass}"></span>${c.unit || '—'}</span>
+      <span><span class="cpl-batch-dot ${dotClass}"></span>${unitText}</span>
       <span class="cpl-batch-unit-status ${dotClass}">${label}</span>
     </div>`;
   }).join('');
@@ -762,12 +772,20 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
   // in the multi-unit loop below.
   async function createOneRequest(adminUnitRow, groupUnits, batchId = null) {
     const resolvedUnit = isAdminNewRequest ? (adminUnitRow ? adminUnitRow.unit : null) : unitInfo;
+    // A unit can have several distinct occupants (e.g. 4D has 3 separate tenant
+    // businesses), so the bare unit code alone can't say who a request actually
+    // went to. Capture the specific recipient's business/contact name at send
+    // time so the admin's own "Sent by Me" list can tell them apart later.
+    const recipientLabel = (isAdminNewRequest && adminUnitRow)
+      ? (adminUnitRow.business_name || adminUnitRow.contact_person || null)
+      : null;
     const { data: inserted, error } = await supabase.from('complaints').insert({
       title, body, category,
       user_id: user.id,
       submitter_name: name,
       submitter_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
       unit: resolvedUnit,
+      recipient_label: recipientLabel,
       status: 'open',
       has_photos: pendingPhotos.length > 0,
       is_public: false,
@@ -1603,6 +1621,10 @@ function renderUnitSelection() {
 }
 
 if (canSubmit.includes(role)) await loadMyUnits();
+// Admin needs the occupant directory up front (not just when the New Request
+// modal opens) so the "Sent by Me" batch cards can show who a unit actually
+// belongs to, not just its bare code.
+if (isAdmin && !adminUnitsLoaded) await loadAllUnitsForAdmin();
 await loadComplaints();
 
 supabase.channel('complaints-realtime')
