@@ -106,7 +106,7 @@ let myUnits = [];
 let selectedUnit = null;
 let allUnitsForAdmin = [];
 let adminUnitsLoaded = false;
-let adminTargetUnit = null;
+let adminTargetUnits = []; // admin "Send To" multi-select: 0 units = internal note, 1 = today's behavior, 2+ = one complaint per unit
 let currentComplaintId = null;
 let pendingPhotos = [];
 let pendingReplyPhotos = [];
@@ -534,7 +534,7 @@ document.getElementById('addComplaintBtn').addEventListener('click', async () =>
   document.getElementById('photoPreviewGrid').innerHTML = '';
   pendingPhotos = [];
   if (isAdmin) {
-    adminTargetUnit = null;
+    adminTargetUnits = [];
     document.getElementById('unitAutoBox').style.display = 'none';
     document.getElementById('unitRadioBox').style.display = 'none';
     if (!adminUnitsLoaded) await loadAllUnitsForAdmin();
@@ -562,21 +562,36 @@ async function loadAllUnitsForAdmin() {
 }
 
 function renderAdminUnitPicker() {
-  const sel = document.getElementById('adminUnitPicker');
-  sel.innerHTML = '<option value="">No specific unit (internal note)</option>' + allUnitsForAdmin.map((u, idx) => {
+  const box = document.getElementById('adminUnitChecklist');
+  box.innerHTML = allUnitsForAdmin.map((u, idx) => {
     const label = `${u.unit}${u.business_name ? ' — ' + u.business_name : ''}`;
-    return `<option value="${idx}">${label}</option>`;
+    return `<label class="admin-unit-check-item"><input type="checkbox" class="admin-unit-check" data-idx="${idx}"> ${label}</label>`;
   }).join('');
   document.getElementById('adminTargetRecipient').textContent = '';
 }
 
-document.getElementById('adminUnitPicker').addEventListener('change', (e) => {
-  const idx = e.target.value;
+// Delegated listener: a checkbox for any unit in the list toggles that unit in/out
+// of adminTargetUnits (array, not a single value — this is what makes the 3-mode
+// Send To behavior possible: 0 selected = internal note, 1 = single-unit request,
+// 2+ = one complaint row sent to each selected unit).
+document.getElementById('adminUnitChecklist').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('admin-unit-check')) return;
+  const unitRow = allUnitsForAdmin[parseInt(e.target.dataset.idx)];
+  if (e.target.checked) {
+    if (!adminTargetUnits.includes(unitRow)) adminTargetUnits.push(unitRow);
+  } else {
+    adminTargetUnits = adminTargetUnits.filter(u => u !== unitRow);
+  }
   const recipientEl = document.getElementById('adminTargetRecipient');
-  if (idx === '') { adminTargetUnit = null; recipientEl.textContent = ''; return; }
-  adminTargetUnit = allUnitsForAdmin[parseInt(idx)];
-  const emails = adminTargetUnitEmails(adminTargetUnit);
-  recipientEl.textContent = emails.length ? `받는 사람: ${emails.join(', ')}` : 'No contact email found for this unit';
+  if (adminTargetUnits.length === 0) {
+    recipientEl.textContent = '';
+    return;
+  }
+  const allEmails = Array.from(new Set(adminTargetUnits.flatMap(u => adminTargetUnitEmails(u))));
+  const unitLabels = adminTargetUnits.map(u => u.unit).join(', ');
+  recipientEl.textContent = allEmails.length
+    ? `${unitLabels} — 받는 사람: ${allEmails.join(', ')}`
+    : `${unitLabels} — No contact email found for ${adminTargetUnits.length > 1 ? 'these units' : 'this unit'}`;
 });
 
 // Collects every distinct email (primary + business) attached to a unit, lowercased
@@ -598,17 +613,84 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
   const editId = document.getElementById('complaintEditId').value;
   const isAdminNewRequest = isAdmin && !editId;
 
-  // Get unit info
+  // Get unit info (resident-submit / edit path — admin path is resolved per-unit below)
   let unitInfo = null;
-  if (isAdminNewRequest) {
-    unitInfo = adminTargetUnit ? adminTargetUnit.unit : null;
-  } else if (selectedUnit) {
+  if (!isAdminNewRequest && selectedUnit) {
     unitInfo = selectedUnit.unit;
   }
 
   if (isUnitObserver && (!selectedUnit || !myUnits.some(u => String(u.unit || '').trim().toUpperCase() === String(selectedUnit.unit || '').trim().toUpperCase()))) {
     showToast('Your assigned unit could not be found. Please contact Building Management.', true);
     return;
+  }
+
+  // Creates exactly one complaint row (insert → photo upload → first message → push notify).
+  // adminUnitRow is the admin's selected target unit for THIS row, or null for an internal
+  // note / a resident's own submission. Called once directly for the no-unit/single-unit/
+  // resident-submit cases, and once per selected unit in the loop below for the multi-unit case.
+  async function createOneRequest(adminUnitRow) {
+    const resolvedUnit = isAdminNewRequest ? (adminUnitRow ? adminUnitRow.unit : null) : unitInfo;
+    const { data: inserted, error } = await supabase.from('complaints').insert({
+      title, body, category,
+      user_id: user.id,
+      submitter_name: name,
+      submitter_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
+      unit: resolvedUnit,
+      status: 'open',
+      has_photos: pendingPhotos.length > 0,
+      is_public: false,
+    }).select().single();
+    if (error) throw error;
+    const uploadedPaths = [];
+    if (pendingPhotos.length > 0) {
+      for (const file of pendingPhotos) {
+        const ext = file.name.split('.').pop();
+        const fileName = `${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;
+        const path = `${inserted.id}/${fileName}`;
+        const { error: upErr } = await supabase.storage.from('complaint-images').upload(path, file, { contentType: file.type });
+        if (upErr) throw upErr;
+        uploadedPaths.push(path);
+      }
+    }
+    const { error: messageInsertError } = await supabase.from('complaint_messages').insert({
+      complaint_id: inserted.id,
+      user_id: user.id,
+      sender_name: name,
+      sender_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
+      message: body,
+      attachments: uploadedPaths
+    });
+    if (messageInsertError) {
+      if (uploadedPaths.length) await supabase.storage.from('complaint-images').remove(uploadedPaths);
+      await supabase.from('complaints').delete().eq('id', inserted.id).eq('user_id', user.id);
+      throw messageInsertError;
+    }
+    await logActivity('COMPLAINT_CREATED', inserted.id);
+    try {
+      const { data: { session: pushSession } } = await supabase.auth.getSession();
+      if (isAdminNewRequest) {
+        // Notify the specific resident(s) attached to the targeted unit, not a role-wide broadcast
+        const targetEmails = adminTargetUnitEmails(adminUnitRow);
+        let targetUserIds = [];
+        if (targetEmails.length) {
+          const { data: targetProfiles } = await supabase.from('profiles').select('id, email').in('email', targetEmails);
+          targetUserIds = (targetProfiles || []).map(p => p.id);
+        }
+        for (const uid of targetUserIds) {
+          await fetch('/api/send-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+            body: JSON.stringify({ user_id: uid, title: '📬 Message from Building Management', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
+          });
+        }
+      } else {
+        await fetch('/api/send-push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+          body: JSON.stringify({ target_role: 'admin', title: '📬 New Resident Request', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
+        });
+      }
+    } catch(pushErr) {}
   }
 
   btn.disabled = true; btn.textContent = 'Submitting…';
@@ -668,72 +750,22 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
       pendingPhotos = [];
       await loadComplaints();
       showToast('Request updated ✓');
-    } else {
-      const { data: inserted, error } = await supabase.from('complaints').insert({
-        title, body, category,
-        user_id: user.id,
-        submitter_name: name,
-        submitter_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
-        unit: unitInfo,
-        status: 'open',
-        has_photos: pendingPhotos.length > 0,
-        is_public: false,
-      }).select().single();
-      if (error) throw error;
-      // 첫 번째 메시지 insert (본문 + 사진)
-      const uploadedPaths = [];
-      if (pendingPhotos.length > 0) {
-        for (const file of pendingPhotos) {
-          const ext = file.name.split('.').pop();
-          const fileName = `${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;
-          const path = `${inserted.id}/${fileName}`;
-          const { error: upErr } = await supabase.storage.from('complaint-images').upload(path, file, { contentType: file.type });
-          if (upErr) throw upErr;
-          uploadedPaths.push(path);
-        }
-      }
-      const { error: messageInsertError } = await supabase.from('complaint_messages').insert({
-        complaint_id: inserted.id,
-        user_id: user.id,
-        sender_name: name,
-        sender_role: isAdminNewRequest ? 'admin_request' : (isUnitObserver ? 'owner' : role),
-        message: body,
-        attachments: uploadedPaths
-      });
-      if (messageInsertError) {
-        if (uploadedPaths.length) await supabase.storage.from('complaint-images').remove(uploadedPaths);
-        await supabase.from('complaints').delete().eq('id', inserted.id).eq('user_id', user.id);
-        throw messageInsertError;
+    } else if (isAdminNewRequest && adminTargetUnits.length > 1) {
+      // Multi-unit Send To: the complaints table has only a single `unit` column per
+      // row, so sending the same content to several units means one complaint row
+      // per selected unit (each separately notified), not a schema change.
+      for (const unitRow of adminTargetUnits) {
+        await createOneRequest(unitRow);
       }
       closeModal('complaintModal');
       pendingPhotos = [];
       await loadComplaints();
-      await logActivity('COMPLAINT_CREATED', inserted.id);
-      try {
-        const { data: { session: pushSession } } = await supabase.auth.getSession();
-        if (isAdminNewRequest) {
-          // Notify the specific resident(s) attached to the targeted unit, not a role-wide broadcast
-          const targetEmails = adminTargetUnitEmails(adminTargetUnit);
-          let targetUserIds = [];
-          if (targetEmails.length) {
-            const { data: targetProfiles } = await supabase.from('profiles').select('id, email').in('email', targetEmails);
-            targetUserIds = (targetProfiles || []).map(p => p.id);
-          }
-          for (const uid of targetUserIds) {
-            await fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-              body: JSON.stringify({ user_id: uid, title: '📬 Message from Building Management', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
-            });
-          }
-        } else {
-          await fetch('/api/send-push', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-            body: JSON.stringify({ target_role: 'admin', title: '📬 New Resident Request', message: `${title} — ${CAT_LABEL[category]||category}`, url: '/pages/complaints.html' })
-          });
-        }
-      } catch(pushErr) {}
+      showToast(`Request sent to ${adminTargetUnits.length} units ✓`);
+    } else {
+      await createOneRequest(isAdminNewRequest ? (adminTargetUnits[0] || null) : null);
+      closeModal('complaintModal');
+      pendingPhotos = [];
+      await loadComplaints();
       showToast('Request submitted ✓');
     }
   } catch(e) { showToast(e.message||'Failed to submit', true); }
@@ -1326,7 +1358,7 @@ window.openEditComplaint = () => {
   document.getElementById('unitAutoBox').style.display = 'none';
   document.getElementById('unitRadioBox').style.display = 'none';
   document.getElementById('adminUnitPickerBox').style.display = 'none';
-  adminTargetUnit = null;
+  adminTargetUnits = [];
   closeInlineDetail();
   expandedComplaintId = null;
   document.getElementById('complaintModal').classList.add('open');
