@@ -665,12 +665,20 @@ document.getElementById('addComplaintBtn').addEventListener('click', async () =>
   setTimeout(() => window._initQuillBody && window._initQuillBody(''), 50);
 });
 
+// Several physical units sometimes share one owner/business (same email set) —
+// 사장님 picked one representative unit per group to keep the Send To picker short
+// instead of listing every duplicate. The hidden units still exist in occupants
+// and still work fine if ever targeted some other way; they're just not shown here.
+// Jin & Partners-style multi-business units (4D etc.) are a different, unrelated
+// case and are NOT touched by this list — those still split into separate rows.
+const ADMIN_PICKER_HIDDEN_UNITS = new Set(['3B','3C','3E','1D','1F','1A','2D','2A']);
+
 // Admin: load every unit (not just the caller's own) so a request can be sent to any resident
 async function loadAllUnitsForAdmin() {
   try {
     const { data, error } = await supabase.from('occupants').select('*');
     if (error) throw error;
-    const raw = data || [];
+    const raw = (data || []).filter(u => !ADMIN_PICKER_HIDDEN_UNITS.has(String(u.unit || '').trim().toUpperCase()));
     const expanded = [];
     for (const u of raw) {
       // A unit can be shared by several distinct tenant businesses (e.g. 4D has 3),
