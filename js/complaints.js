@@ -112,6 +112,9 @@ let pendingPhotos = [];
 let pendingReplyPhotos = [];
 let expandedComplaintId = null;
 let currentListTab = 'active'; // 'active' = Open + In Progress, 'resolved' = Resolved
+let currentDirTab = 'resident'; // admin only: 'resident' = requests FROM residents, 'admin' = requests admin sent TO residents
+let expandedBatchId = null; // which multi-unit "Send To" batch is expanded in the admin direction tab
+let batchHasReply = {}; // complaint id -> has the recipient (non-admin) sent any reply yet; computed in refreshUnreadIndicators
 
 // Unread conversation state. Stored per signed-in user without changing the DB schema,
 // matching the existing HVAC request-page approach.
@@ -231,6 +234,9 @@ async function refreshUnreadIndicators(requests) {
       const id = String(c.id);
       const messages = grouped[id] || [];
       const replies = messages.slice(1);
+      // Has the actual recipient (not admin, not the admin's own original
+      // message) sent anything back yet — used for the batch "답장 X/N" summary.
+      batchHasReply[id] = replies.some(m => !['admin','admin_request'].includes(String(m.sender_role||'').toLowerCase()));
       const lastRead = getComplaintLastReadAt(id, c.created_at);
       const cutoff = new Date(lastRead).getTime() || 0;
 
@@ -316,13 +322,42 @@ function normalizeStatus(c) {
 // red while anything is still unanswered (open), amber once everything left
 // is already answered and just waiting (inprog) — same red/yellow/green
 // meaning already used for the per-request card colors and status badges.
+// Admin-only: which direction's rows the status tabs/counts and list below
+// should use. Non-admin always sees the full combined set, unchanged.
+function directionFilteredComplaints() {
+  if (!isAdmin) return allComplaints;
+  return currentDirTab === 'admin'
+    ? allComplaints.filter(c => c.submitter_role === 'admin_request')
+    : allComplaints.filter(c => c.submitter_role !== 'admin_request');
+}
+
+function renderDirTabBar() {
+  const dirTabs = document.getElementById('cplDirTabs');
+  if (!dirTabs) return;
+  dirTabs.style.display = isAdmin ? 'flex' : 'none';
+  if (!isAdmin) return;
+  dirTabs.querySelectorAll('.cpl-dir-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.dir === currentDirTab);
+  });
+}
+
+window.cplSwitchDir = (dir) => {
+  if (currentDirTab === dir) return;
+  currentDirTab = dir;
+  closeInlineDetail();
+  expandedComplaintId = null;
+  expandedBatchId = null;
+  renderComplaints();
+};
+
 function renderTabBar() {
   const tabs = document.getElementById('cplTabs');
   if (!tabs) return;
 
-  const openCount = allComplaints.filter(c => normalizeStatus(c) === 'open').length;
-  const inprogCount = allComplaints.filter(c => normalizeStatus(c) === 'inprog').length;
-  const resolvedCount = allComplaints.filter(c => normalizeStatus(c) === 'resolved').length;
+  const base = directionFilteredComplaints();
+  const openCount = base.filter(c => normalizeStatus(c) === 'open').length;
+  const inprogCount = base.filter(c => normalizeStatus(c) === 'inprog').length;
+  const resolvedCount = base.filter(c => normalizeStatus(c) === 'resolved').length;
   const activeCount = openCount + inprogCount;
 
   const activeColor = openCount > 0 ? 'red' : (inprogCount > 0 ? 'yellow' : 'neutral');
@@ -343,8 +378,88 @@ window.cplSwitchTab = (tab) => {
   if (currentListTab === tab) return;
   currentListTab = tab;
   expandedComplaintId = null;
+  expandedBatchId = null;
   renderComplaints();
 };
+
+// Single-line card template — identical output to the original inline version,
+// just extracted so both the resident-direction list and the admin-direction
+// "singles" (batch_id IS NULL) can reuse it.
+function renderOneCard(c) {
+  const normalizedStatus = normalizeStatus(c);
+  const emoji = CAT_EMOJI[c.category] || '📝';
+  const catShort = CAT_SHORT[c.category] || c.category || 'Other';
+  const catColorClass = CAT_COLOR_CLASS[c.category] || 'cpl-cat-other';
+  const dateObj = new Date(c.created_at);
+  const date = dateObj.toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
+  const time = dateObj.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
+  const isOwn = c.user_id === user.id;
+  const isAdminInitiated = c.submitter_role === 'admin_request';
+
+  // Admin sees the real submitter. All other roles see only You / A Resident,
+  // except for a thread Building Management started, which everyone sees as such.
+  const displayName = isAdminInitiated
+    ? (isAdmin ? (isOwn ? 'You' : (c.submitter_name || 'Admin')) : 'Building Management')
+    : isAdmin
+      ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
+      : (isOwn ? 'You' : 'A Resident');
+  const unitSuffix = c.unit ? ` · ${c.unit}` : '';
+  const adminBadge = isAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : '';
+
+  const unreadBadge = unreadIndicatorHtml(c.id);
+  const fullTitle = c.title || 'Untitled Request';
+  // Single-line row: bold title on the left (truncated with an ellipsis + a
+  // title= tooltip for the full text), category/name·unit/date right-aligned.
+  return `<div class="resident-request-card status-${normalizedStatus}${Number(unreadMessageCounts[c.id] || 0) > 0 ? ' has-unread-message' : ''}" data-cid="${c.id}" onclick="toggleDetail('${c.id}')">
+    <div class="resident-request-row">
+      <div class="resident-request-title-wrap">
+        <div class="resident-request-title">${unreadBadge}<span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span>${adminBadge}</div>
+      </div>
+      <div class="resident-request-meta">
+        <span class="cpl-cat-badge ${catColorClass}">${catShort}</span>
+        <span>${displayName}${unitSuffix}</span>
+        <span>${date} ${time}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+// Multi-unit "Send To" batch — one admin send collapsed into a single summary
+// row (title · N units · replies X/N), expandable into a per-unit list. Each
+// unit row anchors the existing, unchanged individual reply panel via data-cid.
+function renderBatchCard(batchId, group) {
+  const sorted = [...group].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const first = sorted[0];
+  const normalizedStatus = normalizeStatus(first);
+  const emoji = CAT_EMOJI[first.category] || '📝';
+  const fullTitle = first.title || 'Untitled Request';
+  const repliedCount = group.filter(c => batchHasReply[String(c.id)]).length;
+  const isExpanded = String(expandedBatchId) === String(batchId);
+  const chevron = isExpanded ? '▾' : '▸';
+
+  const unitRows = sorted.map(c => {
+    const replied = !!batchHasReply[String(c.id)];
+    const dotClass = replied ? 'replied' : 'pending';
+    const label = replied ? 'Replied' : 'Awaiting reply';
+    return `<div class="cpl-batch-unit-row" data-cid="${c.id}" onclick="event.stopPropagation();toggleDetail('${c.id}')">
+      <span><span class="cpl-batch-dot ${dotClass}"></span>${c.unit || '—'}</span>
+      <span style="font-size:12px;color:#1a1a1a">${label}</span>
+    </div>`;
+  }).join('');
+
+  return `<div class="resident-request-card cpl-batch-card status-${normalizedStatus}" data-batch-id="${batchId}" onclick="toggleBatchGroup('${batchId}')">
+    <div class="resident-request-row">
+      <div class="resident-request-title-wrap">
+        <div class="resident-request-title"><span class="cpl-batch-chevron">${chevron}</span><span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span></div>
+      </div>
+      <div class="resident-request-meta">
+        <span class="cpl-cat-badge cpl-cat-other">${group.length}개 유닛</span>
+        <span>답장 ${repliedCount}/${group.length}</span>
+      </div>
+    </div>
+    ${isExpanded ? `<div class="cpl-batch-unit-list">${unitRows}</div>` : ''}
+  </div>`;
+}
 
 function renderComplaints() {
   const list = document.getElementById('complaintList');
@@ -356,9 +471,11 @@ function renderComplaints() {
     modalEl.appendChild(boxEl);
   }
 
+  renderDirTabBar();
   renderTabBar();
 
-  const sourceData = allComplaints.filter(c =>
+  const dirFiltered = directionFilteredComplaints();
+  const sourceData = dirFiltered.filter(c =>
     currentListTab === 'resolved' ? normalizeStatus(c) === 'resolved' : normalizeStatus(c) !== 'resolved'
   );
 
@@ -371,45 +488,24 @@ function renderComplaints() {
     return;
   }
 
-  const cards = sourceData.map(c => {
-    const st = STATUS_MAP[c.status] || STATUS_MAP.open;
-    const normalizedStatus = normalizeStatus(c);
-    const emoji = CAT_EMOJI[c.category] || '📝';
-    const catShort = CAT_SHORT[c.category] || c.category || 'Other';
-    const catColorClass = CAT_COLOR_CLASS[c.category] || 'cpl-cat-other';
-    const dateObj = new Date(c.created_at);
-    const date = dateObj.toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
-    const time = dateObj.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
-    const isOwn = c.user_id === user.id;
-    const isAdminInitiated = c.submitter_role === 'admin_request';
-
-    // Admin sees the real submitter. All other roles see only You / A Resident,
-    // except for a thread Building Management started, which everyone sees as such.
-    const displayName = isAdminInitiated
-      ? (isAdmin ? (isOwn ? 'You' : (c.submitter_name || 'Admin')) : 'Building Management')
-      : isAdmin
-        ? (isOwn ? 'You' : (c.submitter_name || 'Unknown'))
-        : (isOwn ? 'You' : 'A Resident');
-    const unitSuffix = c.unit ? ` · ${c.unit}` : '';
-    const adminBadge = isAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : '';
-
-    const unreadBadge = unreadIndicatorHtml(c.id);
-    const fullTitle = c.title || 'Untitled Request';
-    // Single-line row: bold title on the left (truncated with an ellipsis + a
-    // title= tooltip for the full text), category/name·unit/date right-aligned.
-    return `<div class="resident-request-card status-${normalizedStatus}${Number(unreadMessageCounts[c.id] || 0) > 0 ? ' has-unread-message' : ''}" data-cid="${c.id}" onclick="toggleDetail('${c.id}')">
-      <div class="resident-request-row">
-        <div class="resident-request-title-wrap">
-          <div class="resident-request-title">${unreadBadge}<span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span>${adminBadge}</div>
-        </div>
-        <div class="resident-request-meta">
-          <span class="cpl-cat-badge ${catColorClass}">${catShort}</span>
-          <span>${displayName}${unitSuffix}</span>
-          <span>${date} ${time}</span>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
+  let cards;
+  if (isAdmin && currentDirTab === 'admin') {
+    // Split singles (batch_id IS NULL) from multi-unit batches (batch_id present).
+    const singles = sourceData.filter(c => !c.batch_id);
+    const batchIds = [...new Set(sourceData.filter(c => c.batch_id).map(c => c.batch_id))];
+    const renderedSingles = singles.map(c => ({ sortKey: new Date(c.created_at).getTime(), html: renderOneCard(c) }));
+    const renderedBatches = batchIds.map(bid => {
+      const group = sourceData.filter(c => c.batch_id === bid);
+      const sortKey = Math.max(...group.map(c => new Date(c.created_at).getTime()));
+      return { sortKey, html: renderBatchCard(bid, group) };
+    });
+    cards = [...renderedSingles, ...renderedBatches]
+      .sort((a, b) => b.sortKey - a.sortKey)
+      .map(x => x.html)
+      .join('');
+  } else {
+    cards = sourceData.map(c => renderOneCard(c)).join('');
+  }
 
   list.innerHTML = `<div class="resident-request-list">${cards}</div>`;
 
@@ -420,10 +516,17 @@ function renderComplaints() {
   }
 }
 
+window.toggleBatchGroup = (batchId) => {
+  closeInlineDetail();
+  expandedComplaintId = null;
+  expandedBatchId = (String(expandedBatchId) === String(batchId)) ? null : batchId;
+  renderComplaints();
+};
+
 async function openInlineDetail(id) {
   await window.openDetail(id);
 
-  const card = document.querySelector(`.resident-request-card[data-cid="${id}"]`);
+  const card = document.querySelector(`[data-cid="${id}"]`);
   const box = document.getElementById('detailModalBox');
   if (!card || !box) return;
 
@@ -448,7 +551,7 @@ function closeInlineDetail() {
     if (box && modal) modal.appendChild(box);
     el.remove();
   });
-  document.querySelectorAll('.resident-request-card.cpl-row-expanded').forEach(el => {
+  document.querySelectorAll('.cpl-row-expanded').forEach(el => {
     el.classList.remove('cpl-row-expanded','status-open','status-inprog','status-resolved');
   });
 }
@@ -657,7 +760,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
   // email only ever names their own unit(s). Defaults to [adminUnitRow] for the single-unit path.
   // Called once directly for the no-unit/single-unit/resident-submit cases, and once per group
   // in the multi-unit loop below.
-  async function createOneRequest(adminUnitRow, groupUnits) {
+  async function createOneRequest(adminUnitRow, groupUnits, batchId = null) {
     const resolvedUnit = isAdminNewRequest ? (adminUnitRow ? adminUnitRow.unit : null) : unitInfo;
     const { data: inserted, error } = await supabase.from('complaints').insert({
       title, body, category,
@@ -668,6 +771,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
       status: 'open',
       has_photos: pendingPhotos.length > 0,
       is_public: false,
+      batch_id: batchId,
     }).select().single();
     if (error) throw error;
     const uploadedPaths = [];
@@ -800,8 +904,12 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
       // per unique RECIPIENT (not per unit) — a multi-unit owner only gets one copy,
       // not one per unit they happen to own. See groupAdminTargetUnits().
       const groups = groupAdminTargetUnits(adminTargetUnits);
+      // Only a real multi-recipient send gets a batch_id (and the collapsed
+      // summary-card treatment); if everything collapsed into one recipient
+      // group, it behaves exactly like a single-unit send.
+      const batchId = groups.length > 1 ? crypto.randomUUID() : null;
       for (const g of groups) {
-        await createOneRequest(g.representative, g.units);
+        await createOneRequest(g.representative, g.units, batchId);
       }
       closeModal('complaintModal');
       pendingPhotos = [];
