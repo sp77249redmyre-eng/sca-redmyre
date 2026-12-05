@@ -32,6 +32,63 @@ const STATUS_MAP = {
 const CAT_EMOJI = { noise:'🔊',leak:'💧',cleaning:'🧹',parking:'🚗',elevator:'🛗',access:'🔒',hvac:'❄️',common:'🏢',other:'📝' };
 const CAT_LABEL = { noise:'Noise / Vibration',leak:'Leak / Plumbing',cleaning:'Cleaning',parking:'Parking',elevator:'Elevator',access:'Access / Security',hvac:'HVAC / Temperature',common:'Common Area',other:'Other' };
 
+// Inline image insertion inside the Quill editors (request body / admin reply / edit message),
+// same pattern as the Announcements page. complaints-quill.js owns the editor instances and
+// just fires this event when the toolbar's image button is clicked, since it has no supabase access.
+const CPL_IMAGE_EXTENSIONS = { 'image/jpeg':'jpg', 'image/png':'png', 'image/gif':'gif' };
+const CPL_INLINE_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
+let cplInlineImageBusy = false;
+const cplInlineImageInput = document.createElement('input');
+cplInlineImageInput.type = 'file';
+cplInlineImageInput.accept = 'image/jpeg,image/png,image/gif';
+cplInlineImageInput.style.display = 'none';
+document.body.appendChild(cplInlineImageInput);
+let cplInlineImageTaId = null;
+
+window.addEventListener('cpl-insert-image-request', (e) => {
+  cplInlineImageTaId = e.detail && e.detail.taId;
+  cplInlineImageInput.value = '';
+  cplInlineImageInput.click();
+});
+
+cplInlineImageInput.addEventListener('change', async () => {
+  const file = cplInlineImageInput.files && cplInlineImageInput.files[0];
+  const taId = cplInlineImageTaId;
+  if (!file || !taId) return;
+  const quill = window._getQuill && window._getQuill(taId);
+  if (!quill) return;
+
+  const extension = CPL_IMAGE_EXTENSIONS[file.type];
+  if (!extension) { showToast('Please use a JPG, PNG or GIF image.', true); return; }
+  if (file.size > CPL_INLINE_IMAGE_MAX_SIZE) { showToast('Inline images must be 10MB or smaller.', true); return; }
+  if (cplInlineImageBusy) { showToast('An image is already uploading. Please wait.', true); return; }
+
+  cplInlineImageBusy = true;
+  try {
+    const path = `inline/${Date.now()}_${Math.random().toString(36).slice(2,8)}.${extension}`;
+    const { data: uploaded, error: uploadErr } = await supabase.storage
+      .from('complaint-images')
+      .upload(path, file, { cacheControl: '31536000', contentType: file.type, upsert: false });
+    if (uploadErr) throw uploadErr;
+    const { data: urlData } = supabase.storage.from('complaint-images').getPublicUrl(uploaded.path);
+    if (!urlData || !urlData.publicUrl) throw new Error('Could not create a public image URL.');
+
+    const selection = quill.getSelection(true);
+    const maxIndex = Math.max(0, quill.getLength() - 1);
+    const insertIndex = Math.min(Math.max(0, selection ? selection.index : maxIndex), maxIndex);
+    quill.insertEmbed(insertIndex, 'image', urlData.publicUrl, 'user');
+    quill.setSelection(insertIndex + 1, 0, 'silent');
+    quill.focus();
+  } catch (e) {
+    console.error('Inline image upload failed:', e);
+    showToast(e.message || 'Image upload failed.', true);
+  } finally {
+    cplInlineImageBusy = false;
+    cplInlineImageInput.value = '';
+    cplInlineImageTaId = null;
+  }
+});
+
 let allComplaints = [];
 let myUnits = [];
 let selectedUnit = null;
@@ -246,7 +303,7 @@ function renderComplaints() {
 
   if (!sourceData.length) {
     const emptyDesc = canSubmit.includes(role) ? 'Click "+ New Request" to submit one.' : 'Check back later.';
-    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📝</div><div class="empty-title">No Requests yet</div><div style="font-size:13px;color:var(--muted)">${emptyDesc}</div></div>`;
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📝</div><div class="empty-title">No Requests yet</div><div style="font-size:15px;color:#1a1a1a">${emptyDesc}</div></div>`;
     return;
   }
 
@@ -622,7 +679,7 @@ document.getElementById('saveComplaintBtn').addEventListener('click', async () =
 function renderAttachmentsHtml(attachments) {
   if (!attachments || attachments.length === 0) return '';
   return `
-    <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.06em;margin-top:12px;margin-bottom:6px">📎 Attachments</div>
+    <div style="font-size:13px;font-weight:700;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.06em;margin-top:12px;margin-bottom:6px">📎 Attachments</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px">
       ${attachments.map(path => {
         const { data: urlData } = supabase.storage.from('complaint-images').getPublicUrl(path);
@@ -654,7 +711,7 @@ async function loadMessageThread(complaintId, complaint = null) {
 
   const threadMessages = (messages || []).slice(1);
   if (threadMessages.length === 0) {
-    thread.innerHTML = '<div style="font-size:13px;color:var(--muted);text-align:center;padding:20px">No messages yet</div>';
+    thread.innerHTML = '<div style="font-size:15px;color:#1a1a1a;text-align:center;padding:20px">No messages yet</div>';
     markComplaintRead(complaintId);
     return;
   }
@@ -672,7 +729,7 @@ async function loadMessageThread(complaintId, complaint = null) {
     const date = new Date(m.created_at).toLocaleString('en-AU', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
     const editBtns = isMine ? `<div style="display:flex;gap:6px;margin-top:8px"><button onclick="editMessage('${m.id}')" style="padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif">✏️ Edit</button><button onclick="deleteMessage('${m.id}')" style="padding:4px 10px;border:1px solid #fecaca;border-radius:6px;background:#fef2f2;color:#dc2626;font-size:11px;font-weight:500;cursor:pointer;font-family:'DM Sans',sans-serif">🗑️ Delete</button></div>` : '';
     const attachments = m.attachments && m.attachments.length > 0 ? `
-      <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.06em;margin-top:12px;margin-bottom:6px">📎 Attachments</div>
+      <div style="font-size:13px;font-weight:700;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.06em;margin-top:12px;margin-bottom:6px">📎 Attachments</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px">
         ${m.attachments.map(path => {
           const { data: urlData } = supabase.storage.from('complaint-images').getPublicUrl(path);
@@ -686,9 +743,9 @@ async function loadMessageThread(complaintId, complaint = null) {
       <div id="msg-${m.id}" style="border-radius:10px;padding:14px 16px;background:#fff;border:1px solid var(--border-light).">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
           <div style="font-size:13px;font-weight:600;color:${isAdmin ? 'var(--blue-600)' : 'var(--text)'};">${displaySenderName} ${isAdmin ? '· SCA Management' : ''}</div>
-          <div style="font-size:12px;color:var(--text-2)">${date}</div>
+          <div style="font-size:13px;color:#1a1a1a">${date}</div>
         </div>
-        ${(()=>{ const hasHtml=/<[a-z][\s\S]*>/i.test(m.message||''); const rendered=hasHtml?m.message:(m.message||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); return `<div id="msgText-${m.id}" style="font-size:15px;font-weight:500;color:#0f172a;line-height:1.7">${rendered}</div>`; })()}
+        ${(()=>{ const hasHtml=/<[a-z][\s\S]*>/i.test(m.message||''); const rendered=hasHtml?m.message:(m.message||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); return `<div id="msgText-${m.id}" style="font-size:17px;font-weight:500;color:#0f172a;line-height:1.7">${rendered}</div>`; })()}
         ${attachments}
         ${editBtns}
       </div>`;
