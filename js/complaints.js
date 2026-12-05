@@ -670,7 +670,27 @@ async function loadAllUnitsForAdmin() {
   try {
     const { data, error } = await supabase.from('occupants').select('*');
     if (error) throw error;
-    allUnitsForAdmin = (data || []).slice().sort((a, b) => String(a.unit||'').localeCompare(String(b.unit||'')));
+    const raw = data || [];
+    const expanded = [];
+    for (const u of raw) {
+      // A unit can be shared by several distinct tenant businesses (e.g. 4D has 3),
+      // each with its own email in business_name_emails. Owner-occupied units stay
+      // pooled (one combined row) regardless of this map. For a multi-business
+      // tenant unit, split it into one virtual row per business so each can be
+      // targeted — and see replies — privately, instead of today's one merged row
+      // that sends every business the same thread.
+      const map = (u.owner_type !== 'Owner' && u.business_name_emails && typeof u.business_name_emails === 'object')
+        ? u.business_name_emails : null;
+      const entries = map ? Object.entries(map) : [];
+      if (entries.length > 1) {
+        for (const [email, businessName] of entries) {
+          expanded.push({ ...u, business_name: businessName, primary_email: email, business_email: '' });
+        }
+      } else {
+        expanded.push(u);
+      }
+    }
+    allUnitsForAdmin = expanded.sort((a, b) => String(a.unit||'').localeCompare(String(b.unit||'')));
     adminUnitsLoaded = true;
   } catch (e) {
     console.error('Failed to load units for admin picker:', e);
