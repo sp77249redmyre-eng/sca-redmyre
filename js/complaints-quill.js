@@ -104,6 +104,12 @@ function _buildImageSizeControl(quill, toolbar, taId) {
     const blot = Quill.find(image);
     if (!blot) return;
 
+    // A freshly-inserted image may not have finished loading yet, which would
+    // measure its displayed width as 0. Re-run selection once it loads.
+    if (image.tagName === 'IMG' && !image.complete) {
+      image.addEventListener('load', () => selectImage(image), { once: true });
+    }
+
     quill.root.querySelectorAll('img.cpl-image-resize-selected')
       .forEach(img => img.classList.remove('cpl-image-resize-selected'));
 
@@ -115,7 +121,9 @@ function _buildImageSizeControl(quill, toolbar, taId) {
     const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
     const availableWidth = Math.max(80, Math.floor(quill.root.clientWidth - paddingLeft - paddingRight));
     const displayedWidth = Math.round(image.getBoundingClientRect().width);
-    const currentWidth = Math.min(availableWidth, Math.max(80, displayedWidth));
+    const currentWidth = image.complete
+      ? Math.min(availableWidth, Math.max(80, displayedWidth))
+      : availableWidth;
 
     slider.min = String(Math.min(80, availableWidth));
     slider.max = String(availableWidth);
