@@ -443,7 +443,7 @@ function renderBatchCard(batchId, group) {
     const label = replied ? 'Replied' : 'Awaiting reply';
     return `<div class="cpl-batch-unit-row" data-cid="${c.id}" onclick="event.stopPropagation();toggleDetail('${c.id}')">
       <span><span class="cpl-batch-dot ${dotClass}"></span>${c.unit || '—'}</span>
-      <span style="font-size:12px;color:#1a1a1a">${label}</span>
+      <span class="cpl-batch-unit-status ${dotClass}">${label}</span>
     </div>`;
   }).join('');
 
