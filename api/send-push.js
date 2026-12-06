@@ -45,11 +45,25 @@ module.exports = async (req, res) => {
     { global: { headers: { Authorization: authHeader } } }
   );
 
+  let callerRole = null;
   try {
     const { data: { user: currentUser }, error: authError } = await supabaseUser.auth.getUser();
     if (authError || !currentUser) {
       return res.status(401).json({ error: 'Invalid authentication' });
     }
+
+    // 🔒 발신 대상 권한 검증 (2026-12-06 추가) — 로그인 여부만으로는 부족함:
+    // 로그인된 아무 사용자나 임의의 user_id/role을 지정해 보낼 수 있으면 안 됨.
+    // admin/committee가 아닌 일반 사용자(owner/tenant/observer)는 실제 UI에서 쓰는
+    // 두 패턴만 허용: target_role:'admin' (민원 등록/답글 시 관리자 알림) 또는
+    // 타겟 없는 전체 발송(주차 위반 신고, 전 입주민 공지 — parking.js 기존 동작).
+    // user_id 지정, target_roles 배열, target_role:'admin' 이외 값은 admin/committee만 가능.
+    const { data: currentProfile } = await supabaseUser
+      .from('profiles')
+      .select('role')
+      .eq('id', currentUser.id)
+      .maybeSingle();
+    callerRole = currentProfile?.role || null;
   } catch (authErr) {
     console.warn('[send-push] Auth check failed:', authErr);
     return res.status(401).json({ error: 'Invalid authentication' });
@@ -62,6 +76,11 @@ module.exports = async (req, res) => {
 
   try {
     const { title, message, target_role, target_roles, user_id, url } = req.body;
+
+    const isPrivileged = callerRole === 'admin' || callerRole === 'committee';
+    if (!isPrivileged && (user_id || target_roles || (target_role && target_role !== 'admin'))) {
+      return res.status(403).json({ error: 'Not authorized to target this recipient' });
+    }
 
     let query = supabase
       .from('push_subscriptions')
