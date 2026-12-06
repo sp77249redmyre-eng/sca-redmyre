@@ -799,9 +799,16 @@ async function loadReports() {
       const normalized = v.plate.replace(/\s/g,'').toUpperCase();
       if (!vehicleMap[normalized]) vehicleMap[normalized] = v;  // first (smallest unit) wins
     });
-    // Non-admin users receive only their own registered plates from the lookup RPC.
-    // Do not classify every other internal vehicle as an unauthorised visitor.
-    vehicleLookupReady = role === 'admin';
+    // 2026-12-07: Jacob — residents should see which Suite a registered vehicle
+    // belongs to, so they can deal with parking disputes themselves instead of
+    // routing everything through the Building Manager. lookup_vehicle_plates()
+    // already returns the full building plate/unit map to any caller (SECURITY
+    // DEFINER bypasses RLS) — this flag only controlled whether the FRONTEND
+    // displayed that match. Now shown to everyone. Admin-only features (CCTV
+    // visitor-ID panel, "Reported by" name, Edit/Resolve/Delete buttons) are
+    // gated separately by role==='admin' elsewhere in this file and are
+    // unaffected by this change.
+    vehicleLookupReady = true;
   } catch(e) {
     console.warn('Vehicle matching failed, continuing without owner info');
     vehicleMap = {};
