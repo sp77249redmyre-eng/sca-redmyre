@@ -15,13 +15,17 @@ if (role === 'admin') {
 }
 
 // ── RTE helpers (Edit modal) ──
+// styleWithCSS=true forces execCommand('foreColor') to emit <span style="color:...">
+// instead of <font color="...">. The <font> tag is not in note-sanitizer.js's
+// ALLOWED_TAGS, so it was being stripped on every render — color was saved but
+// never displayed (text always came back black). <span style> is allowed.
 window.rteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand(cmd, false, null); };
-window.rteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('foreColor', false, color); };
+window.rteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); };
 window.rteClear = (id)        => { document.getElementById(id).focus(); document.execCommand('removeFormat', false, null); };
 
 // ── RTE helpers (DWO modal) ──
 window.dwoRteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand(cmd, false, null); };
-window.dwoRteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('foreColor', false, color); };
+window.dwoRteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); };
 window.dwoRteClear = (id)        => { document.getElementById(id).focus(); document.execCommand('removeFormat', false, null); };
 
 window.showToast = (msg, isError=false) => {
