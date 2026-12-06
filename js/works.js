@@ -19,13 +19,20 @@ if (role === 'admin') {
 // instead of <font color="...">. The <font> tag is not in note-sanitizer.js's
 // ALLOWED_TAGS, so it was being stripped on every render — color was saved but
 // never displayed (text always came back black). <span style> is allowed.
-window.rteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand(cmd, false, null); };
-window.rteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); };
+// IMPORTANT: styleWithCSS also changes what Enter produces (Chrome switches from
+// <br> to wrapping each line in a new <div>), and <div> is NOT in the sanitizer's
+// ALLOWED_TAGS either — so after clicking a color, Enter looked "broken" (lines
+// ran together with no break, since the wrapping <div> got stripped on render).
+// Fix: flip styleWithCSS back off immediately after applying the color (already-
+// applied color is unaffected — only future commands follow the flag), and force
+// Enter to always use <br> regardless, since <br> is already an allowed tag.
+window.rteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand('defaultParagraphSeparator', false, 'br'); document.execCommand(cmd, false, null); };
+window.rteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('defaultParagraphSeparator', false, 'br'); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); document.execCommand('styleWithCSS', false, false); };
 window.rteClear = (id)        => { document.getElementById(id).focus(); document.execCommand('removeFormat', false, null); };
 
 // ── RTE helpers (DWO modal) ──
-window.dwoRteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand(cmd, false, null); };
-window.dwoRteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); };
+window.dwoRteCmd   = (id, cmd)   => { document.getElementById(id).focus(); document.execCommand('defaultParagraphSeparator', false, 'br'); document.execCommand(cmd, false, null); };
+window.dwoRteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('defaultParagraphSeparator', false, 'br'); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); document.execCommand('styleWithCSS', false, false); };
 window.dwoRteClear = (id)        => { document.getElementById(id).focus(); document.execCommand('removeFormat', false, null); };
 
 window.showToast = (msg, isError=false) => {
