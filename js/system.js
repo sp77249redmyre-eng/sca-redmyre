@@ -403,7 +403,7 @@ function renderOrphanPreview(analysis) {
     const q = file.quote || {};
     const label = q.project_title || q.project || q.vendor || 'No matching quote record';
     const meta = document.createElement('div');
-    meta.style.cssText = 'font-size:11px;color:#8ba9b8;margin-top:2px;overflow-wrap:anywhere';
+    meta.style.cssText = 'font-size:11px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere';
     meta.textContent = formatSize(file.size) + ' · ' + label + (q.status ? ' · ' + q.status : '');
     row.append(path, meta);
     list.appendChild(row);
@@ -1142,12 +1142,12 @@ async function loadRecentErrors() {
       action.style.cssText = 'font-size:14px;color:#ff6b6b;font-weight:600;margin:3px 0';
       action.textContent = entry.action || 'unknown';
       const email = document.createElement('div');
-      email.style.cssText = 'font-size:13px;color:#9FC0BF';
+      email.style.cssText = 'font-size:13px;color:var(--muted)';
       email.textContent = entry.user_email || '';
       item.append(date, action, email);
       if (entry.details !== null && entry.details !== undefined) {
         const detail = document.createElement('div');
-        detail.style.cssText = 'font-size:13px;color:#9FC0BF;margin-top:3px;overflow-wrap:anywhere';
+        detail.style.cssText = 'font-size:13px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere';
         const raw = typeof entry.details === 'object' ? JSON.stringify(entry.details) : String(entry.details);
         detail.textContent = raw.slice(0, 200);
         item.appendChild(detail);

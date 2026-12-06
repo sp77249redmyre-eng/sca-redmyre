@@ -519,7 +519,7 @@ function renderSelectedFiles() {
     <div class="sel-file">
       <i class="ti ${fileIcon(f.name)}"></i>
       <span class="sel-file-name">${f.name}</span>
-      <span style="color:#9CA3AF;font-size:10px">${formatSize(f.size)}</span>
+      <span style="color:var(--muted);font-size:10px">${formatSize(f.size)}</span>
       <button class="sel-file-rm" onclick="removeFile(${i})">×</button>
     </div>`).join('');
   document.getElementById('btnUpload').disabled = selectedFiles.length === 0;

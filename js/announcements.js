@@ -746,7 +746,7 @@ ${sentBadge}
 <button class="btn-danger wide" style="min-height:48px !important;font-size:15px !important;font-weight:800 !important" onclick="confirmDeleteAnn('${a.id}');event.stopPropagation();">Delete Announcement</button>
 </div>
 <div class="ann-test-box" onclick="event.stopPropagation();">
-<div style="font-size:12px;color:#64748b;margin-bottom:8px;font-weight:700">🧪 Test send</div>
+<div style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:700">🧪 Test send</div>
 <input type="text" id="testEmail_${a.id}" placeholder="Your email (default)" style="font-size:13px">
 <button class="btn-secondary" onclick="testAnnouncement('${a.id}');event.stopPropagation();">Send test</button>
 </div>

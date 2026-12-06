@@ -280,7 +280,7 @@ function renderLeftList(items) {
   if (!items.length) {
     list.innerHTML = `
       <div class="occ-v2-no-results">
-        <i class="ti ti-filter-off" style="font-size:30px;color:#6d96a4"></i>
+        <i class="ti ti-filter-off" style="font-size:30px;color:var(--muted)"></i>
         <div>No units match the current filters.</div>
         <button class="occ-v2-clear-btn" type="button" id="occV2ClearResults">Clear Filters</button>
       </div>`;
@@ -306,7 +306,7 @@ function renderLeftList(items) {
     })();
     const businessNameHtml = o.business_name
       ? esc(o.business_name)
-      : '<span style="color:#94a3b8;font-style:italic">Vacant</span>';
+      : '<span style="color:var(--muted);font-style:italic">Vacant</span>';
     return `
       <button class="occ-v2-unit-row ${selectedOccupantId === o.id ? 'selected' : ''}" data-id="${esc(o.id)}" type="button">
         <div class="occ-v2-unit-box">
@@ -363,11 +363,11 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
         <div class="occ-v2-index">${index}</div>
         <div class="occ-v2-person-main">
           <div class="occ-v2-person-name-row"><div class="occ-v2-person-name">${esc(nameValue)}</div><div class="occ-v2-person-badges">${badges.join('')}</div>${editBtn}</div>
-          ${tenantBusinessName ? `<div class="occ-v2-person-business" style="font-size:12px;color:#9bb3c1;margin-top:3px">${esc(tenantBusinessName)}</div>` : ''}
+          ${tenantBusinessName ? `<div class="occ-v2-person-business" style="font-size:12px;color:var(--muted);margin-top:3px">${esc(tenantBusinessName)}</div>` : ''}
         </div>
       </div>
       ${email ? `<div class="occ-v2-person-line"><i class="ti ti-mail"></i><a href="mailto:${esc(email)}">${esc(email)}</a></div>` : ''}
-      ${phoneValue ? `<div class="occ-v2-person-line"><i class="ti ti-phone"></i><a href="tel:${esc(phoneValue.replace(/\s/g,''))}">${esc(phoneValue)}</a></div>` : `<div class="occ-v2-person-line" style="color:#6f8994"><i class="ti ti-phone"></i>—</div>`}
+      ${phoneValue ? `<div class="occ-v2-person-line"><i class="ti ti-phone"></i><a href="tel:${esc(phoneValue.replace(/\s/g,''))}">${esc(phoneValue)}</a></div>` : `<div class="occ-v2-person-line" style="color:var(--muted)"><i class="ti ti-phone"></i>—</div>`}
     </div>`;
 }
 function renderPeopleSection(occ, title, icon, cls, context, emails, fallbackName) {
@@ -520,7 +520,7 @@ function renderDetail(occ) {
       <div class="occ-v2-section-head"><div class="occ-v2-section-title"><span class="occ-v2-section-icon"><i class="ti ti-building"></i></span>Unit &amp; Business</div><div class="occ-v2-section-count">CURRENT UNIT</div></div>
       <div class="occ-v2-section-body">
         <div class="occ-v2-unit-grid">
-          <div><span class="occ-v2-label">Representative Business</span><div class="occ-v2-value">${occ.business_name ? esc(occ.business_name) : '<span style="color:#94a3b8;font-style:italic">Vacant</span>'}</div></div>
+          <div><span class="occ-v2-label">Representative Business</span><div class="occ-v2-value">${occ.business_name ? esc(occ.business_name) : '<span style="color:var(--muted);font-style:italic">Vacant</span>'}</div></div>
           <div><span class="occ-v2-label">Unit</span><div class="occ-v2-value mono">${esc(occ.unit || '—')}</div></div>
           <div><span class="occ-v2-label">Suite</span><div class="occ-v2-value mono">${esc(occ.suite || occ.unit || '—')}</div></div>
           <div><span class="occ-v2-label">Level</span><div class="occ-v2-value mono">${esc(occ.level || getSuiteForUnit(occ.unit) || '—')}</div></div>

@@ -44,7 +44,7 @@
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
 
-    body.innerHTML = '<div style="padding:40px;text-align:center;color:#94a3b8;font-size:15px">Loading…</div>';
+    body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted);font-size:15px">Loading…</div>';
     if (footer) footer.style.display = 'none';
 
     await loadAndRender();

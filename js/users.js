@@ -261,7 +261,7 @@ return `<button type="button" class="user-card" data-user-id="${id}" onclick="se
 };
 
 if(!filtered.length){
- document.getElementById('userList').innerHTML='<div style="padding:40px;text-align:center;color:#7898a6">No users match the filter.</div>';
+ document.getElementById('userList').innerHTML='<div style="padding:40px;text-align:center;color:var(--muted)">No users match the filter.</div>';
  document.getElementById('userDetail').innerHTML='<div class="detail-empty">Select a user to view details.</div>';
  selectedUserId=null;
  return;

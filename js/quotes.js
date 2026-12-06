@@ -411,7 +411,7 @@ function renderQuotes() {
 function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage = 'No quotes to display.') {
   const container = document.getElementById(containerId);
   if (!quotes.length) {
-    container.innerHTML = '<div style="padding:36px 20px;text-align:center;color:#94a3b8;font-size:14px">' + escHtml(emptyMessage) + '</div>';
+    container.innerHTML = '<div style="padding:36px 20px;text-align:center;color:var(--muted);font-size:14px">' + escHtml(emptyMessage) + '</div>';
     return;
   }
 
@@ -831,7 +831,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         detailsDiv.appendChild(fw);
       } else {
         const ns = document.createElement('span');
-        ns.style.cssText = 'color:#9ca3af;margin-left:4px;font-size:13px';
+        ns.style.cssText = 'color:var(--muted);margin-left:4px;font-size:13px';
         ns.textContent = 'No files attached';
         filesLine.appendChild(ns);
         detailsDiv.appendChild(filesLine);
@@ -1172,7 +1172,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       });
     } else {
       const empty = document.createElement('div');
-      empty.style.cssText = 'color:#94a3b8;padding:12px;text-align:center;grid-column:1/-1';
+      empty.style.cssText = 'color:var(--muted);padding:12px;text-align:center;grid-column:1/-1';
       empty.textContent = 'No votes recorded yet';
       voteGrid.appendChild(empty);
     }
@@ -1200,7 +1200,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         .select('*').eq('project_id', projectKey).order('created_at', { ascending: true });
       thread.innerHTML = '';
       if (!pcs || !pcs.length) {
-        thread.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:10px;font-size:13px">No comments yet</div>';
+        thread.innerHTML = '<div style="color:var(--muted);text-align:center;padding:10px;font-size:13px">No comments yet</div>';
         return;
       }
       pcs.forEach((pc, idx) => {
@@ -1460,7 +1460,7 @@ function renderOnHoldQuotes(quotes) {
   container.innerHTML = '';
 
   if (!quotes.length) {
-    container.innerHTML = '<div style="padding:28px 20px;text-align:center;color:#94a3b8;font-size:14px">No quotes are currently on hold.</div>';
+    container.innerHTML = '<div style="padding:28px 20px;text-align:center;color:var(--muted);font-size:14px">No quotes are currently on hold.</div>';
     return;
   }
 
@@ -2342,7 +2342,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     });
   } else {
     const empty = document.createElement('div');
-    empty.style.cssText = 'color:#94a3b8;padding:12px;text-align:center;grid-column:1/-1';
+    empty.style.cssText = 'color:var(--muted);padding:12px;text-align:center;grid-column:1/-1';
     empty.textContent = 'No committee members on file yet';
     voteGrid.appendChild(empty);
   }
@@ -2355,7 +2355,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   commTitle.textContent = 'Discussion';
   const thread = document.createElement('div');
   thread.className = 'pc-thread';
-  thread.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:10px;font-size:13px">No comments yet</div>';
+  thread.innerHTML = '<div style="color:var(--muted);text-align:center;padding:10px;font-size:13px">No comments yet</div>';
   const inputTitle = document.createElement('div');
   inputTitle.className = 'section-title';
   inputTitle.textContent = 'Add Comment';
@@ -2389,7 +2389,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   qcDisc.appendChild(inputArea);
 
   const previewFooter = document.createElement('div');
-  previewFooter.style.cssText = 'padding:12px 18px 16px;border-top:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.28);color:#6b7d94;font-size:12px;font-weight:600;text-align:center';
+  previewFooter.style.cssText = 'padding:12px 18px 16px;border-top:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.28);color:var(--muted);font-size:12px;font-weight:600;text-align:center';
   previewFooter.textContent = 'PREVIEW ONLY — Voting and comments are disabled. Cancel to return, or Send to Committee to start the real voting round.';
 
   qcBody.appendChild(qcMain);
@@ -2752,7 +2752,7 @@ window.renderExistingFilesList = function() {
   if (!wrap) return;
   const files = window._editingExistingFiles || [];
   if (!files.length) { wrap.innerHTML = ''; return; }
-  wrap.innerHTML = '<div style="font-size:12px;color:#6b7280;margin-bottom:6px;font-weight:500">Current files:</div>' +
+  wrap.innerHTML = '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:500">Current files:</div>' +
     files.map((f, i) => `
       <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f8fafc;border:0.5px solid #e2e8f0;border-radius:8px;margin-bottom:6px">
         <span style="font-size:14px"></span>

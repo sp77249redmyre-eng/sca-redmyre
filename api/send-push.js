@@ -30,6 +30,31 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  // 🔒 로그인 검증 — Authorization 토큰 (2026-12-06 추가, 기존 발송 로직/호출부는 전혀 무변경)
+  // 주의: admin뿐 아니라 owner/tenant/committee/observer도 이 API를 정상적으로 호출함
+  // (예: 입주자가 민원 등록 시 admin에게 알림). 그래서 role 제한은 걸지 않고
+  // "로그인된 사용자인가"만 확인 — 로그인 전혀 안 한 외부인의 호출만 차단함.
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Missing authorization header' });
+  }
+
+  const supabaseUser = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_ANON_KEY,
+    { global: { headers: { Authorization: authHeader } } }
+  );
+
+  try {
+    const { data: { user: currentUser }, error: authError } = await supabaseUser.auth.getUser();
+    if (authError || !currentUser) {
+      return res.status(401).json({ error: 'Invalid authentication' });
+    }
+  } catch (authErr) {
+    console.warn('[send-push] Auth check failed:', authErr);
+    return res.status(401).json({ error: 'Invalid authentication' });
+  }
+
   const supabase = createClient(
     process.env.SUPABASE_URL,
     process.env.SUPABASE_SERVICE_ROLE_KEY

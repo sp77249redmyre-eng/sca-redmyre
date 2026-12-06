@@ -472,7 +472,7 @@ function renderBatchCard(batchId, group) {
       </div>
     </div>
     ${isExpanded ? `<div class="cpl-batch-unit-list">
-      ${first.body ? `<div class="cpl-batch-body"><div class="cpl-batch-body-label">Description</div><div class="cpl-batch-body-text">${first.body}</div></div>` : ''}
+      ${first.body ? `<div class="cpl-batch-body"><div class="cpl-batch-body-label">Description</div><div class="cpl-batch-body-text">${window.sanitizeRichHtml ? window.sanitizeRichHtml(first.body) : escapeAttr(first.body)}</div></div>` : ''}
       ${unitRows}
       <div class="cpl-batch-actions">
         <button class="btn-danger" style="margin-right:auto" onclick="event.stopPropagation();deleteBatchGroup('${batchId}')">Delete</button>
@@ -1126,7 +1126,7 @@ async function loadMessageThread(complaintId, complaint = null) {
           <div style="font-size:13px;font-weight:600;color:${isAdmin ? 'var(--blue-600)' : 'var(--text)'};">${displaySenderName} ${isAdmin ? '· SCA Management' : ''}</div>
           <div style="font-size:13px;color:#1a1a1a">${date}</div>
         </div>
-        ${(()=>{ const hasHtml=/<[a-z][\s\S]*>/i.test(m.message||''); const rendered=hasHtml?m.message:(m.message||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); return `<div id="msgText-${m.id}" style="font-size:17px;font-weight:500;color:#0f172a;line-height:1.7">${rendered}</div>`; })()}
+        ${(()=>{ const hasHtml=/<[a-z][\s\S]*>/i.test(m.message||''); const rendered=hasHtml?(window.sanitizeRichHtml?window.sanitizeRichHtml(m.message):escapeAttr(m.message)):(m.message||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>'); return `<div id="msgText-${m.id}" style="font-size:17px;font-weight:500;color:#0f172a;line-height:1.7">${rendered}</div>`; })()}
         ${attachments}
         ${editBtns}
       </div>`;
@@ -1291,7 +1291,7 @@ window.openDetail = async (id) => {
   const catLabel = CAT_LABEL[c.category] || c.category;
   const date = new Date(c.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const detailIsAdminInitiated = c.submitter_role === 'admin_request';
-  document.getElementById('detailModalTitle').innerHTML = `${emoji} ${c.title}${detailIsAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : ''}`;
+  document.getElementById('detailModalTitle').innerHTML = `${emoji} ${escapeAttr(c.title || 'Untitled Request')}${detailIsAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : ''}`;
   document.getElementById('detailStatusBadge').className = `badge ${st.cls}`;
   document.getElementById('detailStatusBadge').textContent = st.label;
   const detailDisplayName = detailIsAdminInitiated
@@ -1300,7 +1300,7 @@ window.openDetail = async (id) => {
       ? (c.user_id === user.id ? 'You' : (c.submitter_name || 'Unknown'))
       : (c.user_id === user.id ? 'You' : 'A Resident');
   document.getElementById('detailSubmitter').textContent = `${detailDisplayName} · ${catLabel} · ${date}`;
-  document.getElementById('detailBody').innerHTML = c.body || '—';
+  document.getElementById('detailBody').innerHTML = window.sanitizeRichHtml ? window.sanitizeRichHtml(c.body || '—') : escapeAttr(c.body || '—');
   // The Open/In Progress/Resolved stepper is redundant with the card's own
   // status color (red/yellow/green) — Jacob asked to drop it from the detail
   // view. Kept the wrapper element + buildProgressBar() in place, just unused,

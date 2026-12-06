@@ -351,24 +351,24 @@ window.openEditReport = async function(id) {
   m.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto';
   m.innerHTML = '<div style="background:#fff;border-radius:14px;width:95%;max-width:600px;max-height:90vh;overflow-y:auto;padding:26px 28px;box-shadow:0 20px 60px rgba(0,0,0,0.4)">'
     +'<div style="font-size:16px;font-weight:700;color:#111;margin-bottom:18px">Edit Report</div>'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Number Plate</label>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Number Plate</label>'
     +'<input id="editPlate" value="'+((rep&&rep.plate)||'')+'" maxlength="10" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:monospace;color:#111;background:#f8fafc;margin-bottom:14px;text-transform:uppercase" oninput="this.value=this.value.replace(/[^A-Za-z0-9]/g,\'\').toUpperCase()">'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Violation Type</label>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Violation Type</label>'
     +'<select id="editVio" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:\'DM Sans\',sans-serif;color:#111;background:#f8fafc;margin-bottom:14px">'+vioOpts+'</select>'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Location</label>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Location</label>'
     +'<select id="editLocArea" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:\'DM Sans\',sans-serif;color:#111;background:#f8fafc;margin-bottom:10px">'+areaOpts+'</select>'
     +'<div id="editLocBayField" style="display:none"><select id="editLocBay" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:\'DM Sans\',sans-serif;color:#111;background:#f8fafc;margin-bottom:10px"></select></div>'
-    +'<div style="font-size:12px;color:#94a3b8;margin-bottom:18px">Current: '+(rep && rep.location ? rep.location : '\u2014')+'</div>'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Reporter Comment</label>'
+    +'<div style="font-size:12px;color:var(--muted);margin-bottom:18px">Current: '+(rep && rep.location ? rep.location : '\u2014')+'</div>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Reporter Comment</label>'
     +'<textarea id="editComment" rows="2" style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:\'DM Sans\',sans-serif;color:#111;background:#f8fafc;margin-bottom:14px;resize:vertical">'+((rep&&rep.comment)||'')+'</textarea>'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Admin Reply <span style="font-weight:400;color:#94a3b8;text-transform:none">(visible on the incident)</span></label>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;display:block">Admin Reply <span style="font-weight:400;color:var(--muted);text-transform:none">(visible on the incident)</span></label>'
     +'<textarea id="editAdminReply" rows="4" placeholder="Add a reply or note..." style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:\'DM Sans\',sans-serif;color:#111;background:#f8fafc;margin-bottom:18px;resize:vertical">'+((rep&&rep.admin_reply)||'')+'</textarea>'
-    +'<label style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;display:block">Photos</label>'
+    +'<label style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:8px;display:block">Photos</label>'
     +'<div id="editPhotoGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>'
-    +'<button onclick="document.getElementById(\'editAddPhotoInput\').click()" style="width:100%;padding:10px;border:1.5px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:#64748b;font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif;margin-bottom:18px"><i class="ti ti-camera"></i> Add Photo</button>'
+    +'<button onclick="document.getElementById(\'editAddPhotoInput\').click()" style="width:100%;padding:10px;border:1.5px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif;margin-bottom:18px"><i class="ti ti-camera"></i> Add Photo</button>'
     +'<input type="file" id="editAddPhotoInput" accept="image/*" multiple style="display:none">'
     +'<div style="display:flex;gap:10px;justify-content:flex-end">'
-    +'<button onclick="document.getElementById(\'editReportModal\').remove()" style="padding:9px 18px;border-radius:9px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif">Cancel</button>'
+    +'<button onclick="document.getElementById(\'editReportModal\').remove()" style="padding:9px 18px;border-radius:9px;border:1px solid #e2e8f0;background:#f8fafc;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif">Cancel</button>'
     +'<button id="editSaveBtn" onclick="saveEditReport()" style="padding:9px 18px;border-radius:9px;border:1px solid #16a34a;background:#16a34a;color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif">Save</button>'
     +'</div></div>';
   document.body.appendChild(m);
@@ -411,7 +411,7 @@ window.renderEditPhotoGrid = function() {
       +'<div style="position:absolute;bottom:0;left:0;right:0;background:#16a34a;color:#fff;font-size:9px;text-align:center;padding:1px">NEW</div>'
       +'<button onclick="removeEditNewFile('+i+')" style="position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:none;background:rgba(220,38,38,0.9);color:#fff;font-size:13px;font-weight:700;cursor:pointer;line-height:1;display:flex;align-items:center;justify-content:center;padding:0">×</button></div>';
   });
-  if (!html) html = '<div style="font-size:12px;color:#94a3b8;padding:8px 0">No photos</div>';
+  if (!html) html = '<div style="font-size:12px;color:var(--muted);padding:8px 0">No photos</div>';
   grid.innerHTML = html;
 };
 
@@ -580,7 +580,7 @@ window.generateWarningPDF = function(plate, violation, location, createdAt, phot
     : '';
   const bottomHtml = warning.showNcat
     ? `<div style="background:#e00000;color:#fff;padding:12px 10px;text-align:center;font-size:17px;font-weight:900;line-height:1.25;">NCAT MAY IMPOSE A PENALTY OF UP TO $1,100<br>FOR A BY-LAW BREACH.</div>`
-    : `<div style="padding:12px 10px 7px;text-align:center;"><div style="font-size:21px;font-weight:900;color:#d60000;letter-spacing:.4px;">DO NOT PARK HERE AGAIN.</div><div style="margin-top:7px;font-size:12px;color:#7b7b7b;letter-spacing:.4px;">SCA FACILITY MANAGEMENT&nbsp;&nbsp;•&nbsp;&nbsp; REDMYRE HOUSE</div></div>`;
+    : `<div style="padding:12px 10px 7px;text-align:center;"><div style="font-size:21px;font-weight:900;color:#d60000;letter-spacing:.4px;">DO NOT PARK HERE AGAIN.</div><div style="margin-top:7px;font-size:12px;color:var(--muted);letter-spacing:.4px;">SCA FACILITY MANAGEMENT&nbsp;&nbsp;•&nbsp;&nbsp; REDMYRE HOUSE</div></div>`;
 
   modal.innerHTML = `
     <div style="width:min(760px,96vw);max-height:94vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.45);font-family:Arial,Helvetica,sans-serif;">
@@ -588,7 +588,7 @@ window.generateWarningPDF = function(plate, violation, location, createdAt, phot
         <span style="font-size:14px;font-weight:800;color:#1e3a8a;">${warning.title} — Warning Notice Preview</span>
         <div style="display:flex;gap:8px;">
           <button onclick="printWarning()" style="padding:7px 14px;border-radius:8px;border:1px solid #2563eb;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700;cursor:pointer;"><i class="ti ti-printer"></i> Print</button>
-          <button onclick="document.getElementById('warningModal').remove()" style="padding:7px 14px;border-radius:8px;border:1px solid #d1d5db;background:#f8fafc;color:#64748b;font-size:12px;font-weight:700;cursor:pointer;">✕ Close</button>
+          <button onclick="document.getElementById('warningModal').remove()" style="padding:7px 14px;border-radius:8px;border:1px solid #d1d5db;background:#f8fafc;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;">✕ Close</button>
         </div>
       </div>
 
@@ -596,7 +596,7 @@ window.generateWarningPDF = function(plate, violation, location, createdAt, phot
         <div style="background:#e00000;color:#fff;text-align:center;padding:15px 8px;font-size:28px;font-weight:900;line-height:1.1;">${warning.title}</div>
         <div style="padding:13px 12px 9px;text-align:center;font-size:${repeatN >= 3 ? 21 : 22}px;font-weight:900;color:#222;line-height:1.15;">${warning.subtitle}</div>
         <div style="padding:0 28px;">
-          ${displayPhoto ? `<img src="${escAttr(displayPhoto)}" style="width:100%;height:auto;max-height:370px;object-fit:cover;display:block;border:2px solid #111;border-radius:7px;">` : `<div style="height:270px;background:#e5e7eb;border:2px solid #111;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#6b7280;font-size:14px;">No photo available</div>`}
+          ${displayPhoto ? `<img src="${escAttr(displayPhoto)}" style="width:100%;height:auto;max-height:370px;object-fit:cover;display:block;border:2px solid #111;border-radius:7px;">` : `<div style="height:270px;background:#e5e7eb;border:2px solid #111;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;">No photo available</div>`}
         </div>
         <div style="padding:18px 28px 8px;text-align:center;">
           <div style="color:#d60000;font-size:18px;font-weight:900;line-height:1.2;">YOUR VEHICLE HAS BEEN RECORDED BY CCTV.</div>
@@ -641,7 +641,7 @@ window.printWarning = function() {
   const messageHtml = message.split('\n').map(line => `<div>${safe(line)}</div>`).join('');
   const photoHtml = photoUrl
     ? `<img src="${safe(photoUrl)}" style="width:100%;height:100%;object-fit:cover;display:block;">`
-    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#e5e7eb;color:#6b7280;font-size:14px;">No photo available</div>`;
+    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#e5e7eb;color:var(--muted);font-size:14px;">No photo available</div>`;
 
   const messageBlock = `${messageHtml}${continued ? `<div style="margin-top:2.5mm;color:#d60000;font-size:5.6mm;font-weight:900;line-height:1.2;">${safe(continued)}</div>` : ''}`;
   const footerBlock = showNcat
@@ -1009,7 +1009,7 @@ async function loadReports() {
                     </div>` : ''}
                     <div class="pk-detail-photo-note">Select a thumbnail or tap the main photo to enlarge</div>
                   </div>`
-                : `<div class="pk-photo-gallery-empty"><i class="ti ti-car" style="font-size:42px;color:#64748b"></i><span>No vehicle photos</span></div>`}
+                : `<div class="pk-photo-gallery-empty"><i class="ti ti-car" style="font-size:42px;color:var(--muted)"></i><span>No vehicle photos</span></div>`}
             </div>
 
             <div class="pk-detail-info">

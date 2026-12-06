@@ -418,7 +418,7 @@ function buildAllFloorsHTML() {
 
     return '<section style="min-width:0;min-height:0;overflow:hidden;padding:0 1px;display:flex;flex-direction:column;">'
       +'<div class="all-floor-heading" style="font-size:22px;font-weight:900;line-height:1.12;color:#ffffff;text-align:center;background:linear-gradient(135deg,#142238 0%,#263c5a 100%);border-top:3px solid #c9b77e;border-bottom:2px solid #c9b77e;border-left:4px solid #c9b77e;border-radius:4px;padding:5px 3px;margin-bottom:5px;letter-spacing:.45px;text-shadow:0 1px 2px rgba(0,0,0,.28);box-shadow:0 2px 6px rgba(20,34,56,.16);flex:0 0 auto;">'+group.title+'</div>'
-      +'<div class="all-floor-entries" style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;">'+(rows||'<span style="color:#94a3b8;">No entries</span>')+'</div>'
+      +'<div class="all-floor-entries" style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden;">'+(rows||'<span style="color:var(--muted);">No entries</span>')+'</div>'
       +'</section>';
   }).join('');
 
@@ -466,7 +466,7 @@ function renderCustomCardEditor() {
 }
 
 function renderCustomCardPreview() {
-  const body = customCardBody || '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;font:600 20px DM Sans,Arial,sans-serif;">CUSTOM CARD PREVIEW</div>';
+  const body = customCardBody || '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font:600 20px DM Sans,Arial,sans-serif;">CUSTOM CARD PREVIEW</div>';
   document.getElementById('rightPanel').innerHTML = `
     <div class="sb-right-label">VIDEO CARD PREVIEW · 540 × 994 · EXPORT 960 × 1766 · CUSTOM CARD</div>
     <div class="sb-preview-wrap">
@@ -502,7 +502,7 @@ window.updateCustomCardPreview = () => {
   customCardBody = input.value;
   const preview = document.getElementById('customCardPreviewBody');
   if (preview) {
-    preview.innerHTML = customCardBody || '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;font:600 20px DM Sans,Arial,sans-serif;">CUSTOM CARD PREVIEW</div>';
+    preview.innerHTML = customCardBody || '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font:600 20px DM Sans,Arial,sans-serif;">CUSTOM CARD PREVIEW</div>';
   }
   const status = document.getElementById('customCardStatus');
   if (status) {

@@ -2133,7 +2133,7 @@ window.openCellNoteView = function(catId, year, month) {
   const statusLabel = CELL_STATUS_LABELS[existing.status] || existing.status || '—';
   const noteHtml = existing.note
     ? escHtml(existing.note).replace(/\n/g, '<br>')
-    : '<span style="color:#94a3b8">No note added.</span>';
+    : '<span style="color:var(--muted)">No note added.</span>';
 
   document.getElementById('detailTitle').textContent = `${cat.name.replace(/^.*–\s*/, '')} — ${MONTH_LABELS[month - 1]} ${year}`;
 
