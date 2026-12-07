@@ -87,6 +87,19 @@ module.exports = async (req, res) => {
       .select('user_id, subscription');
 
     if (user_id) {
+      // 2026-12-08: 다른 타겟 경로(target_role/target_roles/전체발송)는 전부 profiles.push_enabled=true
+      // 필터가 걸려있는데 user_id 직접 지정 경로만 빠져있었음 — 꺼놓은 사용자한테 남은 구독
+      // 기록이 있으면 계속 발송되던 버그. 여기도 동일하게 push_enabled 체크 추가.
+      const { data: targetProfile } = await supabase
+        .from('profiles')
+        .select('push_enabled')
+        .eq('id', user_id)
+        .maybeSingle();
+
+      if (!targetProfile?.push_enabled) {
+        return res.status(200).json({ success: true, sent: 0 });
+      }
+
       query = query.eq('user_id', user_id);
     } else if (target_roles && Array.isArray(target_roles)) {
       const { data: users } = await supabase

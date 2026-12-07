@@ -428,6 +428,35 @@ function initNotification(supabase) {
 
   updateNotifUI();
 
+  // 2026-12-08: 토글이 localStorage(로컬 기억)만 보고 ON/OFF를 표시해서, 서버 상태
+  // (profiles.push_enabled / 실제 구독 기록 존재 여부)랑 어긋나면 화면이 실제와 다르게
+  // 보이는 문제가 있었음 — 페이지 열릴 때 서버 값으로 한 번 보정.
+  (async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('push_enabled')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      const serverEnabled = !!profile?.push_enabled;
+
+      if (serverEnabled !== notifEnabled) {
+        notifEnabled = serverEnabled;
+        localStorage.setItem(
+          'notifEnabled',
+          serverEnabled ? 'true' : 'false'
+        );
+        updateNotifUI();
+      }
+    } catch (e) {
+      // 서버 확인 실패 시 로컬 기억값 그대로 사용
+    }
+  })();
+
   window.toggleNotification = async function () {
     if (!notifEnabled) {
       const permission =
