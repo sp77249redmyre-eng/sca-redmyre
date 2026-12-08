@@ -444,7 +444,7 @@ function renderOrphanPreview(analysis) {
 
     const q = file.quote || {};
     const hasQuote = !!file.quote;
-    const label = q.project_title || q.project || q.vendor || 'No matching quote record';
+    const label = q.project_title || q.project || q.vendor || '연결된 견적 기록 없음';
 
     const meta = document.createElement('div');
     meta.className = 'orphan-meta';
@@ -904,7 +904,7 @@ document.getElementById('deleteBtn').addEventListener('click', async () => {
   } finally {
     deleteBtn.disabled = !junkAnalysis || !junkAnalysis.deletableGroups.length;
     scanBtn.disabled = false;
-    scanBtn.textContent = 'Scan';
+    scanBtn.textContent = '프로젝트 검사';
   }
 });
 
@@ -1068,7 +1068,7 @@ document.getElementById('pcDeleteBtn').addEventListener('click', async () => {
   } finally {
     btn.disabled = true;
     scanBtn.disabled = false;
-    scanBtn.textContent = 'Scan';
+    scanBtn.textContent = '프로젝트 검사';
   }
 });
 
