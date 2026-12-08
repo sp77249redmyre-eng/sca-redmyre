@@ -391,21 +391,79 @@ async function analyzeQuoteOrphans() {
   };
 }
 
+function getOrphanCounts(analysis) {
+  const eligible = analysis.candidates.length;
+  const active = analysis.activeProjectProtected.length;
+  const recent = analysis.recentProtected.length;
+  const unknownDate = analysis.unknownDateProtected.length;
+  const protectedCount = active + recent + unknownDate;
+  return { eligible, protectedCount, total: eligible + protectedCount, active, recent, unknownDate };
+}
+
+function formatOrphanSummary(analysis) {
+  const counts = getOrphanCounts(analysis);
+  const reasons = [];
+  if (counts.active) reasons.push(counts.active + ' in active/on-hold projects');
+  if (counts.recent) reasons.push(counts.recent + ' uploaded within 24 hours');
+  if (counts.unknownDate) reasons.push(counts.unknownDate + ' with unknown dates');
+  let message = counts.total + ' total unreferenced file(s) · ' +
+    counts.eligible + ' ready for review · ' + counts.protectedCount + ' protected';
+  if (reasons.length) message += ' (' + reasons.join('; ') + ')';
+  if (analysis.missingReferences.length) {
+    message += ' · Warning: ' + analysis.missingReferences.length +
+      ' database reference(s) are missing in Storage';
+  }
+  return message;
+}
+
 function renderOrphanPreview(analysis) {
   const list = document.getElementById('orphanList');
   list.replaceChildren();
   analysis.candidates.forEach(file => {
     const row = document.createElement('div');
     row.className = 'orphan-file';
+
     const path = document.createElement('div');
     path.className = 'orphan-path';
-    path.textContent = file.path;
+    path.textContent = getFilename(file.path);
+    path.title = file.path;
+
     const q = file.quote || {};
+    const hasQuote = !!file.quote;
     const label = q.project_title || q.project || q.vendor || 'No matching quote record';
+
     const meta = document.createElement('div');
-    meta.style.cssText = 'font-size:11px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere';
-    meta.textContent = formatSize(file.size) + ' · ' + label + (q.status ? ' · ' + q.status : '');
-    row.append(path, meta);
+    meta.className = 'orphan-meta';
+    meta.textContent = formatSize(file.size) + ' · ' + label;
+
+    const details = document.createElement('div');
+    details.className = 'orphan-record-details';
+    const formatValue = value => value
+      ? String(value).replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+      : 'Not recorded';
+    const fields = [
+      ['Quote status', hasQuote ? formatValue(q.status) : 'No matching quote'],
+      ['Work status', hasQuote ? formatValue(q.work_status) : 'Not applicable'],
+      ['Completion date', hasQuote ? (q.completion_date || 'Not recorded') : 'Not applicable']
+    ];
+    fields.forEach(([labelText, valueText]) => {
+      const item = document.createElement('span');
+      item.className = 'orphan-record-detail';
+      const labelEl = document.createElement('strong');
+      labelEl.textContent = labelText + ': ';
+      const valueEl = document.createElement('span');
+      valueEl.textContent = String(valueText);
+      item.append(labelEl, valueEl);
+      details.appendChild(item);
+    });
+
+    const eligibility = document.createElement('div');
+    eligibility.className = 'orphan-eligibility';
+    eligibility.textContent = hasQuote
+      ? 'Eligible: not referenced by any quote comment, older than 24 hours, and all quotations in the project are closed.'
+      : 'Eligible: not referenced by any quote comment and older than 24 hours. No matching quotation was found for this file.';
+
+    row.append(path, meta, details, eligibility);
     list.appendChild(row);
   });
 }
@@ -424,24 +482,17 @@ async function scanOrphans() {
   try {
     const analysis = await analyzeQuoteOrphans();
     orphanPaths = analysis.candidates.map(file => file.path);
-    document.getElementById('orphanCount').textContent = String(orphanPaths.length);
+    const counts = getOrphanCounts(analysis);
+    document.getElementById('orphanCount').textContent = String(counts.total);
     renderOrphanPreview(analysis);
+    const message = formatOrphanSummary(analysis);
     if (orphanPaths.length) {
-      let message = orphanPaths.length + ' unreferenced file(s) older than 24 hours found';
-      if (analysis.activeProjectProtected.length) message += ' · ' + analysis.activeProjectProtected.length + ' file(s) in active/on-hold projects protected';
-      if (analysis.recentProtected.length) message += ' · ' + analysis.recentProtected.length + ' recent file(s) protected';
-      if (analysis.unknownDateProtected.length) message += ' · ' + analysis.unknownDateProtected.length + ' file(s) with unknown dates protected';
-      if (analysis.missingReferences.length) message += ' · Warning: ' + analysis.missingReferences.length + ' database reference(s) are missing in Storage';
       setStatus('orphanStatus', message, 'warning');
       deleteBtn.style.display = 'inline-flex';
       deleteBtn.disabled = false;
     } else {
-      let message = 'No eligible orphan files found';
-      if (analysis.activeProjectProtected.length) message += ' · ' + analysis.activeProjectProtected.length + ' active/on-hold project file(s) protected';
-      if (analysis.recentProtected.length) message += ' · ' + analysis.recentProtected.length + ' recent file(s) protected';
-      if (analysis.unknownDateProtected.length) message += ' · ' + analysis.unknownDateProtected.length + ' unknown-date file(s) protected';
-      if (analysis.missingReferences.length) message += ' · Warning: ' + analysis.missingReferences.length + ' database reference(s) are missing in Storage';
-      setStatus('orphanStatus', message, analysis.missingReferences.length ? 'warning' : 'success');
+      setStatus('orphanStatus', 'No files ready for review. ' + message,
+        analysis.missingReferences.length ? 'warning' : 'success');
     }
   } catch (e) {
     orphanPaths = [];
@@ -480,19 +531,16 @@ async function deleteOrphans() {
     const after = await analyzeQuoteOrphans();
     orphanPaths = after.candidates.map(file => file.path);
     renderOrphanPreview(after);
-    document.getElementById('orphanCount').textContent = String(orphanPaths.length);
+    const afterCounts = getOrphanCounts(after);
+    document.getElementById('orphanCount').textContent = String(afterCounts.total);
     if (orphanPaths.length) {
-      let message = 'Partial cleanup: ' + orphanPaths.length + ' eligible old unreferenced file(s) remain. Scan again to review.';
-      if (after.activeProjectProtected.length) message += ' · ' + after.activeProjectProtected.length + ' active/on-hold project file(s) retained';
-      if (after.missingReferences.length) message += ' · Warning: ' + after.missingReferences.length + ' database reference(s) are missing in Storage';
+      const message = 'Partial cleanup: ' + orphanPaths.length +
+        ' eligible file(s) remain. ' + formatOrphanSummary(after);
       setStatus('orphanStatus', message, 'warning');
       btn.disabled = false;
     } else {
-      let message = 'Cleanup complete. All eligible orphan file candidates were removed.';
-      if (after.activeProjectProtected.length) message += ' · ' + after.activeProjectProtected.length + ' active/on-hold project file(s) were retained';
-      if (after.recentProtected.length) message += ' · ' + after.recentProtected.length + ' recent file(s) were retained';
-      if (after.unknownDateProtected.length) message += ' · ' + after.unknownDateProtected.length + ' unknown-date file(s) were retained';
-      if (after.missingReferences.length) message += ' · Warning: ' + after.missingReferences.length + ' database reference(s) are missing in Storage';
+      const message = 'Cleanup complete. All ready-for-review files were removed. ' +
+        formatOrphanSummary(after);
       setStatus('orphanStatus', message, after.missingReferences.length ? 'warning' : 'success');
       btn.style.display = 'none';
       showToast('Orphan file cleanup complete.');
@@ -624,7 +672,7 @@ async function analyzeJunkProjects() {
 
 function renderJunkAnalysis(analysis) {
   const groups = [
-    ...analysis.deletableGroups.map(group => ({ ...group, displayState: 'READY' })),
+    ...analysis.deletableGroups.map(group => ({ ...group, displayState: 'READY FOR REVIEW' })),
     ...analysis.protectedGroups.map(group => ({ ...group, displayState: 'PROTECTED' })),
     ...analysis.partialGroups.map(group => ({
       ...group,
@@ -635,7 +683,7 @@ function renderJunkAnalysis(analysis) {
       comments: [],
       legacyComments: [],
       blocked: true,
-      displayState: 'MIXED / RETAINED'
+      displayState: 'MIXED / KEPT'
     }))
   ];
   const quoteCount = analysis.deletableGroups.reduce((n, g) => n + g.quotes.length, 0);
@@ -661,12 +709,12 @@ function renderJunkAnalysis(analysis) {
     name.className = 'preview-item-val';
     name.textContent = group.title;
     const status = document.createElement('span');
-    status.textContent = group.displayState;
+    status.textContent = group.displayState === 'PROTECTED' ? '— PROTECTED' : group.displayState;
     status.className = group.blocked ? 'badge-removed' : 'badge-declined';
     title.append(name, status);
     const detail = document.createElement('div');
     detail.className = 'preview-item-row';
-    detail.textContent = group.displayState === 'MIXED / RETAINED'
+    detail.textContent = group.displayState === 'MIXED / KEPT'
       ? group.quotes.length + ' quote(s) · not eligible because this project also contains active/non-junk quote rows'
       : group.quotes.length + ' quote(s) · ' + group.filePaths.length +
         ' file(s) · ' + group.votes.length + ' vote(s) · ' + group.comments.length + ' project comment(s)' +
@@ -679,7 +727,7 @@ function renderJunkAnalysis(analysis) {
       if (group.legacyComments.length) reasons.push(group.legacyComments.length + ' legacy quote comment(s)');
       if (group.votes.length) reasons.push(group.votes.length + ' vote record(s)');
       if (group.comments.length) reasons.push(group.comments.length + ' discussion comment(s) — use Comments Cleanup first');
-      if (group.displayState === 'MIXED / RETAINED') {
+      if (group.displayState === 'MIXED / KEPT') {
         const activeStates = [...new Set(group.quotes.filter(q => !isJunkQuoteRow(q)).map(q =>
           String(q.status || 'unknown') + (q.work_status ? ' / ' + q.work_status : '')
         ))];
@@ -696,10 +744,10 @@ function renderJunkAnalysis(analysis) {
   if (!groups.length && !analysis.partialGroups.length) {
     setJunkStatus('No eligible junk projects found. On Hold and archived quotes are excluded. Nothing is marked for deletion.', 'success');
   } else {
-    let message = analysis.deletableGroups.length + ' project(s) ready · ' + quoteCount +
+    let message = analysis.deletableGroups.length + ' project(s) ready for review · ' + quoteCount +
       ' quote(s) · ' + fileCount + ' file(s) · ' + voteCount + ' vote(s) · ' + commentCount + ' project comment(s)';
     if (analysis.protectedGroups.length) message += ' · ' + analysis.protectedGroups.length + ' project(s) protected by votes/comments';
-    if (analysis.partialGroups.length) message += ' · ' + analysis.partialGroups.length + ' mixed/active project(s) retained';
+    if (analysis.partialGroups.length) message += ' · ' + analysis.partialGroups.length + ' mixed/active project(s) kept';
     message += ' · On Hold and archived quotes are never Junk and are never deleted';
     setJunkStatus(message, analysis.deletableGroups.length ? 'warning' : 'ready');
   }
@@ -926,7 +974,7 @@ function renderProjectCommentAnalysis(analysis) {
 
   let message = analysis.eligibleGroups.length + ' closed project(s) · ' + eligibleComments + ' comment(s) eligible';
   if (analysis.protectedGroups.length) message += ' · ' + analysis.protectedGroups.length + ' active/incomplete project(s) · ' + protectedComments + ' comment(s) retained';
-  if (analysis.unlinkedComments.length) message += ' · ' + analysis.unlinkedComments.length + ' unlinked comment(s) retained';
+  if (analysis.unlinkedComments.length) message += ' · ' + analysis.unlinkedComments.length + ' comment(s) kept — not linked to any quotation, no action needed';
   setPcStatus(message, eligibleComments ? 'warning' : 'ready');
 }
 
