@@ -845,34 +845,16 @@ function renderJunkAnalysis(analysis) {
     setJunkStatus(message, analysis.deletableGroups.length ? 'warning' : 'ready');
   }
 }
-function getJunkSnapshotKey(analysis) {
-  const rows = analysis.deletableGroups.map(group => ({
-    projectId: group.projectId,
-    quoteIds: group.quotes.map(q => String(q.id)).sort(),
-    filePaths: group.filePaths.slice().sort(),
-    voteIds: group.votes.map(v => String(v.id)).sort(),
-    commentIds: group.comments.map(c => String(c.id)).sort()
-  })).sort((a, b) => a.projectId.localeCompare(b.projectId));
-  const protectedRows = analysis.protectedGroups.map(group => ({
-    projectId: group.projectId,
-    quoteIds: group.quotes.map(q => String(q.id)).sort(),
-    legacyCommentIds: group.legacyComments.map(c => String(c.id)).sort(),
-    voteIds: group.votes.map(v => String(v.id)).sort(),
-    commentIds: group.comments.map(c => String(c.id)).sort()
-  })).sort((a, b) => a.projectId.localeCompare(b.projectId));
-  return JSON.stringify({ rows, protectedRows });
-}
-
 async function deleteRowsByIds(table, rows, label) {
   const ids = [...new Set((rows || []).map(row => String(row.id)).filter(Boolean))];
   if (!ids.length) return;
   for (let start = 0; start < ids.length; start += 100) {
     const batch = ids.slice(start, start + 100);
     const { data, error } = await supabase.from(table).delete().in('id', batch).select('id');
-    if (error) throw new Error(label + ' deletion failed: ' + error.message);
+    if (error) throw new Error(label + ' 삭제 실패: ' + error.message);
     const deletedIds = new Set((data || []).map(row => String(row.id)));
     if (deletedIds.size !== batch.length) {
-      throw new Error(label + ' deletion incomplete (' + deletedIds.size + '/' + batch.length + ').');
+      throw new Error(label + ' 삭제 결과 불일치: 요청 ' + batch.length + '개 중 ' + deletedIds.size + '개만 확인됐습니다.');
     }
   }
 }
@@ -1159,7 +1141,7 @@ document.getElementById('pcDeleteBtn').addEventListener('click', async () => {
   } finally {
     btn.disabled = true;
     scanBtn.disabled = false;
-    scanBtn.textContent = '프로젝트 검사';
+    scanBtn.textContent = '댓글 검사';
   }
 });
 
