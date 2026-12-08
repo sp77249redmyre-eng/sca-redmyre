@@ -1024,15 +1024,67 @@ async function deleteSingleJunkProject(projectId, button) {
 }
 
 // ─── PROJECT COMMENTS CLEANUP ──────────────────────────────────
+const KNOWN_TEST_COMMENT_IDS = new Set([
+  '914eb32c-8fca-4c4b-95e2-92ff954459eb',
+  '11d04736-ab35-412a-a6b9-0d5744ccea28',
+  '837c1969-e7e7-4c38-9e65-a53b08edd253',
+  '6824975b-92a7-467a-ab8a-ff9f31b0a418'
+]);
+
+function classifyUnlinkedProjectComment(comment, voteProjectIds) {
+  const projectId = String(comment.project_id || '');
+  if (voteProjectIds.has(projectId)) {
+    return { type: 'protected_vote', label: '투표 기록이 연결된 댓글 · 보존', canDelete: false };
+  }
+
+  const raw = String(comment.comment || '').trim();
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+
+  const isMonthlySummary = Array.isArray(parsed) && parsed.length > 0 &&
+    parsed.every(item =>
+      item && typeof item === 'object' && !Array.isArray(item) &&
+      typeof item.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(item.month) &&
+      Number.isInteger(item.count) && item.count >= 0 &&
+      Object.keys(item).every(key => key === 'month' || key === 'count')
+    );
+
+  if (isMonthlySummary) {
+    return {
+      type: 'monthly_json',
+      label: '월별 집계 JSON · 잘못 저장된 데이터로 의심',
+      canDelete: true
+    };
+  }
+
+  if (KNOWN_TEST_COMMENT_IDS.has(String(comment.id))) {
+    return {
+      type: 'test_input',
+      label: '테스트 입력으로 확인 · 정리 후보',
+      canDelete: true
+    };
+  }
+
+  return {
+    type: 'keep',
+    label: '업무 기록 또는 확인되지 않은 내용 · 보존',
+    canDelete: false
+  };
+}
+
 let pcAnalysis = null;
 
 async function analyzeProjectComments() {
   const quotes = await loadAllQuoteRowsForCleanup();
   const groups = makeQuoteProjectGroups(quotes);
-  const allComments = await loadAllTableRowsForCleanup(
-    'project_comments',
-    'id,project_id,user_name,user_email,comment,created_at'
-  );
+  const [allComments, allVotes] = await Promise.all([
+    loadAllTableRowsForCleanup(
+      'project_comments',
+      'id,project_id,user_name,user_email,comment,created_at'
+    ),
+    loadAllTableRowsForCleanup('votes', 'id,project_id')
+  ]);
+  const voteProjectIds = new Set(allVotes.map(vote => String(vote.project_id || '')));
   const groupMap = new Map(groups.map(group => [group.projectId, group]));
   const commentsByProject = new Map();
 
@@ -1054,11 +1106,19 @@ async function analyzeProjectComments() {
   }
 
   const linkedProjectIds = new Set(groupMap.keys());
-  const unlinkedComments = allComments.filter(comment =>
-    !linkedProjectIds.has(String(comment.project_id || ''))
-  );
+  const unlinkedComments = allComments
+    .filter(comment => !linkedProjectIds.has(String(comment.project_id || '')))
+    .map(comment => ({
+      ...comment,
+      cleanupClassification: classifyUnlinkedProjectComment(comment, voteProjectIds)
+    }));
+  const unlinkedCandidates = unlinkedComments.filter(comment => comment.cleanupClassification.canDelete);
+  const unlinkedKeptComments = unlinkedComments.filter(comment => !comment.cleanupClassification.canDelete);
 
-  return { eligibleGroups, protectedGroups, unlinkedComments, totalComments: allComments.length };
+  return {
+    eligibleGroups, protectedGroups, unlinkedComments,
+    unlinkedCandidates, unlinkedKeptComments, totalComments: allComments.length
+  };
 }
 
 function formatProjectCommentDate(value) {
@@ -1076,7 +1136,13 @@ function formatProjectCommentDate(value) {
 }
 
 function createProjectCommentCard(comment, options = {}) {
-  const { allowDelete = false, projectId = '', projectName = '' } = options;
+  const {
+    allowDelete = false,
+    projectId = '',
+    deleteHandler = null,
+    deleteLabel = '이 댓글 1건 삭제',
+    badgeText = '삭제 버튼 없음 · 보존'
+  } = options;
   const row = document.createElement('div');
   row.className = 'cleanup-comment-item' + (allowDelete ? ' cleanup-comment-review' : ' cleanup-comment-kept');
 
@@ -1102,16 +1168,17 @@ function createProjectCommentCard(comment, options = {}) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cleanup-delete-btn';
-    button.textContent = '이 댓글 1건 삭제';
-    button.addEventListener('click', () =>
-      deleteSingleProjectComment(projectId, String(comment.id), button)
-    );
+    button.textContent = deleteLabel;
+    button.addEventListener('click', () => {
+      if (deleteHandler) deleteHandler(button);
+      else deleteSingleProjectComment(projectId, String(comment.id), button);
+    });
     action.appendChild(button);
     row.appendChild(action);
   } else {
     const kept = document.createElement('span');
     kept.className = 'cleanup-badge cleanup-badge-danger';
-    kept.textContent = '삭제 버튼 없음 · 보존';
+    kept.textContent = badgeText;
     row.appendChild(kept);
   }
 
@@ -1191,11 +1258,41 @@ function renderProjectCommentAnalysis(analysis) {
     list.appendChild(project);
   });
 
-  if (analysis.unlinkedComments.length) {
-    addHeading('견적과 연결되지 않아 보관하는 댓글', 'cleanup-heading-danger', analysis.unlinkedComments.length);
-    [...analysis.unlinkedComments]
+  if (analysis.unlinkedCandidates.length) {
+    addHeading('정리 후보 — 월별 집계 데이터 및 테스트 입력', 'cleanup-heading-warning', analysis.unlinkedCandidates.length);
+    [...analysis.unlinkedCandidates]
       .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-      .forEach(comment => list.appendChild(createProjectCommentCard(comment)));
+      .forEach(comment => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'cleanup-unlinked-candidate';
+        const label = document.createElement('span');
+        label.className = 'cleanup-badge cleanup-badge-warning';
+        label.textContent = comment.cleanupClassification.label;
+        const note = document.createElement('div');
+        note.className = 'cleanup-comment-project-detail';
+        note.textContent = comment.cleanupClassification.type === 'monthly_json'
+          ? '월별 건수 집계 JSON 형식입니다. 현재 프로젝트 견적과 연결되지 않아 정리 후보로 분류했습니다.'
+          : '기존에 확인된 테스트 문자열입니다. 현재 프로젝트 견적과 연결되지 않아 정리 후보로 분류했습니다.';
+        wrapper.append(label, note);
+        wrapper.appendChild(createProjectCommentCard(comment, {
+          allowDelete: true,
+          deleteLabel: '이 기록 1건 삭제',
+          deleteHandler: button => deleteSingleUnlinkedComment(String(comment.id), button)
+        }));
+        list.appendChild(wrapper);
+      });
+  }
+
+  if (analysis.unlinkedKeptComments.length) {
+    addHeading('업무 기록 또는 확인이 필요한 미연결 댓글 — 보존', 'cleanup-heading-danger', analysis.unlinkedKeptComments.length);
+    [...analysis.unlinkedKeptComments]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .forEach(comment => {
+        const badgeText = comment.cleanupClassification.type === 'protected_vote'
+          ? '투표 기록 연결 · 삭제 금지'
+          : '업무 메모 또는 미확인 기록 · 보존';
+        list.appendChild(createProjectCommentCard(comment, { badgeText }));
+      });
   }
 
   const eligibleComments = analysis.eligibleGroups.reduce((n, group) => n + group.comments.length, 0);
@@ -1205,6 +1302,8 @@ function renderProjectCommentAnalysis(analysis) {
   document.getElementById('pcCommentCount').textContent = String(eligibleComments);
   document.getElementById('pcProtectedCount').textContent = String(protectedComments);
   document.getElementById('pcUnlinkedCount').textContent = String(analysis.unlinkedComments.length);
+  document.getElementById('pcUnlinkedCandidateCount').textContent = String(analysis.unlinkedCandidates.length);
+  document.getElementById('pcUnlinkedKeptCount').textContent = String(analysis.unlinkedKeptComments.length);
 
   const hasRows = analysis.eligibleGroups.length || analysis.protectedGroups.length || analysis.unlinkedComments.length;
   document.getElementById('pcPreviewSection').style.display = hasRows ? 'block' : 'none';
@@ -1216,8 +1315,8 @@ function renderProjectCommentAnalysis(analysis) {
       '개 · 삭제 금지 댓글 ' + protectedComments + '건';
   }
   if (analysis.unlinkedComments.length) {
-    message += ' · 견적과 연결되지 않아 보관하는 댓글 ' +
-      analysis.unlinkedComments.length + '건';
+    message += ' · 미연결 댓글 ' + analysis.unlinkedComments.length + '건: 개별 정리 후보 ' +
+      analysis.unlinkedCandidates.length + '건 · 업무 기록 보존 ' + analysis.unlinkedKeptComments.length + '건';
   }
   setPcStatus(message, eligibleComments ? 'warning' : 'ready');
 }
@@ -1236,6 +1335,8 @@ async function scanProjectComments() {
   document.getElementById('pcCommentCount').textContent = '—';
   document.getElementById('pcProtectedCount').textContent = '—';
   document.getElementById('pcUnlinkedCount').textContent = '—';
+  document.getElementById('pcUnlinkedCandidateCount').textContent = '—';
+  document.getElementById('pcUnlinkedKeptCount').textContent = '—';
   document.getElementById('pcPreviewSection').style.display = 'none';
   setPcStatus('프로젝트 상태와 댓글 본문을 확인하고 있습니다…', 'scanning');
   pcAnalysis = null;
@@ -1250,6 +1351,72 @@ async function scanProjectComments() {
   } finally {
     btn.disabled = false;
     btn.textContent = '댓글 검사';
+  }
+}
+
+async function deleteSingleUnlinkedComment(commentId, button) {
+  if (!pcAnalysis) return;
+  const scannedComment = pcAnalysis.unlinkedCandidates.find(comment => String(comment.id) === commentId);
+  if (!scannedComment) return;
+
+  const classification = scannedComment.cleanupClassification;
+  const author = scannedComment.user_name || '작성자 미기록';
+  const body = String(scannedComment.comment || '(댓글 내용 없음)');
+  const preview = body.length > 700 ? body.slice(0, 700) + '…' : body;
+  const confirmed = confirm(
+    '견적과 연결되지 않은 정리 후보 1건만 삭제합니다.\n\n분류: ' + classification.label +
+    '\n작성자: ' + author +
+    '\n이메일: ' + (scannedComment.user_email || '기록 없음') +
+    '\n작성일: ' + formatProjectCommentDate(scannedComment.created_at) +
+    '\n\n내용:\n' + preview +
+    '\n\n이 기록 1건만 영구 삭제하시겠습니까? 다른 댓글은 삭제하지 않습니다.'
+  );
+  if (!confirmed) return;
+
+  const scanBtn = document.getElementById('pcScanBtn');
+  button.disabled = true;
+  button.textContent = '삭제 확인 중…';
+  scanBtn.disabled = true;
+  setPcStatus('삭제 직전 견적·투표 연결 여부와 댓글 내용을 다시 확인하고 있습니다…', 'scanning');
+
+  try {
+    const fresh = await analyzeProjectComments();
+    const freshComment = fresh.unlinkedCandidates.find(comment => String(comment.id) === commentId);
+    const unchanged = freshComment &&
+      freshComment.cleanupClassification.type === classification.type &&
+      String(freshComment.comment || '') === String(scannedComment.comment || '') &&
+      String(freshComment.user_name || '') === String(scannedComment.user_name || '') &&
+      String(freshComment.user_email || '') === String(scannedComment.user_email || '') &&
+      String(freshComment.created_at || '') === String(scannedComment.created_at || '');
+
+    if (!unchanged) {
+      pcAnalysis = fresh;
+      renderProjectCommentAnalysis(fresh);
+      setPcStatus('기록 내용 또는 연결 상태가 변경되어 삭제하지 않았습니다. 새 검사 결과를 확인하세요.', 'warning');
+      return;
+    }
+
+    await deleteRowsByIds('project_comments', [freshComment], '미연결 프로젝트 댓글');
+    pcAnalysis = await analyzeProjectComments();
+    renderProjectCommentAnalysis(pcAnalysis);
+    setPcStatus('미연결 정리 후보 1건을 삭제했습니다. 다른 댓글과 업무 메모는 변경하지 않았습니다.', 'success');
+    showToast('미연결 기록 1건을 삭제했습니다.');
+  } catch (e) {
+    setPcStatus('미연결 댓글 삭제 중단: ' + e.message, 'error');
+    showToast('기록을 삭제하지 못했습니다.', true);
+    try {
+      pcAnalysis = await analyzeProjectComments();
+      renderProjectCommentAnalysis(pcAnalysis);
+    } catch (scanError) {
+      setPcStatus('삭제 중단 및 재검사 실패: ' + scanError.message, 'error');
+    }
+  } finally {
+    scanBtn.disabled = false;
+    scanBtn.textContent = '댓글 검사';
+    if (button.isConnected) {
+      button.disabled = false;
+      button.textContent = '이 기록 1건 삭제';
+    }
   }
 }
 
