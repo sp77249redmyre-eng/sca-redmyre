@@ -1063,81 +1063,6 @@ document.getElementById('pcDeleteBtn').addEventListener('click', async () => {
   }
 });
 
-// ─── QR ANALYTICS ────────────────────────────────────────────
-let qrCurrentDays = 0;
-
-async function loadQRAnalytics(days) {
-  qrCurrentDays = Number.isInteger(days) && days >= 0 ? days : 0;
-  let since;
-  if (qrCurrentDays === 0) {
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    since = midnight.toISOString();
-  } else {
-    since = new Date(Date.now() - qrCurrentDays * 24 * 60 * 60 * 1000).toISOString();
-  }
-
-  try {
-    const counts = { lift_entry: 0, lift_resident: 0, lift_visitor: 0 };
-    const pageSize = 500;
-    let offset = 0;
-    while (true) {
-      const { data, error } = await supabase
-        .from('qr_analytics')
-        .select('id,event_type')
-        .gte('created_at', since)
-        .order('id', { ascending: true })
-        .range(offset, offset + pageSize - 1);
-      if (error) throw error;
-      const rows = Array.isArray(data) ? data : [];
-      rows.forEach(row => {
-        if (Object.prototype.hasOwnProperty.call(counts, row.event_type)) counts[row.event_type]++;
-      });
-      if (rows.length < pageSize) break;
-      offset += rows.length;
-    }
-
-    document.getElementById('qrLiftEntry').textContent = counts.lift_entry.toLocaleString();
-    document.getElementById('qrLiftResident').textContent = counts.lift_resident.toLocaleString();
-    document.getElementById('qrLiftVisitor').textContent = counts.lift_visitor.toLocaleString();
-
-    const decided = counts.lift_resident + counts.lift_visitor;
-    const dropoff = Math.max(0, counts.lift_entry - decided);
-    const dropoffPct = counts.lift_entry > 0 ? Math.round((dropoff / counts.lift_entry) * 100) : 0;
-    const dropoffEl = document.getElementById('qrLiftDropoff');
-    if (dropoffEl) dropoffEl.textContent = dropoff > 0
-      ? dropoff.toLocaleString() + ' (' + dropoffPct + '%)' : '0';
-
-    const lastUpdateEl = document.getElementById('qrLastUpdate');
-    if (lastUpdateEl) {
-      lastUpdateEl.textContent = 'Last updated: ' +
-        new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' }) + ' · ' +
-        (qrCurrentDays === 0 ? 'Today' : 'Last ' + qrCurrentDays + ' days');
-    }
-  } catch (e) {
-    console.error('[QR analytics] Could not load the full result:', e);
-    ['qrLiftEntry', 'qrLiftResident', 'qrLiftVisitor', 'qrLiftDropoff'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = '—';
-    });
-    const lastUpdateEl = document.getElementById('qrLastUpdate');
-    if (lastUpdateEl) lastUpdateEl.textContent = 'Update failed — please refresh';
-  }
-}
-
-function setQRRangeActive(days) {
-  document.querySelectorAll('.qr-range-btn, .qr-range-btn-mini').forEach(btn => {
-    btn.classList.toggle('active', Number(btn.dataset.days) === Number(days));
-  });
-}
-document.querySelectorAll('.qr-range-btn, .qr-range-btn-mini').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const days = parseInt(btn.dataset.days, 10);
-    setQRRangeActive(days);
-    loadQRAnalytics(days);
-  });
-});
-
 // ─── AUDIT LOG CLEANUP ───────────────────────────────────────
 // ─── INIT ─────────────────────────────────────────────────────
 // ─── RECENT ERRORS (Audit Logs) ─────────────────────────────────
@@ -1754,7 +1679,6 @@ document.getElementById('refreshStatusBtn')?.addEventListener('click', async () 
 await Promise.all([
   loadDbSummary(),
   loadStorageBuckets(),
-  loadQRAnalytics(0),
   loadRecentErrors(),
 ]);
 refreshStatus(); // not awaited: a slow check must never block the rest of the page
