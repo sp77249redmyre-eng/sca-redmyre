@@ -443,6 +443,32 @@ function initNotification(supabase) {
     if (box) box.style.display = 'none';
   }
 
+  // 2026-12-08: a page can't navigate the browser straight to its own chrome://settings
+  // page (Chrome blocks that for security — confirmed: a page-created link to it simply
+  // does nothing when clicked). The next best thing: copy the exact settings URL so the
+  // person only has to paste it into the address bar themselves, no icon-hunting needed.
+  window.copyNotifSettingsLink = async function (btn) {
+    const url =
+      'chrome://settings/content/siteDetails?site=' +
+      encodeURIComponent(location.origin);
+
+    const label = document.getElementById('notifCopyLinkLabel');
+
+    try {
+      await navigator.clipboard.writeText(url);
+      if (label) {
+        label.textContent = 'Copied! Now paste it in your address bar ✓';
+        setTimeout(() => {
+          label.textContent = 'Copy settings link';
+        }, 4000);
+      }
+    } catch (e) {
+      if (label) {
+        label.textContent = 'Couldn\'t copy — long-press to copy: ' + url;
+      }
+    }
+  };
+
   // 2026-12-08: 토글이 localStorage(로컬 기억)만 보고 ON/OFF를 표시해서, 서버 상태
   // (profiles.push_enabled / 실제 구독 기록 존재 여부)랑 어긋나면 화면이 실제와 다르게
   // 보이는 문제가 있었음 — 페이지 열릴 때 서버 값으로 한 번 보정.
