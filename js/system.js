@@ -1157,7 +1157,12 @@ function createProjectCommentCard(comment, options = {}) {
 
   const body = document.createElement('div');
   body.className = 'cleanup-comment-body';
-  body.textContent = comment.comment || '(댓글 내용 없음)';
+  const rawComment = String(comment.comment || '(댓글 내용 없음)');
+  if (/<[a-z][\\s\\S]*>/i.test(rawComment) && typeof window.sanitizeNoteHtml === 'function') {
+    body.innerHTML = window.sanitizeNoteHtml(rawComment);
+  } else {
+    body.textContent = rawComment;
+  }
 
   content.append(meta, body);
   row.appendChild(content);
