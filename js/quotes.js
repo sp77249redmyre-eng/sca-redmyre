@@ -1132,7 +1132,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         const selectionHint = document.createElement('div');
         selectionHint.className = 'vendor-selection-hint';
         selectionHint.style.cssText = 'padding:8px 14px;background:#fff7ed;border:1.5px solid #fb923c;border-radius:8px;font-size:14px;font-weight:700;color:#7c2d12;display:inline-flex;align-items:center;gap:8px;letter-spacing:0.01em';
-        selectionHint.innerHTML = '👇 <span>Select a vendor on the quote card below to enable your vote.</span>';
+        selectionHint.innerHTML = '👉 <span>Select a vendor on the right to enable your vote.</span>';
         inlineActions.appendChild(selectionHint);
       }
 
