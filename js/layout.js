@@ -429,6 +429,20 @@ function initNotification(supabase) {
 
   updateNotifUI();
 
+  // 2026-12-08: 토스트는 몇 초만 떴다가 사라져서 못 보고 지나치기 쉬움(Jacob 지적:
+  // "그렇게 밑에 잠깐 떳다가 사라지면 누가 그걸 인지하니??"). 차단 상태 안내는
+  // 모달 안에 계속 떠있는 박스(components/sidebar.html #notifBlockedNotice)로 표시 —
+  // 사용자가 직접 ✕ 눌러 닫기 전까진 자동으로 안 사라짐.
+  function showNotifBlockedNotice() {
+    const box = document.getElementById('notifBlockedNotice');
+    if (box) box.style.display = 'block';
+  }
+
+  function hideNotifBlockedNotice() {
+    const box = document.getElementById('notifBlockedNotice');
+    if (box) box.style.display = 'none';
+  }
+
   // 2026-12-08: 토글이 localStorage(로컬 기억)만 보고 ON/OFF를 표시해서, 서버 상태
   // (profiles.push_enabled / 실제 구독 기록 존재 여부)랑 어긋나면 화면이 실제와 다르게
   // 보이는 문제가 있었음 — 페이지 열릴 때 서버 값으로 한 번 보정.
@@ -476,13 +490,7 @@ function initNotification(supabase) {
       }
 
       if (Notification.permission === 'denied') {
-        if (window.showToast) {
-          window.showToast(
-            'Notifications are blocked in your browser. Tap the lock/info icon next to the web address, turn Notifications to "Allow", then reload this page and try again.',
-            true,
-            8000
-          );
-        }
+        showNotifBlockedNotice();
         return;
       }
 
@@ -496,15 +504,13 @@ function initNotification(supabase) {
           'false'
         );
         updateNotifUI();
-        if (permission === 'denied' && window.showToast) {
-          window.showToast(
-            'Notifications were blocked. You can turn them back on from your browser\'s site settings any time.',
-            true,
-            8000
-          );
+        if (permission === 'denied') {
+          showNotifBlockedNotice();
         }
         return;
       }
+
+      hideNotifBlockedNotice();
 
       try {
         const reg =
