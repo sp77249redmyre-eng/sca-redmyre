@@ -351,7 +351,7 @@ function initCommonUtils() {
     }
   };
 
-  window.showToast = (msg, isError = false) => {
+  window.showToast = (msg, isError = false, durationMs = 3000) => {
     const t = document.getElementById('toast');
 
     if (!t) return;
@@ -362,9 +362,10 @@ function initCommonUtils() {
 
     t.style.display = 'block';
 
-    setTimeout(() => {
+    clearTimeout(t._scaHideTimer);
+    t._scaHideTimer = setTimeout(() => {
       t.style.display = 'none';
-    }, 3000);
+    }, durationMs);
   };
 }
 
@@ -459,6 +460,32 @@ function initNotification(supabase) {
 
   window.toggleNotification = async function () {
     if (!notifEnabled) {
+      // 2026-12-08: 브라우저 자체에서 알림이 이미 "차단"으로 저장돼 있으면
+      // requestPermission()이 다시 물어보지도 않고 조용히 거절만 해서, 토글을
+      // 눌러도 아무 설명 없이 그대로 꺼진 채로 남는 문제가 있었음(Jacob 지적:
+      // "나야 그렇다 치고 일반 입주자들은 어떻게 하라고?"). 차단 상태면 먼저
+      // 명확한 안내 토스트를 보여주고 끝냄.
+      if (typeof Notification === 'undefined') {
+        if (window.showToast) {
+          window.showToast(
+            'This browser doesn\'t support notifications.',
+            true
+          );
+        }
+        return;
+      }
+
+      if (Notification.permission === 'denied') {
+        if (window.showToast) {
+          window.showToast(
+            'Notifications are blocked in your browser. Tap the lock/info icon next to the web address, turn Notifications to "Allow", then reload this page and try again.',
+            true,
+            8000
+          );
+        }
+        return;
+      }
+
       const permission =
         await Notification.requestPermission();
 
@@ -469,6 +496,13 @@ function initNotification(supabase) {
           'false'
         );
         updateNotifUI();
+        if (permission === 'denied' && window.showToast) {
+          window.showToast(
+            'Notifications were blocked. You can turn them back on from your browser\'s site settings any time.',
+            true,
+            8000
+          );
+        }
         return;
       }
 
