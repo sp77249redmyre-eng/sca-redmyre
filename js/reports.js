@@ -11,6 +11,7 @@ const CAT_COLORS = { 'HVAC':'#d97706','Fire':'#dc2626','Electrical':'#ca8a04','S
 const CAT_BG = { 'HVAC':'#fef3c7','Fire':'#fee2e2','Electrical':'#fefce8','Security':'#ede9fe','Plumbing':'#ecfeff','Lift':'#dcfce7','General':'#dbeafe','Legal':'#fce7f3', };
 
 const fmt = n => '$'+Number(n||0).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+function escJs(s) { return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 
 function parseQuoteCategory(q) {
 try { if (q.comment) { const c=typeof q.comment==='string'?JSON.parse(q.comment):q.comment; if (c?.category) return c.category; } } catch {}
@@ -211,11 +212,12 @@ const filesHtml = nFiles ? `<div class="files attachment-grid">${files.map(f=>{
 const ext=fileExt(f);
 const badgeClass=ext==='PDF'?'pdf':['DOC','DOCX'].includes(ext)?'word':['XLS','XLSX'].includes(ext)?'xls':['JPG','JPEG','PNG','GIF','WEBP','SVG'].includes(ext)?'img':'file';
 const sizeLabel=f.size?Math.round(Number(f.size)/1024).toLocaleString('en-AU')+' KB':'';
+const ejp=escJs(f.path),ejn=escJs(f.name),ejt=escJs(f.type);
 return `
-<div class="attachment-card report-attachment" onclick="openFileViewer('${f.path}','${f.name}','${f.type}');event.stopPropagation()">
+<div class="attachment-card report-attachment" onclick="openFileViewer('${ejp}','${ejn}','${ejt}');event.stopPropagation()">
 <span class="attachment-badge attachment-badge-${badgeClass}">${badgeClass==='word'?'WORD':badgeClass==='xls'?'XLS':badgeClass==='img'?'IMG':badgeClass==='file'?'FILE':'PDF'}</span>
 <span class="attachment-info"><span class="attachment-name">${f.name}</span><span class="attachment-size">${sizeLabel}</span></span>
-<span class="attachment-actions"><span class="attachment-open">OPEN ↗</span>${role==='admin'?`<button class="attachment-delete" onclick="deleteFile('${q.id}','${f.path}','${f.name}');event.stopPropagation()">Delete</button>`:''}</span>
+<span class="attachment-actions"><span class="attachment-open">OPEN ↗</span>${role==='admin'?`<button class="attachment-delete" onclick="deleteFile('${q.id}','${ejp}','${ejn}');event.stopPropagation()">Delete</button>`:''}</span>
 </div>`;
 }).join('')}</div>`
 : '<div class="nofile">No files attached</div>';
@@ -294,8 +296,8 @@ const html = files.filter(f => !erDeletedPaths.includes(f.path)).map(f => `
 <div class="er-file">
 <div class="ty ${fileTypeClass(f)}">${fileExt(f)}</div>
 <div class="fi"><div class="n">${f.name}</div><div class="z">${f.size ? Math.round(f.size/1024).toLocaleString('en-AU')+' KB' : ''}</div></div>
-<button class="fbtn" onclick="openFileViewer('${f.path}','${f.name}','${f.type}')">View</button>
-<button class="fbtn d" onclick="erRemoveExisting('${f.path}')">Remove</button>
+<button class="fbtn" onclick="openFileViewer('${escJs(f.path)}','${escJs(f.name)}','${escJs(f.type)}')">View</button>
+<button class="fbtn d" onclick="erRemoveExisting('${escJs(f.path)}')">Remove</button>
 </div>`).join('');
 el.innerHTML = html || '<div class="nofile">No files attached</div>';
 }

@@ -37,6 +37,7 @@ function escHtml(s) {
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
+function escJs(s) { return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 function fmtDate(d) {
   if (!d) return '—';
   const dt = new Date(d);
@@ -1171,7 +1172,7 @@ window.openDetailModal = function(reportId) {
   const atts = Array.isArray(r.attachments) ? r.attachments : [];
   const attHtml = atts.length ? atts.map(a => {
     const icon = (a.type || '').startsWith('image/') ? tablerIcon('🖼️') : (a.type === 'application/pdf' ? tablerIcon('📄') : tablerIcon('📎'));
-    return `<a class="sr-attach-item" href="#" onclick="openFileViewer('${escHtml(a.path)}','${escHtml(a.name)}','${escHtml(a.type || '')}');return false;">
+    return `<a class="sr-attach-item" href="#" onclick="openFileViewer('${escJs(a.path)}','${escJs(a.name)}','${escJs(a.type || '')}');return false;">
       <span class="sr-attach-icon">${icon}</span>
       <span class="sr-attach-name">${escHtml(a.name)}</span>
       <span class="sr-attach-size">${fmtSize(a.size || 0)}</span>
