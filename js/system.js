@@ -145,6 +145,62 @@ async function listAllFiles(bucket, prefix, depth = 0) {
   return results;
 }
 
+const STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024; // Supabase Free plan: 1 GB.
+
+function renderStorageQuotaSummary(usedBytes, failedBuckets) {
+  const usagePercent = (usedBytes / STORAGE_QUOTA_BYTES) * 100;
+  const remainingBytes = Math.max(0, STORAGE_QUOTA_BYTES - usedBytes);
+  const isComplete = failedBuckets === 0;
+  const status = !isComplete
+    ? { label: '확인 필요', tone: 'unknown' }
+    : usagePercent >= 90
+      ? { label: '용량 경고', tone: 'danger' }
+      : usagePercent >= 70
+        ? { label: '사용량 주의', tone: 'warning' }
+        : { label: '정상', tone: 'normal' };
+  const shownPercent = isComplete ? usagePercent.toFixed(1) + '%' : '—';
+  const progressPercent = isComplete ? Math.min(100, Math.max(0, usagePercent)) : 0;
+  const usedLabel = formatSize(usedBytes);
+  const remainingLabel = isComplete ? formatSize(remainingBytes) : '확인 불가';
+
+  return `
+    <div class="storage-capacity storage-capacity-${status.tone}">
+      <div class="storage-capacity-head">
+        <div class="storage-capacity-title">STORAGE CAPACITY</div>
+        <span class="storage-capacity-status">${status.label}</span>
+      </div>
+      <div class="storage-capacity-stats">
+        <div class="storage-capacity-stat">
+          <span>사용량</span>
+          <strong>${usedLabel}</strong>
+        </div>
+        <div class="storage-capacity-stat">
+          <span>전체 용량</span>
+          <strong>${formatSize(STORAGE_QUOTA_BYTES)}</strong>
+        </div>
+        <div class="storage-capacity-stat">
+          <span>남은 용량</span>
+          <strong>${remainingLabel}</strong>
+        </div>
+        <div class="storage-capacity-stat">
+          <span>사용률</span>
+          <strong>${shownPercent}</strong>
+        </div>
+      </div>
+      <div class="storage-capacity-track" role="progressbar"
+        aria-label="Storage quota usage"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="${isComplete ? Math.min(100, Math.max(0, usagePercent)).toFixed(1) : 0}">
+        <div class="storage-capacity-fill" style="width:${progressPercent.toFixed(2)}%"></div>
+      </div>
+      <div class="storage-capacity-note">${isComplete
+        ? 'Supabase Free 요금제 기본 Storage 한도 · 70%부터 주의 · 90%부터 경고'
+        : '일부 버킷을 읽지 못했습니다. 전체 사용량과 사용률은 모든 버킷 검사에 성공해야 정확합니다.'}</div>
+    </div>
+  `;
+}
+
 async function loadStorageBuckets() {
   const el = document.getElementById('storageBucketsContent');
   if (!el) return;
@@ -165,21 +221,25 @@ async function loadStorageBuckets() {
     }
   }
 
-  window.__storageSummary = { files: grandFiles, bytes: grandBytes, failed: bucketData.filter(b => b.files === '—').length, at: new Date() };
+  const failedBuckets = bucketData.filter(b => b.files === '—').length;
+  window.__storageSummary = { files: grandFiles, bytes: grandBytes, failed: failedBuckets, at: new Date() };
   if (typeof checkStorageTile === 'function') checkStorageTile();
   el.innerHTML = `
-    ${bucketData.map(b => `
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--border);font-size:14px">
-        <div>
-          <div style="font-weight:600;color:var(--text)">📦 ${b.name}</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">${typeof b.files === 'number' ? b.files.toLocaleString() + ' files' : '—'}</div>
+    ${renderStorageQuotaSummary(grandBytes, failedBuckets)}
+    <div class="storage-bucket-list">
+      ${bucketData.map(b => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--border);font-size:14px">
+          <div>
+            <div style="font-weight:600;color:var(--text)">📦 ${b.name}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px">${typeof b.files === 'number' ? b.files.toLocaleString() + ' files' : '—'}</div>
+          </div>
+          <span style="font-weight:700;color:var(--text);font-family:monospace">${typeof b.files === 'number' ? formatSize(b.bytes) : '—'}</span>
         </div>
-        <span style="font-weight:700;color:var(--text);font-family:monospace">${formatSize(b.bytes)}</span>
+      `).join('')}
+      <div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:6px;border-top:1px solid var(--border);font-size:14px">
+        <span style="color:var(--muted);font-weight:600">Total · ${grandFiles.toLocaleString()} files</span>
+        <span style="color:var(--text);font-weight:700;font-family:monospace">${formatSize(grandBytes)}</span>
       </div>
-    `).join('')}
-    <div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:6px;border-top:1px solid var(--border);font-size:14px">
-      <span style="color:var(--muted);font-weight:600">Total · ${grandFiles.toLocaleString()} files</span>
-      <span style="color:var(--text);font-weight:700;font-family:monospace">${formatSize(grandBytes)}</span>
     </div>
   `;
 }
