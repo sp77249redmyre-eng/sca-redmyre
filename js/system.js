@@ -1029,9 +1029,13 @@ let pcAnalysis = null;
 async function analyzeProjectComments() {
   const quotes = await loadAllQuoteRowsForCleanup();
   const groups = makeQuoteProjectGroups(quotes);
-  const allComments = await loadAllTableRowsForCleanup('project_comments', 'id,project_id,created_at');
+  const allComments = await loadAllTableRowsForCleanup(
+    'project_comments',
+    'id,project_id,user_name,user_email,comment,created_at'
+  );
   const groupMap = new Map(groups.map(group => [group.projectId, group]));
   const commentsByProject = new Map();
+
   allComments.forEach(comment => {
     const key = String(comment.project_id || '');
     if (!commentsByProject.has(key)) commentsByProject.set(key, []);
@@ -1048,67 +1052,173 @@ async function analyzeProjectComments() {
     if (closed) eligibleGroups.push(item);
     else protectedGroups.push(item);
   }
+
   const linkedProjectIds = new Set(groupMap.keys());
-  const unlinkedComments = allComments.filter(comment => !linkedProjectIds.has(String(comment.project_id || '')));
+  const unlinkedComments = allComments.filter(comment =>
+    !linkedProjectIds.has(String(comment.project_id || ''))
+  );
+
   return { eligibleGroups, protectedGroups, unlinkedComments, totalComments: allComments.length };
+}
+
+function formatProjectCommentDate(value) {
+  if (!value) return '작성일 기록 없음';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '작성일 확인 불가';
+  return date.toLocaleString('en-AU', {
+    timeZone: 'Australia/Sydney',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function createProjectCommentCard(comment, options = {}) {
+  const { allowDelete = false, projectId = '', projectName = '' } = options;
+  const row = document.createElement('div');
+  row.className = 'cleanup-comment-item' + (allowDelete ? ' cleanup-comment-review' : ' cleanup-comment-kept');
+
+  const content = document.createElement('div');
+  content.className = 'cleanup-comment-content';
+
+  const meta = document.createElement('div');
+  meta.className = 'cleanup-comment-meta';
+  const author = comment.user_name || '작성자 미기록';
+  const email = comment.user_email ? ' · ' + comment.user_email : '';
+  meta.textContent = '작성자: ' + author + email + ' · 작성일: ' + formatProjectCommentDate(comment.created_at);
+
+  const body = document.createElement('div');
+  body.className = 'cleanup-comment-body';
+  body.textContent = comment.comment || '(댓글 내용 없음)';
+
+  content.append(meta, body);
+  row.appendChild(content);
+
+  if (allowDelete) {
+    const action = document.createElement('div');
+    action.className = 'cleanup-comment-action';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cleanup-delete-btn';
+    button.textContent = '이 댓글 1건 삭제';
+    button.addEventListener('click', () =>
+      deleteSingleProjectComment(projectId, String(comment.id), button)
+    );
+    action.appendChild(button);
+    row.appendChild(action);
+  } else {
+    const kept = document.createElement('span');
+    kept.className = 'cleanup-badge cleanup-badge-danger';
+    kept.textContent = '삭제 버튼 없음 · 보존';
+    row.appendChild(kept);
+  }
+
+  return row;
 }
 
 function renderProjectCommentAnalysis(analysis) {
   const list = document.getElementById('pcPreviewList');
   list.replaceChildren();
+
+  const addHeading = (label, tone, count) => {
+    const heading = document.createElement('div');
+    heading.className = 'cleanup-list-heading ' + tone;
+    heading.textContent = label + ' (' + count + '건)';
+    list.appendChild(heading);
+  };
+
   analysis.eligibleGroups.forEach(group => {
-    const row = document.createElement('div');
-    row.className = 'preview-item';
+    const project = document.createElement('div');
+    project.className = 'cleanup-comment-project';
+
     const title = document.createElement('div');
-    title.className = 'preview-item-val';
-    title.textContent = group.title;
-    const reviewBadge = document.createElement('span');
-    reviewBadge.className = 'cleanup-badge cleanup-badge-warning';
-    reviewBadge.textContent = '삭제 전 댓글 내용 확인 필요';
-    title.appendChild(reviewBadge);
+    title.className = 'cleanup-comment-project-title';
+    const name = document.createElement('span');
+    name.className = 'preview-item-val';
+    name.textContent = group.title;
+    const badge = document.createElement('span');
+    badge.className = 'cleanup-badge cleanup-badge-warning';
+    badge.textContent = '댓글별 검토 · 개별 삭제';
+    title.append(name, badge);
+
     const detail = document.createElement('div');
-    detail.className = 'preview-item-row';
-    detail.textContent = '견적 ' + group.quotes.length + '개 · 댓글 ' + group.comments.length + '개 · 프로젝트 종결';
-    row.append(title, detail);
-    list.appendChild(row);
+    detail.className = 'cleanup-comment-project-detail';
+    detail.textContent = '견적 ' + group.quotes.length + '개 · 댓글 ' +
+      group.comments.length + '건 · 프로젝트 종결';
+
+    project.append(title, detail);
+    [...group.comments]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .forEach(comment => {
+        project.appendChild(createProjectCommentCard(comment, {
+          allowDelete: true,
+          projectId: group.projectId,
+          projectName: group.title
+        }));
+      });
+    list.appendChild(project);
   });
+
   analysis.protectedGroups.forEach(group => {
-    const row = document.createElement('div');
-    row.className = 'preview-item';
+    const project = document.createElement('div');
+    project.className = 'cleanup-comment-project cleanup-comment-project-protected';
+
     const title = document.createElement('div');
-    title.className = 'preview-item-val';
-    title.textContent = group.title;
-    const protectedBadge = document.createElement('span');
-    protectedBadge.className = 'cleanup-badge cleanup-badge-danger';
-    protectedBadge.textContent = '삭제 금지 · 프로젝트 보호';
-    title.appendChild(protectedBadge);
+    title.className = 'cleanup-comment-project-title';
+    const name = document.createElement('span');
+    name.className = 'preview-item-val';
+    name.textContent = group.title;
+    const badge = document.createElement('span');
+    badge.className = 'cleanup-badge cleanup-badge-danger';
+    badge.textContent = '삭제 금지 · 프로젝트 보호';
+    title.append(name, badge);
+
+    const states = [...new Set(group.quotes.map(q =>
+      cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS) +
+      (q.work_status ? ' / ' + cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS) : '')
+    ))];
     const detail = document.createElement('div');
-    detail.className = 'preview-item-row';
-    const states = [...new Set(group.quotes.map(q => {
-      return (CLEANUP_QUOTE_STATUS_LABELS[String(q.status || '').toLowerCase()] || String(q.status || '상태 미상')) + (q.work_status ? ' / ' + (CLEANUP_WORK_STATUS_LABELS[String(q.work_status).toLowerCase()] || q.work_status) : '');
-    }))];
-    detail.textContent = '보호 중인 댓글 ' + group.comments.length + '개 · 견적 상태: ' + states.join(', ');
-    row.append(title, detail);
-    list.appendChild(row);
+    detail.className = 'cleanup-comment-project-detail';
+    detail.textContent = '보호 중인 댓글 ' + group.comments.length +
+      '건 · 견적 상태: ' + states.join(', ');
+
+    project.append(title, detail);
+    [...group.comments]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .forEach(comment => project.appendChild(createProjectCommentCard(comment)));
+    list.appendChild(project);
   });
+
+  if (analysis.unlinkedComments.length) {
+    addHeading('견적과 연결되지 않아 보관하는 댓글', 'cleanup-heading-danger', analysis.unlinkedComments.length);
+    [...analysis.unlinkedComments]
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .forEach(comment => list.appendChild(createProjectCommentCard(comment)));
+  }
 
   const eligibleComments = analysis.eligibleGroups.reduce((n, group) => n + group.comments.length, 0);
   const protectedComments = analysis.protectedGroups.reduce((n, group) => n + group.comments.length, 0);
+
   document.getElementById('pcCount').textContent = String(analysis.eligibleGroups.length);
   document.getElementById('pcCommentCount').textContent = String(eligibleComments);
-  const section = document.getElementById('pcPreviewSection');
-  section.style.display = (analysis.eligibleGroups.length || analysis.protectedGroups.length) ? 'block' : 'none';
+  document.getElementById('pcProtectedCount').textContent = String(protectedComments);
+  document.getElementById('pcUnlinkedCount').textContent = String(analysis.unlinkedComments.length);
 
-  const deleteBtn = document.getElementById('pcDeleteBtn');
-  deleteBtn.disabled = true;
-  deleteBtn.setAttribute('aria-disabled', 'true');
-  deleteBtn.style.opacity = '0.45';
-  deleteBtn.style.cursor = 'not-allowed';
-  deleteBtn.title = '댓글 본문을 확인하는 기능을 추가한 뒤 사용할 수 있습니다.';
+  const hasRows = analysis.eligibleGroups.length || analysis.protectedGroups.length || analysis.unlinkedComments.length;
+  document.getElementById('pcPreviewSection').style.display = hasRows ? 'block' : 'none';
 
-  let message = '종결된 프로젝트 ' + analysis.eligibleGroups.length + '개 · 프로젝트 상태 기준 통과 댓글 ' + eligibleComments + '개(내용 확인 필요)';
-  if (analysis.protectedGroups.length) message += ' · 진행 중/미종결 프로젝트 ' + analysis.protectedGroups.length + '개 · 보호된 댓글 ' + protectedComments + '개';
-  if (analysis.unlinkedComments.length) message += ' · 견적과 연결되지 않아 보관 중인 댓글 ' + analysis.unlinkedComments.length + '개(별도 조치 불필요)';
+  let message = '종결된 프로젝트 ' + analysis.eligibleGroups.length +
+    '개 · 개별 확인 및 삭제 가능한 댓글 ' + eligibleComments + '건';
+  if (analysis.protectedGroups.length) {
+    message += ' · 진행 중/미종결 프로젝트 ' + analysis.protectedGroups.length +
+      '개 · 삭제 금지 댓글 ' + protectedComments + '건';
+  }
+  if (analysis.unlinkedComments.length) {
+    message += ' · 견적과 연결되지 않아 보관하는 댓글 ' +
+      analysis.unlinkedComments.length + '건';
+  }
   setPcStatus(message, eligibleComments ? 'warning' : 'ready');
 }
 
@@ -1118,32 +1228,24 @@ function setPcStatus(text, type) {
   box.className = 'status-box ' + (type || 'ready');
 }
 
-function getPcSnapshotKey(analysis) {
-  return JSON.stringify(analysis.eligibleGroups.map(group => ({
-    projectId: group.projectId,
-    quoteIds: group.quotes.map(q => String(q.id)).sort(),
-    commentIds: group.comments.map(c => String(c.id)).sort()
-  })).sort((a, b) => a.projectId.localeCompare(b.projectId)));
-}
-
 async function scanProjectComments() {
   const btn = document.getElementById('pcScanBtn');
   btn.disabled = true;
   btn.textContent = '검사 중…';
-  const deleteBtn = document.getElementById('pcDeleteBtn');
-  deleteBtn.disabled = true;
-  deleteBtn.setAttribute('aria-disabled', 'true');
   document.getElementById('pcCount').textContent = '—';
   document.getElementById('pcCommentCount').textContent = '—';
+  document.getElementById('pcProtectedCount').textContent = '—';
+  document.getElementById('pcUnlinkedCount').textContent = '—';
   document.getElementById('pcPreviewSection').style.display = 'none';
-  setPcStatus('프로젝트 상태와 댓글 연결 정보를 확인하고 있습니다…', 'scanning');
+  setPcStatus('프로젝트 상태와 댓글 본문을 확인하고 있습니다…', 'scanning');
   pcAnalysis = null;
+
   try {
     pcAnalysis = await analyzeProjectComments();
     renderProjectCommentAnalysis(pcAnalysis);
   } catch (e) {
     pcAnalysis = null;
-    setPcStatus('검사 실패 — 삭제할 수 없습니다: ' + e.message, 'error');
+    setPcStatus('검사 실패 — 댓글을 삭제할 수 없습니다: ' + e.message, 'error');
     showToast('댓글 검사에 실패했습니다. 삭제된 댓글은 없습니다.', true);
   } finally {
     btn.disabled = false;
@@ -1151,50 +1253,79 @@ async function scanProjectComments() {
   }
 }
 
-document.getElementById('pcScanBtn').addEventListener('click', scanProjectComments);
+async function deleteSingleProjectComment(projectId, commentId, button) {
+  if (!pcAnalysis) return;
 
-document.getElementById('pcDeleteBtn').addEventListener('click', async () => {
-  if (!pcAnalysis || !pcAnalysis.eligibleGroups.length) return;
-  const expectedKey = getPcSnapshotKey(pcAnalysis);
-  const projectCount = pcAnalysis.eligibleGroups.length;
-  const commentIds = pcAnalysis.eligibleGroups.flatMap(group => group.comments.map(comment => String(comment.id)));
-  if (!confirm('종결된 프로젝트 ' + projectCount + '개에서 댓글 ' + commentIds.length + '개를 영구 삭제하시겠습니까?\n\n진행 중이거나 보류 중인 프로젝트의 댓글과 견적에 연결되지 않은 댓글은 보존됩니다. 이 작업은 되돌릴 수 없습니다.')) return;
-  const btn = document.getElementById('pcDeleteBtn');
+  const scannedGroup = pcAnalysis.eligibleGroups.find(group =>
+    group.projectId === projectId && group.comments.some(comment => String(comment.id) === commentId)
+  );
+  if (!scannedGroup) return;
+
+  const scannedComment = scannedGroup.comments.find(comment => String(comment.id) === commentId);
+  if (!scannedComment) return;
+
+  const author = scannedComment.user_name || '작성자 미기록';
+  const body = String(scannedComment.comment || '(댓글 내용 없음)');
+  const preview = body.length > 700 ? body.slice(0, 700) + '…' : body;
+  const confirmed = confirm(
+    '댓글 한 건만 삭제합니다.\n\n프로젝트: ' + scannedGroup.title +
+    '\n작성자: ' + author +
+    '\n작성일: ' + formatProjectCommentDate(scannedComment.created_at) +
+    '\n\n댓글 내용:\n' + preview +
+    '\n\n이 댓글 1건을 영구 삭제하시겠습니까? 다른 댓글은 삭제하지 않습니다.'
+  );
+  if (!confirmed) return;
+
   const scanBtn = document.getElementById('pcScanBtn');
-  btn.disabled = true;
+  button.disabled = true;
+  button.textContent = '삭제 확인 중…';
   scanBtn.disabled = true;
-  setPcStatus('삭제 직전 프로젝트 상태와 댓글 목록을 다시 확인하고 있습니다…', 'scanning');
+  setPcStatus('삭제 직전 이 댓글과 프로젝트 상태를 다시 확인하고 있습니다…', 'scanning');
+
   try {
     const fresh = await analyzeProjectComments();
-    if (getPcSnapshotKey(fresh) !== expectedKey) {
+    const freshGroup = fresh.eligibleGroups.find(group => group.projectId === projectId);
+    const freshComment = freshGroup &&
+      freshGroup.comments.find(comment => String(comment.id) === commentId);
+
+    const unchanged = freshComment &&
+      String(freshComment.comment || '') === String(scannedComment.comment || '') &&
+      String(freshComment.user_name || '') === String(scannedComment.user_name || '') &&
+      String(freshComment.created_at || '') === String(scannedComment.created_at || '');
+
+    if (!unchanged) {
       pcAnalysis = fresh;
       renderProjectCommentAnalysis(fresh);
-      setPcStatus('검사 후 프로젝트 또는 댓글 목록이 변경되었습니다. 삭제하지 않았습니다. 새 목록을 확인하세요.', 'warning');
+      setPcStatus('댓글 내용 또는 프로젝트 상태가 변경되어 삭제하지 않았습니다. 새 검사 결과를 확인하세요.', 'warning');
       return;
     }
-    const commentRows = fresh.eligibleGroups.flatMap(group => group.comments);
-    await deleteRowsByIds('project_comments', commentRows, '프로젝트 댓글');
+
+    await deleteRowsByIds('project_comments', [freshComment], '프로젝트 댓글');
+
     pcAnalysis = await analyzeProjectComments();
     renderProjectCommentAnalysis(pcAnalysis);
-    setPcStatus('정리 완료: 종결된 프로젝트 ' + projectCount + '개에서 댓글 ' + commentIds.length + '개를 삭제했습니다. 진행 중, 미종결 및 연결되지 않은 댓글은 보존했습니다.', 'success');
-    showToast('종결된 프로젝트의 댓글 정리가 완료되었습니다.');
+    setPcStatus(scannedGroup.title + ' 프로젝트의 댓글 1건을 삭제했습니다. 다른 댓글은 변경하지 않았습니다.', 'success');
+    showToast('댓글 1건을 삭제했습니다.');
   } catch (e) {
-    setPcStatus('삭제 중단: ' + e.message + '. 다시 검사하여 남은 댓글을 확인하세요.', 'error');
-    showToast('댓글 정리가 완료되지 않았습니다.', true);
+    setPcStatus('댓글 삭제 중단: ' + e.message + '. 다시 검사하여 현재 상태를 확인하세요.', 'error');
+    showToast('댓글을 삭제하지 못했습니다.', true);
     try {
       pcAnalysis = await analyzeProjectComments();
       renderProjectCommentAnalysis(pcAnalysis);
-      setPcStatus('삭제 중단: ' + e.message + '. 새로 검사한 댓글 목록을 확인한 뒤 다시 진행하세요.', 'error');
     } catch (scanError) {
-      setPcStatus('삭제 중단 및 재검사 실패: ' + scanError.message, 'error');
+      setPcStatus('댓글 삭제 중단 및 재검사 실패: ' + scanError.message, 'error');
     }
   } finally {
-    btn.disabled = true;
     scanBtn.disabled = false;
     scanBtn.textContent = '댓글 검사';
+    button.disabled = false;
+    if (button.isConnected) button.textContent = '이 댓글 1건 삭제';
   }
-});
+}
 
+document.getElementById('pcScanBtn').addEventListener('click', scanProjectComments);
+
+// ─── AUDIT LOG CLEANUP ───────────────────────────────────────
 // ─── AUDIT LOG CLEANUP ───────────────────────────────────────
 // ─── INIT ─────────────────────────────────────────────────────
 // ─── RECENT ERRORS (Audit Logs) ─────────────────────────────────
