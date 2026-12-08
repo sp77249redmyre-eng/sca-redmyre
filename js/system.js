@@ -358,18 +358,24 @@ async function analyzeQuoteOrphans() {
     if (!path || referencedPaths.has(path)) return;
     const folderId = path.split('/')[0];
     const ownerQuote = quoteById.get(folderId) || null;
+    const protectedFile = reason => ({
+      ...file,
+      path,
+      quote: ownerQuote,
+      protectedReason: reason
+    });
     if (ownerQuote && closedProjectById.get(quoteProjectKey(ownerQuote)) !== true) {
-      activeProjectProtected.push(file);
+      activeProjectProtected.push(protectedFile('진행 중이거나 보류 중인 견적이 있어 삭제가 차단되었습니다.'));
       return;
     }
     const rawDate = file.created_at || file.updated_at;
     const timestamp = rawDate ? new Date(rawDate).getTime() : NaN;
     if (!Number.isFinite(timestamp)) {
-      unknownDateProtected.push(file);
+      unknownDateProtected.push(protectedFile('업로드 날짜를 확인할 수 없어 삭제가 차단되었습니다.'));
       return;
     }
     if (now - timestamp < QUOTE_FILE_GRACE_MS) {
-      recentProtected.push(file);
+      recentProtected.push(protectedFile('업로드 후 24시간이 지나지 않아 삭제가 차단되었습니다.'));
       return;
     }
     candidates.push({
@@ -433,59 +439,138 @@ function formatOrphanSummary(analysis) {
 function renderOrphanPreview(analysis) {
   const list = document.getElementById('orphanList');
   list.replaceChildren();
-  analysis.candidates.forEach(file => {
-    const row = document.createElement('div');
-    row.className = 'orphan-file';
 
-    const path = document.createElement('div');
-    path.className = 'orphan-path';
-    path.textContent = getFilename(file.path);
-    path.title = file.path;
+  const addSectionHeading = (text, tone) => {
+    const heading = document.createElement('div');
+    heading.className = 'cleanup-list-heading ' + tone;
+    heading.textContent = text;
+    list.appendChild(heading);
+  };
 
-    const q = file.quote || {};
-    const hasQuote = !!file.quote;
-    const label = q.project_title || q.project || q.vendor || '연결된 견적 기록 없음';
+  if (analysis.candidates.length) {
+    addSectionHeading('개별 정리 조건을 통과한 파일 (' + analysis.candidates.length + '개)', 'cleanup-heading-success');
+    analysis.candidates.forEach(file => {
+      const row = document.createElement('div');
+      row.className = 'orphan-file cleanup-orphan-candidate';
 
-    const meta = document.createElement('div');
-    meta.className = 'orphan-meta';
-    meta.textContent = formatSize(file.size) + ' · ' + label;
+      const content = document.createElement('div');
+      content.className = 'orphan-content';
 
-    const details = document.createElement('div');
-    details.className = 'orphan-record-details';
-    const fields = [
-      ['견적 상태', hasQuote ? cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS) : '연결된 견적 없음'],
-      ['작업 상태', hasQuote ? cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS) : '해당 없음'],
-      ['완료일', hasQuote ? (q.completion_date || '기록 없음') : '해당 없음']
-    ];
-    fields.forEach(([labelText, valueText]) => {
-      const item = document.createElement('span');
-      item.className = 'orphan-record-detail';
-      const labelEl = document.createElement('strong');
-      labelEl.textContent = labelText + ': ';
-      const valueEl = document.createElement('span');
-      valueEl.textContent = String(valueText);
-      item.append(labelEl, valueEl);
-      details.appendChild(item);
+      const heading = document.createElement('div');
+      heading.className = 'orphan-heading';
+      const path = document.createElement('div');
+      path.className = 'orphan-path';
+      path.textContent = getFilename(file.path);
+      path.title = file.path;
+
+      const badge = document.createElement('span');
+      badge.className = 'cleanup-badge cleanup-badge-success';
+      badge.textContent = '시스템 조건 통과';
+
+      heading.append(path, badge);
+
+      const q = file.quote || {};
+      const hasQuote = !!file.quote;
+      const label = q.project_title || q.project || q.vendor || '연결된 견적 기록 없음';
+
+      const meta = document.createElement('div');
+      meta.className = 'orphan-meta';
+      meta.textContent = formatSize(file.size) + ' · ' + label;
+
+      const details = document.createElement('div');
+      details.className = 'orphan-record-details';
+      const fields = [
+        ['견적 상태', hasQuote ? cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS) : '연결된 견적 없음'],
+        ['작업 상태', hasQuote ? cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS) : '해당 없음'],
+        ['완료일', hasQuote ? (q.completion_date || '기록 없음') : '해당 없음']
+      ];
+      fields.forEach(([labelText, valueText]) => {
+        const item = document.createElement('span');
+        item.className = 'orphan-record-detail';
+        const labelEl = document.createElement('strong');
+        labelEl.textContent = labelText + ': ';
+        const valueEl = document.createElement('span');
+        valueEl.textContent = String(valueText);
+        item.append(labelEl, valueEl);
+        details.appendChild(item);
+      });
+
+      const caution = document.createElement('div');
+      caution.className = 'cleanup-inline-note cleanup-inline-note-warning';
+      caution.textContent = hasQuote
+        ? '자동 검사 조건은 통과했습니다. 삭제 전 실제 업무에 필요한 사진·견적 자료인지 확인하세요.'
+        : '연결된 견적을 찾지 못한 파일입니다. 파일의 용도를 확인한 뒤 삭제하세요.';
+
+      content.append(heading, meta, details, caution);
+
+      const actions = document.createElement('div');
+      actions.className = 'orphan-actions';
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'cleanup-delete-btn';
+      deleteButton.textContent = '이 파일 삭제';
+      deleteButton.addEventListener('click', () => deleteSingleOrphan(file.path, deleteButton));
+      actions.appendChild(deleteButton);
+
+      row.append(content, actions);
+      list.appendChild(row);
     });
+  }
 
-    const eligibility = document.createElement('div');
-    eligibility.className = 'orphan-eligibility';
-    eligibility.textContent = hasQuote
-      ? '자동 검사 통과: 견적 댓글에 첨부되지 않았고, 업로드 후 24시간이 지났으며, 프로젝트의 모든 견적이 종결 상태입니다. 실제 업무에 필요한 파일인지 확인한 뒤 삭제하세요.'
-      : '자동 검사 통과: 견적 댓글에 첨부되지 않았고, 업로드 후 24시간이 지났습니다. 연결된 견적을 찾지 못했으므로 파일의 용도를 먼저 확인하세요.';
+  const protectedFiles = [
+    ...analysis.activeProjectProtected,
+    ...analysis.recentProtected,
+    ...analysis.unknownDateProtected
+  ];
+  if (protectedFiles.length) {
+    addSectionHeading('삭제가 차단된 파일 (' + protectedFiles.length + '개)', 'cleanup-heading-danger');
+    protectedFiles.forEach(file => {
+      const row = document.createElement('div');
+      row.className = 'orphan-file cleanup-orphan-protected';
 
-    row.append(path, meta, details, eligibility);
-    list.appendChild(row);
-  });
+      const content = document.createElement('div');
+      content.className = 'orphan-content';
+
+      const heading = document.createElement('div');
+      heading.className = 'orphan-heading';
+      const path = document.createElement('div');
+      path.className = 'orphan-path';
+      path.textContent = getFilename(file.path);
+      path.title = file.path;
+
+      const badge = document.createElement('span');
+      badge.className = 'cleanup-badge cleanup-badge-danger';
+      badge.textContent = '삭제 차단 · 보호 중';
+      heading.append(path, badge);
+
+      const q = file.quote || {};
+      const label = q.project_title || q.project || q.vendor || '연결된 견적 기록 없음';
+      const meta = document.createElement('div');
+      meta.className = 'orphan-meta';
+      meta.textContent = formatSize(Number(file.metadata && file.metadata.size) || 0) + ' · ' + label;
+
+      const reason = document.createElement('div');
+      reason.className = 'cleanup-inline-note cleanup-inline-note-danger';
+      reason.textContent = file.protectedReason || '시스템 보호 조건에 해당합니다.';
+
+      content.append(heading, meta, reason);
+      row.appendChild(content);
+      // Deliberately no delete button for protected files.
+      list.appendChild(row);
+    });
+  }
+
+  if (!analysis.candidates.length && !protectedFiles.length) {
+    const empty = document.createElement('div');
+    empty.className = 'preview-empty';
+    empty.textContent = '미참조 파일이 없습니다.';
+    list.appendChild(empty);
+  }
 }
-
 async function scanOrphans() {
   const btn = document.getElementById('orphanScanBtn');
-  const deleteBtn = document.getElementById('orphanDeleteBtn');
   btn.disabled = true;
   btn.textContent = '검사 중…';
-  deleteBtn.style.display = 'none';
-  deleteBtn.disabled = true;
   setStatus('orphanStatus', '견적 첨부 파일과 DB 참조를 확인하고 있습니다…', 'loading');
   document.getElementById('orphanList').replaceChildren();
   document.getElementById('orphanCount').textContent = '—';
@@ -499,8 +584,6 @@ async function scanOrphans() {
     const message = formatOrphanSummary(analysis);
     if (orphanPaths.length) {
       setStatus('orphanStatus', message, 'warning');
-      deleteBtn.style.display = 'inline-flex';
-      deleteBtn.disabled = false;
     } else {
       setStatus('orphanStatus', '삭제 조건을 통과한 파일이 없습니다. ' + message,
         analysis.missingReferences.length ? 'warning' : 'success');
@@ -516,63 +599,49 @@ async function scanOrphans() {
   }
 }
 
-async function deleteOrphans() {
-  if (!orphanPaths.length) return;
-  const expectedPaths = [...orphanPaths].sort();
-  if (!confirm('자동 검사 조건을 통과한 미참조 파일 ' + expectedPaths.length + '개를 영구 삭제하시겠습니까?\n\n삭제되는 항목: Storage 파일만\n유지되는 항목: 견적 DB 기록\n\n파일의 업무상 보존 필요성을 직접 확인했는지 다시 확인하세요. 이 작업은 되돌릴 수 없습니다.')) return;
-  const btn = document.getElementById('orphanDeleteBtn');
-  btn.disabled = true;
-  setStatus('orphanStatus', '삭제 직전 파일 참조를 다시 확인하고 있습니다…', 'loading');
+async function deleteSingleOrphan(path, button) {
+  if (!path || !orphanPaths.includes(path)) return;
+  const filename = getFilename(path);
+  if (!confirm(
+    '다음 파일 1개만 영구 삭제합니다.\n\n' + filename +
+    '\n\n삭제 대상: Storage 파일 1개\n유지 대상: 견적 DB 기록\n\n이 파일이 업무상 더 이상 필요하지 않은지 확인하셨습니까? 이 작업은 되돌릴 수 없습니다.'
+  )) return;
+
+  button.disabled = true;
+  button.textContent = '삭제 확인 중…';
   try {
     const fresh = await analyzeQuoteOrphans();
-    const freshPaths = fresh.candidates.map(file => file.path).sort();
-    if (JSON.stringify(expectedPaths) !== JSON.stringify(freshPaths)) {
-      setStatus('orphanStatus', '검사 후 파일 또는 참조 목록이 변경되었습니다. 삭제하지 않았습니다. 다시 검사하세요.', 'warning');
+    const stillEligible = fresh.candidates.some(file => file.path === path);
+    if (!stillEligible) {
       await scanOrphans();
+      setStatus('orphanStatus', '파일 상태가 변경되어 삭제하지 않았습니다. 최신 검사 결과를 확인하세요.', 'warning');
       return;
     }
-    for (let i = 0; i < expectedPaths.length; i += 100) {
-      const batch = expectedPaths.slice(i, i + 100);
-      const { data: removed, error } = await supabase.storage.from('quotes').remove(batch);
-      if (error) throw new Error(error.message);
-      if (!Array.isArray(removed) || removed.length !== batch.length) {
-        throw new Error('Storage에서 요청한 ' + batch.length + '개 중 ' + ((removed || []).length) + '개만 삭제된 것으로 확인됐습니다.');
-      }
+
+    const { data: removed, error } = await supabase.storage.from('quotes').remove([path]);
+    if (error) throw new Error(error.message);
+    if (!Array.isArray(removed) || removed.length !== 1) {
+      throw new Error('Storage에서 파일 1개의 삭제를 확인하지 못했습니다.');
     }
+
     const after = await analyzeQuoteOrphans();
     orphanPaths = after.candidates.map(file => file.path);
+    document.getElementById('orphanCount').textContent = String(getOrphanCounts(after).total);
     renderOrphanPreview(after);
-    const afterCounts = getOrphanCounts(after);
-    document.getElementById('orphanCount').textContent = String(afterCounts.total);
-    if (orphanPaths.length) {
-      const message = '일부 정리 완료: 삭제 조건 통과 파일 ' + orphanPaths.length +
-        '개가 남아 있습니다. ' + formatOrphanSummary(after);
-      setStatus('orphanStatus', message, 'warning');
-      btn.disabled = false;
-    } else {
-      const message = '파일 정리가 완료되었습니다. 검사 통과 파일을 삭제했습니다. ' +
-        formatOrphanSummary(after);
-      setStatus('orphanStatus', message, after.missingReferences.length ? 'warning' : 'success');
-      btn.style.display = 'none';
-      showToast('미참조 파일 정리가 완료되었습니다.');
-      await loadStorageBuckets();
-    }
+    setStatus('orphanStatus', filename + ' 파일 1개를 삭제했습니다. ' + formatOrphanSummary(after),
+      after.missingReferences.length ? 'warning' : 'success');
+    showToast('파일 1개를 삭제했습니다.');
+    await loadStorageBuckets();
   } catch (e) {
-    setStatus('orphanStatus', '삭제 중단: ' + e.message + '. 다시 검사하여 남은 파일을 확인하세요.', 'error');
-    showToast('파일 삭제가 완료되지 않았습니다.', true);
-    try {
-      await scanOrphans();
-      setStatus('orphanStatus', '삭제 중단: ' + e.message + '. 다시 검사한 결과를 표시했습니다. 추가 삭제는 진행하지 않았습니다.', 'error');
-    } catch (scanError) {
-      setStatus('orphanStatus', '삭제 중단 및 재검사 실패: ' + scanError.message, 'error');
-      console.error(scanError);
-    }
+    setStatus('orphanStatus', '파일 삭제 중단: ' + e.message, 'error');
+    showToast('파일을 삭제하지 못했습니다.', true);
+    try { await scanOrphans(); } catch (scanError) { console.error(scanError); }
   } finally {
-    btn.disabled = false;
+    button.disabled = false;
+    button.textContent = '이 파일 삭제';
   }
 }
 document.getElementById('orphanScanBtn').addEventListener('click', scanOrphans);
-document.getElementById('orphanDeleteBtn').addEventListener('click', deleteOrphans);
 
 // ─── 7. JUNK PROJECTS & FILES CLEANUP ───────────────────────
 let junkAnalysis = null;
@@ -582,13 +651,6 @@ function setJunkStatus(text, type = 'ready') {
   if (!box) return;
   box.textContent = text;
   box.className = 'status-box ' + type;
-}
-function setDeleteBtn(enabled) {
-  const btn = document.getElementById('deleteBtn');
-  btn.disabled = !enabled;
-  btn.setAttribute('aria-disabled', String(!enabled));
-  btn.style.opacity = enabled ? '1' : '0.45';
-  btn.style.cursor = enabled ? 'pointer' : 'not-allowed';
 }
 
 async function analyzeJunkProjects() {
@@ -713,16 +775,23 @@ function renderJunkAnalysis(analysis) {
   list.replaceChildren();
   groups.forEach(group => {
     const row = document.createElement('div');
-    row.className = 'preview-item';
+    row.className = 'preview-item cleanup-project-item';
     const title = document.createElement('div');
     title.className = 'preview-item-row';
     const name = document.createElement('span');
     name.className = 'preview-item-val';
     name.textContent = group.title;
+
     const status = document.createElement('span');
-    status.textContent = group.displayState === 'PROTECTED' ? '— 보호됨' : (group.displayState === 'READY FOR REVIEW' ? '검사 통과 · 삭제 전 확인' : '혼합 상태 · 삭제 제외');
-    status.className = group.blocked ? 'badge-removed' : 'badge-declined';
+    status.className = 'cleanup-badge ' +
+      (group.displayState === 'READY FOR REVIEW' ? 'cleanup-badge-success' : 'cleanup-badge-danger');
+    status.textContent = group.displayState === 'PROTECTED'
+      ? '삭제 금지 · 관련 기록 보호'
+      : group.displayState === 'READY FOR REVIEW'
+        ? '정리 조건 통과 · 개별 삭제 가능'
+        : '삭제 금지 · 진행 중 견적 포함';
     title.append(name, status);
+
     const detail = document.createElement('div');
     detail.className = 'preview-item-row';
     detail.textContent = group.displayState === 'MIXED / KEPT'
@@ -731,39 +800,51 @@ function renderJunkAnalysis(analysis) {
         '개 · 투표 ' + group.votes.length + '개 · 프로젝트 댓글 ' + group.comments.length + '개' +
         (group.sharedFilePaths.length ? ' · 다른 견적과 연결된 파일 ' + group.sharedFilePaths.length + '개 보호' : '');
     row.append(title, detail);
+
     if (group.blocked) {
       const note = document.createElement('div');
-      note.style.cssText = 'font-size:11px;color:#f2c21a;margin-top:4px';
+      note.className = 'cleanup-inline-note cleanup-inline-note-danger';
       const reasons = [];
       if (group.legacyComments.length) reasons.push('기존 견적 댓글 ' + group.legacyComments.length + '개');
       if (group.votes.length) reasons.push('투표 기록 ' + group.votes.length + '개');
-      if (group.comments.length) reasons.push('프로젝트 댓글 ' + group.comments.length + '개 — 댓글 정리에서 먼저 검토 필요');
+      if (group.comments.length) reasons.push('프로젝트 댓글 ' + group.comments.length + '개');
       if (group.displayState === 'MIXED / KEPT') {
         const activeStates = [...new Set(group.quotes.filter(q => !isJunkQuoteRow(q)).map(q =>
-          (CLEANUP_QUOTE_STATUS_LABELS[String(q.status || '').toLowerCase()] || String(q.status || '상태 미상')) + (q.work_status ? ' / ' + (CLEANUP_WORK_STATUS_LABELS[String(q.work_status).toLowerCase()] || q.work_status) : '')
+          cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS) +
+          (q.work_status ? ' / ' + cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS) : '')
         ))];
         reasons.push('정리 대상이 아닌 견적 포함: ' + activeStates.join(', '));
       }
-      note.textContent = reasons.join(' · ') + ' — 프로젝트 전체를 보호합니다.';
+      note.textContent = reasons.length
+        ? reasons.join(' · ') + ' — 프로젝트 전체를 삭제할 수 없습니다.'
+        : '이 프로젝트는 현재 삭제 보호 조건에 해당합니다.';
       row.appendChild(note);
+    } else {
+      const action = document.createElement('div');
+      action.className = 'cleanup-project-actions';
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'cleanup-delete-btn';
+      deleteButton.textContent = '이 프로젝트 삭제';
+      deleteButton.addEventListener('click', () => deleteSingleJunkProject(group.projectId, deleteButton));
+      action.appendChild(deleteButton);
+      row.appendChild(action);
     }
     list.appendChild(row);
   });
   section.style.display = groups.length ? 'block' : 'none';
 
-  setDeleteBtn(analysis.deletableGroups.length > 0);
   if (!groups.length && !analysis.partialGroups.length) {
     setJunkStatus('삭제 조건을 통과한 프로젝트가 없습니다. 보류 및 보관된 견적은 정리 대상이 아닙니다. 삭제할 항목이 없습니다.', 'success');
   } else {
-    let message = '삭제 조건 통과 프로젝트 ' + analysis.deletableGroups.length + '개(삭제 전 확인 필요) · 견적 ' + quoteCount +
+    let message = '삭제 조건 통과 프로젝트 ' + analysis.deletableGroups.length + '개(프로젝트별 확인 후 삭제 가능) · 견적 ' + quoteCount +
       '개 · 파일 ' + fileCount + '개 · 투표 ' + voteCount + '개 · 프로젝트 댓글 ' + commentCount + '개';
     if (analysis.protectedGroups.length) message += ' · 관련 기록이 있어 보호 중인 프로젝트 ' + analysis.protectedGroups.length + '개';
     if (analysis.partialGroups.length) message += ' · 진행 중인 견적이 포함되어 보존하는 혼합 프로젝트 ' + analysis.partialGroups.length + '개';
-    message += ' · 보류 및 보관된 견적은 정리하거나 삭제하지 않습니다.';
+    message += ' · 보류 및 보관된 견적은 삭제하지 않습니다.';
     setJunkStatus(message, analysis.deletableGroups.length ? 'warning' : 'ready');
   }
 }
-
 function getJunkSnapshotKey(analysis) {
   const rows = analysis.deletableGroups.map(group => ({
     projectId: group.projectId,
@@ -814,7 +895,6 @@ document.getElementById('scanBtn').addEventListener('click', async () => {
   const scanBtn = document.getElementById('scanBtn');
   scanBtn.disabled = true;
   scanBtn.textContent = '검사 중…';
-  setDeleteBtn(false);
   document.getElementById('fileCount').textContent = '—';
   document.getElementById('junkProjectCount').textContent = '—';
   document.getElementById('junkFileCount').textContent = '—';
@@ -836,77 +916,80 @@ document.getElementById('scanBtn').addEventListener('click', async () => {
   }
 });
 
-document.getElementById('deleteBtn').addEventListener('click', async () => {
-  if (!junkAnalysis || !junkAnalysis.deletableGroups.length) return;
-  const expectedKey = getJunkSnapshotKey(junkAnalysis);
-  const groupCount = junkAnalysis.deletableGroups.length;
-  const quoteCount = junkAnalysis.deletableGroups.reduce((n, g) => n + g.quotes.length, 0);
-  const fileCount = junkAnalysis.deletableGroups.reduce((n, g) => n + g.filePaths.length, 0);
-  const voteCount = junkAnalysis.deletableGroups.reduce((n, g) => n + g.votes.length, 0);
-  const commentCount = junkAnalysis.deletableGroups.reduce((n, g) => n + g.comments.length, 0);
-  if (!confirm('정리 조건을 통과한 프로젝트 ' + groupCount + '개를 영구 삭제하시겠습니까?\n견적 ' + quoteCount + '개와 첨부 파일 ' + fileCount + '개가 삭제됩니다.\n\n진행 중인 견적, 투표, 프로젝트 댓글 또는 기존 견적 댓글이 있는 프로젝트는 보호됩니다. 이 작업은 되돌릴 수 없습니다.')) return;
+async function deleteSingleJunkProject(projectId, button) {
+  if (!junkAnalysis) return;
+  const scannedGroup = junkAnalysis.deletableGroups.find(group => group.projectId === projectId);
+  if (!scannedGroup) return;
 
-  const deleteBtn = document.getElementById('deleteBtn');
+  const quoteCount = scannedGroup.quotes.length;
+  const fileCount = scannedGroup.filePaths.length;
+  const projectName = scannedGroup.title;
+  if (!confirm(
+    '다음 프로젝트 1개만 영구 삭제합니다.\n\n' + projectName +
+    '\n견적 ' + quoteCount + '개\n첨부 파일 ' + fileCount + '개\n\n투표나 댓글 기록이 있거나 진행 중인 견적이 있는 프로젝트는 삭제할 수 없습니다. 이 프로젝트를 삭제하시겠습니까?'
+  )) return;
+
   const scanBtn = document.getElementById('scanBtn');
-  deleteBtn.disabled = true;
+  button.disabled = true;
+  button.textContent = '삭제 확인 중…';
   scanBtn.disabled = true;
-  setJunkStatus('삭제 직전 프로젝트와 파일 참조를 다시 확인하고 있습니다…', 'loading');
-  let deletedProjects = 0;
+  setJunkStatus('삭제 직전 프로젝트와 관련 기록을 다시 확인하고 있습니다…', 'loading');
+
   try {
     const fresh = await analyzeJunkProjects();
-    if (getJunkSnapshotKey(fresh) !== expectedKey) {
+    const freshGroup = fresh.deletableGroups.find(group => group.projectId === projectId);
+    const unchanged = freshGroup &&
+      JSON.stringify({
+        quoteIds: freshGroup.quotes.map(q => String(q.id)).sort(),
+        filePaths: freshGroup.filePaths.slice().sort(),
+        voteIds: freshGroup.votes.map(v => String(v.id)).sort(),
+        commentIds: freshGroup.comments.map(c => String(c.id)).sort()
+      }) === JSON.stringify({
+        quoteIds: scannedGroup.quotes.map(q => String(q.id)).sort(),
+        filePaths: scannedGroup.filePaths.slice().sort(),
+        voteIds: scannedGroup.votes.map(v => String(v.id)).sort(),
+        commentIds: scannedGroup.comments.map(c => String(c.id)).sort()
+      });
+    if (!unchanged) {
       junkAnalysis = fresh;
       renderJunkAnalysis(fresh);
-      setJunkStatus('검사 후 프로젝트, 투표, 댓글 또는 파일 목록이 변경되었습니다. 삭제하지 않았습니다. 새 목록을 확인하세요.', 'warning');
+      setJunkStatus('검사 후 프로젝트 또는 관련 기록이 변경되었습니다. 삭제하지 않았습니다. 새 검사 결과를 확인하세요.', 'warning');
       return;
     }
 
-    for (const group of fresh.deletableGroups) {
-      const projectName = group.title;
-      setJunkStatus(projectName + ' 프로젝트를 삭제하고 있습니다…', 'loading');
-      await deleteRowsByIds('quotes', group.quotes, '견적');
-      for (let i = 0; i < group.filePaths.length; i += 100) {
-        const batch = group.filePaths.slice(i, i + 100);
-        const { data: removed, error } = await supabase.storage.from('quotes').remove(batch);
-        if (error) throw new Error(projectName + ' 프로젝트의 견적 파일 정리 실패: ' + error.message);
-        if (!Array.isArray(removed) || removed.length !== batch.length) {
-          throw new Error(projectName + ' 프로젝트의 파일 삭제 미완료: Storage에서 요청한 ' + batch.length + '개 중 ' +
-            ((removed || []).length) + '개만 삭제된 것으로 확인됐습니다.');
-        }
+    await deleteRowsByIds('quotes', freshGroup.quotes, '견적');
+    for (let i = 0; i < freshGroup.filePaths.length; i += 100) {
+      const batch = freshGroup.filePaths.slice(i, i + 100);
+      const { data: removed, error } = await supabase.storage.from('quotes').remove(batch);
+      if (error) throw new Error('첨부 파일 삭제 실패: ' + error.message);
+      if (!Array.isArray(removed) || removed.length !== batch.length) {
+        throw new Error('Storage에서 요청한 파일 ' + batch.length + '개 중 ' + ((removed || []).length) + '개만 삭제된 것으로 확인됐습니다.');
       }
-      deletedProjects++;
     }
 
-    if (deletedProjects) {
-      try { localStorage.setItem('bms_system_junk_last_cleanup', new Date().toISOString()); } catch (e) {}
-      document.getElementById('lastCleanup').textContent =
-        '마지막 정리 기록(이 브라우저): ' + new Date().toLocaleString('en-AU');
-    }
+    try { localStorage.setItem('bms_system_junk_last_cleanup', new Date().toISOString()); } catch (e) {}
+    document.getElementById('lastCleanup').textContent =
+      '마지막 정리 기록(이 브라우저): ' + new Date().toLocaleString('en-AU');
     await loadStorageBuckets();
     junkAnalysis = await analyzeJunkProjects();
     renderJunkAnalysis(junkAnalysis);
-    if (!junkAnalysis.deletableGroups.length) {
-      setJunkStatus('정리 완료: 프로젝트 ' + deletedProjects + '개를 삭제했습니다. 남은 첨부 파일이 있는지 미참조 파일 검사를 실행하세요.', 'success');
-    } else {
-      setJunkStatus('일부 정리 완료: 프로젝트 ' + deletedProjects + '개를 삭제했습니다. 나머지 항목을 확인하세요.', 'warning');
-    }
-    showToast('불필요한 견적 프로젝트 정리가 완료되었습니다.');
+    setJunkStatus('정리 완료: ' + projectName + ' 프로젝트 1개를 삭제했습니다.', 'success');
+    showToast('프로젝트 1개를 삭제했습니다.');
   } catch (e) {
-    setJunkStatus('정리 중단: ' + e.message + '. 앞서 일부 프로젝트가 삭제되었을 수 있습니다. 다시 검사한 뒤 진행하세요.', 'error');
-    showToast('정리가 완료되지 않았습니다. 다시 검사하여 남은 기록을 확인하세요.', true);
+    setJunkStatus('프로젝트 삭제 중단: ' + e.message + '. 다시 검사하여 현재 상태를 확인하세요.', 'error');
+    showToast('프로젝트 삭제가 완료되지 않았습니다.', true);
     try {
       junkAnalysis = await analyzeJunkProjects();
       renderJunkAnalysis(junkAnalysis);
-      setJunkStatus('정리 중단: ' + e.message + '. 새로 검사한 결과를 확인한 뒤 다시 진행하세요.', 'error');
     } catch (scanError) {
-      setJunkStatus('정리 중단 및 재검사 실패: ' + scanError.message, 'error');
+      setJunkStatus('삭제 중단 및 재검사 실패: ' + scanError.message, 'error');
     }
   } finally {
-    deleteBtn.disabled = !junkAnalysis || !junkAnalysis.deletableGroups.length;
+    button.disabled = false;
+    button.textContent = '이 프로젝트 삭제';
     scanBtn.disabled = false;
-    scanBtn.textContent = '프로젝트 검사';
   }
-});
+}
 
 // ─── PROJECT COMMENTS CLEANUP ──────────────────────────────────
 let pcAnalysis = null;
@@ -947,6 +1030,10 @@ function renderProjectCommentAnalysis(analysis) {
     const title = document.createElement('div');
     title.className = 'preview-item-val';
     title.textContent = group.title;
+    const reviewBadge = document.createElement('span');
+    reviewBadge.className = 'cleanup-badge cleanup-badge-warning';
+    reviewBadge.textContent = '삭제 전 댓글 내용 확인 필요';
+    title.appendChild(reviewBadge);
     const detail = document.createElement('div');
     detail.className = 'preview-item-row';
     detail.textContent = '견적 ' + group.quotes.length + '개 · 댓글 ' + group.comments.length + '개 · 프로젝트 종결';
@@ -958,7 +1045,11 @@ function renderProjectCommentAnalysis(analysis) {
     row.className = 'preview-item';
     const title = document.createElement('div');
     title.className = 'preview-item-val';
-    title.textContent = group.title + ' — 보호 중';
+    title.textContent = group.title;
+    const protectedBadge = document.createElement('span');
+    protectedBadge.className = 'cleanup-badge cleanup-badge-danger';
+    protectedBadge.textContent = '삭제 금지 · 프로젝트 보호';
+    title.appendChild(protectedBadge);
     const detail = document.createElement('div');
     detail.className = 'preview-item-row';
     const states = [...new Set(group.quotes.map(q => {
