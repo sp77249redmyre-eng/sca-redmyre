@@ -233,7 +233,8 @@ function workCard(w) {
         : ['jpg','jpeg','png','gif','webp','svg'].includes(ext) ? 'IMG' : 'FILE';
       const badgeClass = fileBadge.toLowerCase();
       const sizeLabel = f.size ? Math.round(Number(f.size)/1024).toLocaleString('en-AU') + ' KB' : '';
-      filesHtml += `<div class="attachment-card work-attachment" onclick="openFileViewer('${f.path}','${f.name}','${f.type}');event.stopPropagation();">
+      const escJs = s => String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+      filesHtml += `<div class="attachment-card work-attachment" onclick="openFileViewer('${escJs(f.path)}','${escJs(f.name)}','${escJs(f.type)}');event.stopPropagation();">
         <span class="attachment-badge attachment-badge-${badgeClass}">${fileBadge}</span>
         <span class="attachment-info"><span class="attachment-name">${f.name}</span><span class="attachment-size">${sizeLabel}</span></span>
         <span class="attachment-open">OPEN ↗</span>
