@@ -660,10 +660,19 @@ async function analyzeJunkProjects() {
   const partialGroups = groups.filter(group =>
     group.quotes.some(isJunkQuoteRow) && !group.quotes.every(isJunkQuoteRow)
   );
+
+  // Show projects that were previously omitted: they contain no Junk quote,
+  // but at least one quote is still active, on hold, or otherwise not closed.
+  // These groups are display-only and never enter the deletion candidate set.
+  const ongoingGroups = groups.filter(group =>
+    !group.quotes.some(isJunkQuoteRow) &&
+    group.quotes.some(quote => !isClosedProjectQuote(quote))
+  );
+
   if (!junkGroups.length) {
     return {
       allQuotes: quotes, candidates: [], deletableGroups: [], protectedGroups: [],
-      partialGroups, files: [], votes: [], comments: [], legacyComments: []
+      partialGroups, ongoingGroups, files: [], votes: [], comments: [], legacyComments: []
     };
   }
 
@@ -739,26 +748,11 @@ async function analyzeJunkProjects() {
 
   return {
     allQuotes: quotes, candidates: junkGroups, deletableGroups: candidates,
-    protectedGroups, partialGroups, storageFiles, votes, comments, legacyComments
+    protectedGroups, partialGroups, ongoingGroups, storageFiles, votes, comments, legacyComments
   };
 }
 
 function renderJunkAnalysis(analysis) {
-  const groups = [
-    ...analysis.deletableGroups.map(group => ({ ...group, displayState: 'READY FOR REVIEW' })),
-    ...analysis.protectedGroups.map(group => ({ ...group, displayState: 'PROTECTED' })),
-    ...analysis.partialGroups.map(group => ({
-      ...group,
-      title: quoteDisplayName(group),
-      filePaths: [],
-      sharedFilePaths: [],
-      votes: [],
-      comments: [],
-      legacyComments: [],
-      blocked: true,
-      displayState: 'MIXED / KEPT'
-    }))
-  ];
   const quoteCount = analysis.deletableGroups.reduce((n, g) => n + g.quotes.length, 0);
   const fileCount = analysis.deletableGroups.reduce((n, g) => n + g.filePaths.length, 0);
   const voteCount = analysis.deletableGroups.reduce((n, g) => n + g.votes.length, 0);
@@ -769,57 +763,70 @@ function renderJunkAnalysis(analysis) {
   document.getElementById('junkFileCount').textContent = String(fileCount);
   document.getElementById('junkVoteCount').textContent = String(voteCount);
   document.getElementById('junkCommentCount').textContent = String(commentCount);
+  document.getElementById('ongoingProjectCount').textContent = String(analysis.ongoingGroups.length);
 
   const section = document.getElementById('previewSection');
   const list = document.getElementById('previewList');
   list.replaceChildren();
-  groups.forEach(group => {
+
+  const addHeading = (label, tone, count) => {
+    const heading = document.createElement('div');
+    heading.className = 'cleanup-list-heading ' + tone;
+    heading.textContent = label + ' (' + count + '개)';
+    list.appendChild(heading);
+  };
+
+  const getQuoteStateSummary = quotes => [...new Set(quotes.map(q => {
+    const quoteStatus = cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS);
+    const workStatus = q.work_status
+      ? cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS)
+      : '작업 상태 미기록';
+    const completion = q.completion_date ? '완료일 ' + q.completion_date : '완료일 미기록';
+    return quoteStatus + ' / ' + workStatus + ' / ' + completion;
+  }))];
+
+  const renderProjectRow = (group, displayState) => {
     const row = document.createElement('div');
     row.className = 'preview-item cleanup-project-item';
+
     const title = document.createElement('div');
     title.className = 'preview-item-row';
     const name = document.createElement('span');
     name.className = 'preview-item-val';
-    name.textContent = group.title;
+    name.textContent = group.title || quoteDisplayName(group);
 
     const status = document.createElement('span');
     status.className = 'cleanup-badge ' +
-      (group.displayState === 'READY FOR REVIEW' ? 'cleanup-badge-success' : 'cleanup-badge-danger');
-    status.textContent = group.displayState === 'PROTECTED'
-      ? '삭제 금지 · 관련 기록 보호'
-      : group.displayState === 'READY FOR REVIEW'
-        ? '정리 조건 통과 · 개별 삭제 가능'
-        : '삭제 금지 · 진행 중 견적 포함';
+      (displayState === 'READY' ? 'cleanup-badge-success' :
+        displayState === 'REVIEW' ? 'cleanup-badge-warning' : 'cleanup-badge-danger');
+
+    if (displayState === 'READY') {
+      status.textContent = '정리 조건 통과 · 프로젝트별 확인 가능';
+    } else if (displayState === 'MIXED') {
+      status.textContent = '삭제 금지 · 혼합 프로젝트';
+    } else if (displayState === 'BLOCKED') {
+      status.textContent = '삭제 금지 · 관련 기록 보호';
+    } else {
+      status.textContent = '삭제 금지 · 진행/보류/미종결 견적';
+    }
     title.append(name, status);
 
     const detail = document.createElement('div');
     detail.className = 'preview-item-row';
-    detail.textContent = group.displayState === 'MIXED / KEPT'
-      ? '견적 ' + group.quotes.length + '개 · 진행 중이거나 정리 대상이 아닌 견적이 함께 있어 프로젝트 전체를 보존합니다.'
-      : '견적 ' + group.quotes.length + '개 · 파일 ' + group.filePaths.length +
-        '개 · 투표 ' + group.votes.length + '개 · 프로젝트 댓글 ' + group.comments.length + '개' +
-        (group.sharedFilePaths.length ? ' · 다른 견적과 연결된 파일 ' + group.sharedFilePaths.length + '개 보호' : '');
+
+    if (displayState === 'ONGOING') {
+      const states = getQuoteStateSummary(group.quotes);
+      detail.textContent = '견적 ' + group.quotes.length + '개 · 현재 견적 상태: ' + states.join(' | ');
+    } else if (displayState === 'MIXED') {
+      detail.textContent = '견적 ' + group.quotes.length + '개 · 정리 대상 견적과 진행 중 또는 정리 대상이 아닌 견적이 함께 있습니다.';
+    } else {
+      detail.textContent = '견적 ' + group.quotes.length + '개 · 파일 ' + (group.filePaths || []).length +
+        '개 · 투표 ' + (group.votes || []).length + '개 · 프로젝트 댓글 ' + (group.comments || []).length + '개' +
+        ((group.sharedFilePaths || []).length ? ' · 다른 견적과 연결된 파일 ' + group.sharedFilePaths.length + '개 보호' : '');
+    }
     row.append(title, detail);
 
-    if (group.blocked) {
-      const note = document.createElement('div');
-      note.className = 'cleanup-inline-note cleanup-inline-note-danger';
-      const reasons = [];
-      if (group.legacyComments.length) reasons.push('기존 견적 댓글 ' + group.legacyComments.length + '개');
-      if (group.votes.length) reasons.push('투표 기록 ' + group.votes.length + '개');
-      if (group.comments.length) reasons.push('프로젝트 댓글 ' + group.comments.length + '개');
-      if (group.displayState === 'MIXED / KEPT') {
-        const activeStates = [...new Set(group.quotes.filter(q => !isJunkQuoteRow(q)).map(q =>
-          cleanupDisplayStatus(q.status, CLEANUP_QUOTE_STATUS_LABELS) +
-          (q.work_status ? ' / ' + cleanupDisplayStatus(q.work_status, CLEANUP_WORK_STATUS_LABELS) : '')
-        ))];
-        reasons.push('정리 대상이 아닌 견적 포함: ' + activeStates.join(', '));
-      }
-      note.textContent = reasons.length
-        ? reasons.join(' · ') + ' — 프로젝트 전체를 삭제할 수 없습니다.'
-        : '이 프로젝트는 현재 삭제 보호 조건에 해당합니다.';
-      row.appendChild(note);
-    } else {
+    if (displayState === 'READY') {
       const action = document.createElement('div');
       action.className = 'cleanup-project-actions';
       const deleteButton = document.createElement('button');
@@ -829,19 +836,61 @@ function renderJunkAnalysis(analysis) {
       deleteButton.addEventListener('click', () => deleteSingleJunkProject(group.projectId, deleteButton));
       action.appendChild(deleteButton);
       row.appendChild(action);
-    }
-    list.appendChild(row);
-  });
-  section.style.display = groups.length ? 'block' : 'none';
+    } else {
+      const note = document.createElement('div');
+      note.className = 'cleanup-inline-note cleanup-inline-note-danger';
 
-  if (!groups.length && !analysis.partialGroups.length) {
-    setJunkStatus('삭제 조건을 통과한 프로젝트가 없습니다. 보류 및 보관된 견적은 정리 대상이 아닙니다. 삭제할 항목이 없습니다.', 'success');
+      if (displayState === 'ONGOING') {
+        note.textContent = '이 프로젝트에는 불필요한 견적만 있는 것이 아닙니다. 진행 중·보류 또는 미종결 견적이 있어 Junk 정리 대상에서 제외됩니다. 삭제 버튼을 제공하지 않습니다.';
+      } else if (displayState === 'MIXED') {
+        const activeStates = getQuoteStateSummary(group.quotes.filter(q => !isJunkQuoteRow(q)));
+        note.textContent = '정리 대상이 아닌 견적: ' + activeStates.join(' | ') +
+          ' — 안전을 위해 프로젝트 전체를 보존하며 삭제 버튼을 제공하지 않습니다.';
+      } else {
+        const reasons = [];
+        if (group.legacyComments.length) reasons.push('기존 견적 댓글 ' + group.legacyComments.length + '개');
+        if (group.votes.length) reasons.push('투표 기록 ' + group.votes.length + '개');
+        if (group.comments.length) reasons.push('프로젝트 댓글 ' + group.comments.length + '개');
+        note.textContent = (reasons.length ? reasons.join(' · ') : '관련 기록 존재') +
+          ' — 보호 조건에 해당하므로 삭제 버튼을 제공하지 않습니다.';
+      }
+      row.appendChild(note);
+    }
+
+    list.appendChild(row);
+  };
+
+  if (analysis.deletableGroups.length) {
+    addHeading('정리 조건을 통과한 프로젝트', 'cleanup-heading-success', analysis.deletableGroups.length);
+    analysis.deletableGroups.forEach(group => renderProjectRow(group, 'READY'));
+  }
+  if (analysis.protectedGroups.length) {
+    addHeading('관련 기록이 있어 삭제할 수 없는 프로젝트', 'cleanup-heading-danger', analysis.protectedGroups.length);
+    analysis.protectedGroups.forEach(group => renderProjectRow(group, 'BLOCKED'));
+  }
+  if (analysis.partialGroups.length) {
+    addHeading('정리 대상과 진행 중 견적이 섞인 프로젝트', 'cleanup-heading-danger', analysis.partialGroups.length);
+    analysis.partialGroups.forEach(group => renderProjectRow(group, 'MIXED'));
+  }
+  if (analysis.ongoingGroups.length) {
+    addHeading('진행 중·보류·미종결 프로젝트 (삭제 대상 아님)', 'cleanup-heading-danger', analysis.ongoingGroups.length);
+    analysis.ongoingGroups.forEach(group => renderProjectRow(group, 'ONGOING'));
+  }
+
+  const hasRows = analysis.deletableGroups.length || analysis.protectedGroups.length ||
+    analysis.partialGroups.length || analysis.ongoingGroups.length;
+  section.style.display = hasRows ? 'block' : 'none';
+
+  if (!hasRows) {
+    setJunkStatus('삭제 조건을 통과한 프로젝트가 없습니다. 진행 중·보류·미종결 프로젝트도 없습니다. 삭제할 항목이 없습니다.', 'success');
   } else {
-    let message = '삭제 조건 통과 프로젝트 ' + analysis.deletableGroups.length + '개(프로젝트별 확인 후 삭제 가능) · 견적 ' + quoteCount +
+    let message = '정리 조건 통과 프로젝트 ' + analysis.deletableGroups.length +
+      '개(프로젝트별 확인 후 삭제 가능) · 견적 ' + quoteCount +
       '개 · 파일 ' + fileCount + '개 · 투표 ' + voteCount + '개 · 프로젝트 댓글 ' + commentCount + '개';
-    if (analysis.protectedGroups.length) message += ' · 관련 기록이 있어 보호 중인 프로젝트 ' + analysis.protectedGroups.length + '개';
-    if (analysis.partialGroups.length) message += ' · 진행 중인 견적이 포함되어 보존하는 혼합 프로젝트 ' + analysis.partialGroups.length + '개';
-    message += ' · 보류 및 보관된 견적은 삭제하지 않습니다.';
+    if (analysis.protectedGroups.length) message += ' · 관련 기록으로 보호 중 ' + analysis.protectedGroups.length + '개';
+    if (analysis.partialGroups.length) message += ' · 혼합 프로젝트(삭제 금지) ' + analysis.partialGroups.length + '개';
+    if (analysis.ongoingGroups.length) message += ' · 진행/보류/미종결 프로젝트(삭제 금지) ' + analysis.ongoingGroups.length + '개';
+    message += ' · 보류 및 보관된 견적은 정리하거나 삭제하지 않습니다.';
     setJunkStatus(message, analysis.deletableGroups.length ? 'warning' : 'ready');
   }
 }
@@ -882,6 +931,7 @@ document.getElementById('scanBtn').addEventListener('click', async () => {
   document.getElementById('junkFileCount').textContent = '—';
   document.getElementById('junkVoteCount').textContent = '—';
   document.getElementById('junkCommentCount').textContent = '—';
+  document.getElementById('ongoingProjectCount').textContent = '—';
   document.getElementById('previewSection').style.display = 'none';
   setJunkStatus('정리 목록을 만들기 전에 각 프로젝트의 모든 견적을 확인하고 있습니다…', 'loading');
   junkAnalysis = null;
