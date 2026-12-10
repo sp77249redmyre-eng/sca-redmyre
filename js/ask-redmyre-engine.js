@@ -151,6 +151,26 @@ export function splitQuestions(text) {
   return { parts: parts.slice(0, 3), extra: Math.max(0, parts.length - 3) };
 }
 
+/* ── Small talk (greetings, thanks, "what can you do"). Short messages only. ── */
+export function smallTalk(text) {
+  const s = String(text || '').normalize('NFKC').toLowerCase().replace(/[’']/g, '')
+    .replace(/[!.?~^,ㅎㅋ:)\s]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (!s || s.split(' ').length > 6) return null;
+  const t = s.replace(/ (mate|guys|team|everyone|all)$/, '');
+  if (/^((hi|hello|hey|hiya|howdy|yo)( there| redmyre| ask redmyre)?|good (morning|afternoon|evening|day)|gday|안녕|안녕하세요|하이|ㅎㅇ|반가워요|반갑습니다|좋은 아침)$/.test(t)) return 'greet';
+  if (/^((thanks|thank you|thank u|thx|ty|cheers|ta)( so much| very much| a lot| heaps)?|감사|감사해요|감사합니다|고마워|고마워요|고맙습니다|땡큐)$/.test(t)) return 'thanks';
+  if (/^(bye|goodbye|bye bye|see you|see ya|안녕히 계세요|잘 있어요|수고하세요|수고하셨습니다)$/.test(t)) return 'bye';
+  if (/^(ok|okay|alright|got it|great|good|cool|nice|perfect|네|넵|예|알겠어요|알겠습니다|좋아요|오케이|확인했어요)$/.test(t)) return 'ok';
+  if (/^(what can you do|what do you do|what can i ask( you)?|who are you|what are you|are you a (bot|robot)|how does this work|how do i use this|뭐 할 수 있어요|뭘 할 수 있어요|누구세요|넌 누구야|뭐 물어볼 수 있어요|어떻게 써요)$/.test(t)) return 'what';
+  return null;
+}
+
+/* Weak match that is still worth offering as "did you mean" buttons. */
+export const SUGGEST_MIN = 0.25;
+export function nearMiss(results) {
+  return (results || []).filter(r => r.score >= SUGGEST_MIN);
+}
+
 /* ── Intent index ── */
 export function buildIndex(kb) {
   const df = new Map();

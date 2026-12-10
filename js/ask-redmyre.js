@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -32,12 +32,16 @@ const T = {
     sub: 'Questions about Redmyre House. Answers come from BMS pages and notices.',
     scope: 'I can help with: A/C, Parking, Lift, Announcements, Requests, Emergency contacts, Using the BMS',
     placeholder: 'Type your question (English or 한국어)',
+    placeholderEn: 'Type your question',
     ask: 'Ask',
     foot: 'Do not type passwords, card numbers or personal details. Chats are not saved. They stay on this screen only until you refresh or leave the page.',
     hello: 'Hello. Ask me about Redmyre House. I answer from BMS pages and notices only. I cannot make requests or change anything for you.',
     chips: ['Visitor parking', 'A/C too cold', 'Latest notices', 'My requests', 'Lift', 'Emergency contacts'],
     noinfo: 'I could not find this in the approved BMS information. Please ask Building Management with a Request.',
     mean: 'Did you mean one of these?',
+    st: { greet: 'Hello. How can I help you today? Tap a topic below or type your question.', thanks: 'You are welcome. Ask me anytime.', bye: 'Goodbye. Have a good day.', ok: 'Anything else? Tap a topic below or type your question.' },
+    notFound: 'I do not have an answer for that yet. Try one of these topics, or send a Request and Building Management will reply.',
+    related: 'Related notices:',
     oos: 'I can only answer questions about Redmyre House and the BMS.',
     clarify: 'Could you tell me a little more? For example, which lift, which request, or which page.',
     helpIntro: 'You can ask me about:',
@@ -76,6 +80,9 @@ const T = {
     chips: ['방문객 주차', '에어컨 추워요', '최근 공지', '내 요청', '리프트', '비상 연락처'],
     noinfo: '현재 승인된 BMS 자료에서 이 내용을 찾지 못했습니다. Request로 건물관리팀에 문의해 주세요.',
     mean: '혹시 이 질문인가요?',
+    st: { greet: '안녕하세요. 무엇을 도와드릴까요? 아래 주제를 누르거나 질문을 입력해 주세요.', thanks: '천만에요. 언제든 물어보세요.', bye: '안녕히 가세요. 좋은 하루 보내세요.', ok: '더 궁금한 것이 있으세요? 아래 주제를 누르거나 질문을 입력해 주세요.' },
+    notFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보시거나, Request를 보내 주시면 건물관리팀이 답변해 드립니다.',
+    related: '관련 공지:',
     oos: 'Redmyre House와 BMS에 관한 질문만 답할 수 있습니다.',
     clarify: '조금 더 자세히 알려주세요. 예를 들어 어느 리프트인지, 어떤 요청인지, 어느 페이지인지요.',
     helpIntro: '이런 것을 물어볼 수 있습니다:',
@@ -176,7 +183,10 @@ const WATER = {
 };
 
 /* ── State (memory only) ── */
-let lang = (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+// Residents use English. The EN / 한국어 switch is shown to Building Management (admin) only.
+// A question typed in Korean is still understood and answered in Korean.
+const showLangSwitch = role === 'admin';
+let lang = showLangSwitch && (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
 let kb = null, index = null;
 let allowedPages = null;
 let permFailed = false;
@@ -351,7 +361,8 @@ async function renderIntent(it, part, L) {
         addHTML('ar-a', `<p>${esc(t.pageNo(PAGE_NAME[mainPage] || mainPage))} ${esc(t.askBM)}</p>` + linkButtons((it.links || []).slice(1), L));
         return;
       }
-      addHTML('ar-a', `<p>${esc(textOf(it, L))}</p>` + linkButtons(it.links, L) + srcLine(it.src, L, false));
+      const box = addHTML('ar-a', `<p>${esc(textOf(it, L))}</p>` + linkButtons(it.links, L) + srcLine(it.src, L, false));
+      if (it.mode === 'noinfo') await addRelatedNotices(box, it, part, L);
       return;
     }
     case 'oos':
@@ -367,6 +378,19 @@ async function renderIntent(it, part, L) {
     default:
       addHTML('ar-a', `<p>${esc(t.noinfo)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
   }
+}
+
+// For questions without an approved answer, show matching current notices if there are any.
+async function addRelatedNotices(box, it, part, L) {
+  if (permFailed || !allowedPages || !allowedPages.has('announcements')) return;
+  try {
+    const anns = await loadAnnouncements();
+    const found = E.searchAnnouncements(anns, part, it.topic || []).slice(0, 2);
+    if (!found.length) return;
+    const item = a => `<li><span class="ar-date">${esc(fmtDate(a.created_at))}</span> · ${esc(a.title)}</li>`;
+    box.insertAdjacentHTML('beforeend', `<p>${esc(T[L].related)}</p><ul>${found.map(item).join('')}</ul>` +
+      linkButtons([{ page: 'announcements', en: 'Open Announcements', ko: '공지 보기' }], L));
+  } catch (e) { /* notices are optional here */ }
 }
 
 async function renderLive(it, part, L) {
@@ -404,8 +428,23 @@ async function renderLive(it, part, L) {
   }
 }
 
+function renderTopics(L, withReq) {
+  const t = T[L];
+  const box = addHTML('ar-a ar-topics', `<div class="ar-suggest"></div>`);
+  const wrap = box.querySelector('.ar-suggest');
+  t.chips.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = c;
+    b.addEventListener('click', () => ask(CHIP_Q[L][i]));
+    wrap.appendChild(b);
+  });
+  if (withReq) box.insertAdjacentHTML('beforeend', linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+}
+
 function renderSuggestions(results, L) {
   const t = T[L];
+  results = results.filter((r, i) => !results.slice(0, i).some(p => sameAnswer(p.id, r.id)));
   const box = addHTML('ar-a', `<p>${esc(t.mean)}</p><div class="ar-suggest"></div>`);
   const wrap = box.querySelector('.ar-suggest');
   results.forEach(r => {
@@ -457,6 +496,15 @@ async function ask(raw) {
 
     if (!index) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].kbErr)}</p>`); return; }
 
+    // Greetings, thanks and "what can you do": a friendly reply with topic buttons.
+    const st = !em ? E.smallTalk(text) : null;
+    if (st) {
+      if (st === 'what') addHTML('ar-a', `<p>${esc(T[L].helpIntro)}</p><ul>${T[L].help.map(h => `<li>${esc(h)}</li>`).join('')}</ul>`);
+      else addHTML('ar-a', `<p>${esc(T[L].st[st])}</p>`);
+      if (st !== 'thanks' && st !== 'bye') renderTopics(L, false);
+      return;
+    }
+
     // 2. Split and answer (max 3).
     const { parts, extra } = E.splitQuestions(text);
     let last = null;
@@ -468,7 +516,11 @@ async function ask(raw) {
       // Two different answers almost tied: ask instead of guessing.
       if (b === 'high' && res[1] && top.score - res[1].score < 0.04 && !sameAnswer(top.id, res[1].id)) b = 'mid';
       if (b === 'low') {
-        if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].noinfo)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+        if (shown.size) continue;
+        // A weak match is still offered as "did you mean" buttons instead of a dead end.
+        const near = E.nearMiss(res).filter(r => { const x = index.byId.get(r.id); return x && roleAllowed(x) && x.mode !== 'emergency'; });
+        if (near.length) renderSuggestions(near, L);
+        else { addHTML('ar-a', `<p>${esc(T[L].notFound)}</p>`); renderTopics(L, true); }
         continue;
       }
       const it = index.byId.get(top.id);
@@ -497,7 +549,7 @@ function applyLang() {
   document.querySelectorAll('.ar-lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
   $('arHeaderSub').textContent = t.sub;
   $('arScope').textContent = t.scope;
-  $('arInput').placeholder = t.placeholder;
+  $('arInput').placeholder = showLangSwitch ? t.placeholder : T.en.placeholderEn;
   $('arSend').textContent = t.ask;
   $('arFoot').textContent = t.foot;
   const chips = $('arChips');
@@ -512,6 +564,8 @@ function applyLang() {
 }
 
 document.querySelectorAll('.ar-lang-btn').forEach(b => b.addEventListener('click', () => { lang = b.dataset.lang; applyLang(); }));
+const langBox = document.querySelector('.ar-lang');
+if (langBox && !showLangSwitch) langBox.style.display = 'none';
 $('arForm').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('arInput').value;
@@ -529,7 +583,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261210');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
