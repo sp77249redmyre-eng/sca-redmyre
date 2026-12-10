@@ -560,19 +560,21 @@ function initNotification(supabase) {
           .delete()
           .eq('user_id', user.id);
 
-        await supabase
+        const { error: insErr } = await supabase
           .from('push_subscriptions')
           .insert({
             user_id: user.id,
             subscription: sub
           });
+        if (insErr) throw insErr;
 
-        await supabase
+        const { error: updErr } = await supabase
           .from('profiles')
           .update({
             push_enabled: true
           })
           .eq('id', user.id);
+        if (updErr) throw updErr;
 
         notifEnabled = true;
 
@@ -581,37 +583,74 @@ function initNotification(supabase) {
           'true'
         );
       } catch (e) {
+        // 2026-12-10: 기존엔 supabase 호출이 에러 객체만 반환하고 throw는 안 하는 경우
+        // (insert/update 실패해도 catch에 안 걸림) UI는 "ON"으로 표시되지만 서버엔 실제로
+        // 반영이 안 되는 불일치가 생길 수 있었음. error를 명시적으로 throw하게 고치고,
+        // 실패 시 사용자에게 명확히 알림 — 조용히 OFF로만 표시하고 넘어가지 않음.
         notifEnabled = false;
 
         localStorage.setItem(
           'notifEnabled',
           'false'
         );
+
+        if (window.showToast) {
+          window.showToast(
+            'Failed to turn on notifications — please try again.',
+            true
+          );
+        }
+
+        console.error('Failed to enable push notifications:', e);
       }
     } else {
+      let offSucceeded = true;
+
       try {
         const {
           data: { user }
         } = await supabase.auth.getUser();
 
         if (user) {
-          await supabase
+          const { error: delErr } = await supabase
             .from('push_subscriptions')
             .delete()
             .eq('user_id', user.id);
+          if (delErr) throw delErr;
 
-          await supabase
+          const { error: updErr } = await supabase
             .from('profiles')
             .update({
               push_enabled: false
             })
             .eq('id', user.id);
+          if (updErr) throw updErr;
+        } else {
+          // 로그인 세션을 못 가져온 경우 — 서버에 반영 못 했으니 실패로 처리
+          offSucceeded = false;
         }
       } catch (e) {
+        // 2026-12-10: 기존엔 여기서 에러가 나도(또는 supabase가 에러 객체만 반환하고
+        // throw를 안 해도) 아래에서 무조건 notifEnabled=false로 UI만 "OFF"로 바꿔버려서,
+        // 실제로는 서버의 push_enabled가 true로 남아있는데 화면은 꺼진 것처럼 보이는
+        // 불일치가 생길 수 있었음(Jacob 지적: 꺼놨는데 알림이 계속 온다). 이제 실패하면
+        // UI도 "OFF"로 바꾸지 않고, 명확히 실패했다고 알림 — 거짓으로 꺼진 척 안 함.
+        offSucceeded = false;
         console.warn(
           'Failed to clean push subscription:',
           e
         );
+      }
+
+      if (!offSucceeded) {
+        if (window.showToast) {
+          window.showToast(
+            'Failed to turn off notifications — please try again.',
+            true
+          );
+        }
+        updateNotifUI();
+        return;
       }
 
       notifEnabled = false;
