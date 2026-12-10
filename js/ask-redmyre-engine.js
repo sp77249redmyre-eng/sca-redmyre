@@ -233,7 +233,8 @@ export function resolveTurn(index, part, history) {
   const faults = ['HVC-12', 'HVC-13', 'HVC-14', 'HVC-16', 'HVC-17'];
   const fu = followUpInfo(part);
   if ((fu.pron || fu.marker) && lastIt && lastIt.cat === 'HVAC' && !faults.includes(lastIt.id) && top && index.byId.has('HVC-06') && index.byId.has('HVC-15')) {
-    const map = { 'REQ-01': 'HVC-06', 'REQ-03': 'HVC-06', 'REQ-04': 'HVC-06', 'REQ-08': 'HVC-15' };
+    // Reply time (REQ-08) stays as it is: it is not the time to finish a repair.
+    const map = { 'REQ-01': 'HVC-06', 'REQ-03': 'HVC-06', 'REQ-04': 'HVC-06' };
     if (map[top.id]) r.res = [{ id: map[top.id], score: Math.max(top.score, 0.5) }];
   }
   return r;
@@ -264,6 +265,21 @@ function resolveTurnRaw(index, part, history) {
     return out(alone, part);
   }
   if (!f.short) return out(alone, part);
+  // "Can I get it later than that?" after the A/C hours: the after-hours answer.
+  const AFTER = { 'HVC-09': 'HVC-10' };
+  if (AFTER[lastIt.id] && index.byId.has(AFTER[lastIt.id]) && (f.pron || f.marker || aBand !== 'high') &&
+      /\b(later|earlier|longer|extend\w*|after ?hours?|outside|stay on|keep it on|overtime)\b|늦게|연장|더 오래|시간 외/i.test(part))
+    return out([{ id: AFTER[lastIt.id], score: 1 }], part, last.q);
+  // "How long does it usually run?" after an hours answer is still about those hours.
+  if (lastIt.days && f.pron && /\b(run|runs|running|open|opens|close|closes|closed|on|off)\b/i.test(part) &&
+      !/\b(request|reply|repair|fix|fixed)\b/i.test(part)) return out([{ id: lastIt.id, score: 1 }], part + ' ' + last.q, last.q);
+  // "What about the loading dock?" when the previous answer already names that place: keep the previous topic.
+  if (f.marker && !f.pron && !day && lastIt.en) {
+    const MARK = new Set(['about', 'and', 'so', 'then', 'also', 'if']);
+    const rest = [...tokens(part)].filter(k => !WEAK.has(k) && !MARK.has(k) && !k.startsWith('k:'));
+    const said = tokens(lastIt.en);
+    if (rest.length && rest.every(k => said.has(k))) return out([{ id: lastIt.id, score: 1 }], part + ' ' + last.q, last.q);
+  }
   // "What about on weekends?" after an answer that has no day-specific information.
   if (day && !lastIt.days && (f.marker || f.pron || aBand !== 'high')) {
     const rest = [...tokens(part.replace(DAYWORDS, ' '))].filter(k => !WEAK.has(k));

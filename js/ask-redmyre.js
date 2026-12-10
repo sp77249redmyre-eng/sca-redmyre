@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211e';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211f';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -426,8 +426,9 @@ async function renderLive(it, part, L) {
       return;
     }
     const found = E.searchAnnouncements(anns, part, it.topic || []).slice(0, 3);
-    if (!found.length) { addHTML('ar-a', `<p>${esc(t.annNone)}</p>` + linkButtons(links, L) + srcLine('Announcements', L, true)); return; }
-    addHTML('ar-a', `<p>${esc(t.annFound)}</p><ul>${found.map(item).join('')}</ul>` + linkButtons(links, L) + srcLine('Announcements', L, true));
+    const note = it.note && it.note[L] ? `<p>${esc(it.note[L])}</p>` : '';
+    if (!found.length) { addHTML('ar-a', `<p>${esc(t.annNone)}</p>` + note + linkButtons(links, L) + srcLine('Announcements', L, true)); return; }
+    addHTML('ar-a', `<p>${esc(t.annFound)}</p><ul>${found.map(item).join('')}</ul>` + note + linkButtons(links, L) + srcLine('Announcements', L, true));
   } catch (e) {
     wait.remove();
     console.error('[ask-redmyre] read failed', e);
@@ -612,7 +613,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211e');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211f');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
