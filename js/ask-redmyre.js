@@ -583,7 +583,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211c');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211d');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
