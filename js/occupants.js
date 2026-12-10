@@ -61,7 +61,7 @@ async function loadOccupants() {
   const [occRes, pubRes, profRes, businessRes] = await Promise.all([
     supabase.from('occupants').select('*').order('unit', { ascending: true }),
     needPublic ? supabase.rpc('get_all_occupants_public') : Promise.resolve({ data: null }),
-    supabase.from('profiles').select('id, email, role, full_name, phone, unit'),
+    supabase.from('profiles').select('id, email, role, full_name, phone, mobile_phone, business_phone, unit'),
     ['owner','tenant'].includes(role) ? supabase.rpc('get_my_occupant_businesses') : Promise.resolve({ data: null })
   ]);
   const { data, error } = occRes;
@@ -944,23 +944,46 @@ function editUniqEmails(list) {
 function renumberEditCards(container) {
   container.querySelectorAll('.occ-e-person').forEach((c, i) => { c.querySelector('.occ-e-pnum').textContent = i + 1; });
 }
+// 2026-12-10: a person's single "Phone" field held a comma/slash-joined mix of mobile and
+// business/landline numbers (same issue as the My Profile modal, fixed in js/my-profile.js).
+// Split into two inputs here too. profiles.mobile_phone/business_phone are the source of
+// truth once set; d.phone (the existing combined value) is only a fallback for a person who
+// hasn't been split yet, classified by the same 04xx-mobile rule used for that one-off
+// DB backfill — display only, nothing is written until this card is saved.
+function isMobileNumber(raw) {
+  return String(raw || '').replace(/[^0-9]/g, '').startsWith('04');
+}
+function splitPhoneFallback(phone) {
+  const parts = String(phone || '').split(/[,/]/).map(s => s.trim()).filter(Boolean);
+  return {
+    mobile: parts.filter(isMobileNumber).join(', '),
+    business: parts.filter(p => !isMobileNumber(p)).join(', ')
+  };
+}
 function createPersonCard(kind, d) {
   d = d || {};
+  const fallback = (d.mobile || d.bizPhone) ? null : splitPhoneFallback(d.phone);
+  const mobileVal = d.mobile || (fallback ? fallback.mobile : '');
+  const bizPhoneVal = d.bizPhone || (fallback ? fallback.business : '');
   const card = document.createElement('div');
   card.className = 'occ-e-person';
   card.dataset.kind = kind;
   card.dataset.origName = d.name || '';
-  card.dataset.origPhone = d.phone || '';
+  card.dataset.origMobile = mobileVal;
+  card.dataset.origBizPhone = bizPhoneVal;
   const full = kind !== 'staff';
   card.innerHTML =
     `<div class="occ-e-ptop"><span class="occ-e-pnum"></span><span class="occ-e-plabel">${kind.toUpperCase()}</span><button type="button" class="occ-e-ibtn occ-e-prm" title="Remove"><i class="ti ti-trash"></i></button></div>` +
     (full
-      ? `<div class="occ-e-g3"><div><label class="occ-e-l">Name</label><input class="occ-e-in pe-name" placeholder="Full name"></div><div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="name@email.com"></div><div><label class="occ-e-l">Phone</label><input class="occ-e-in pe-phone" placeholder="Phone"></div></div>` +
-        (kind === 'tenant' ? `<div class="occ-e-g3" style="margin-top:8px"><div><label class="occ-e-l">Business Name</label><input class="occ-e-in pe-business-name" placeholder="Business name"></div></div>` : '')
+      ? `<div class="occ-e-g2"><div><label class="occ-e-l">Name</label><input class="occ-e-in pe-name" placeholder="Full name"></div><div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="name@email.com"></div></div>` +
+        `<div class="${kind === 'tenant' ? 'occ-e-g3' : 'occ-e-g2'}" style="margin-top:8px"><div><label class="occ-e-l">Mobile phone</label><input class="occ-e-in pe-mobile" placeholder="Mobile number"></div><div><label class="occ-e-l">Business phone</label><input class="occ-e-in pe-biz-phone" placeholder="Business/landline number"></div>` +
+        (kind === 'tenant' ? `<div><label class="occ-e-l">Business Name</label><input class="occ-e-in pe-business-name" placeholder="Business name"></div>` : '') +
+        `</div>`
       : `<div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="staff@email.com"></div>`);
   if (full) {
     card.querySelector('.pe-name').value = d.name || '';
-    card.querySelector('.pe-phone').value = d.phone || '';
+    card.querySelector('.pe-mobile').value = mobileVal;
+    card.querySelector('.pe-biz-phone').value = bizPhoneVal;
     const businessNameInput = card.querySelector('.pe-business-name');
     if (businessNameInput) businessNameInput.value = d.businessName || '';
   }
@@ -979,14 +1002,26 @@ window.addEditPerson = (kind) => {
   renumberEditCards(c);
 };
 function collectPeople(kind) {
-  return Array.from(editCardsContainer(kind).querySelectorAll('.occ-e-person')).map(c => ({
-    name: (c.querySelector('.pe-name')?.value || '').trim(),
-    email: (c.querySelector('.pe-email')?.value || '').trim(),
-    phone: (c.querySelector('.pe-phone')?.value || '').trim(),
-    businessName: (c.querySelector('.pe-business-name')?.value || '').trim(),
-    origName: c.dataset.origName || '',
-    origPhone: c.dataset.origPhone || ''
-  }));
+  return Array.from(editCardsContainer(kind).querySelectorAll('.occ-e-person')).map(c => {
+    const mobile = (c.querySelector('.pe-mobile')?.value || '').trim();
+    const bizPhone = (c.querySelector('.pe-biz-phone')?.value || '').trim();
+    const origMobile = c.dataset.origMobile || '';
+    const origBizPhone = c.dataset.origBizPhone || '';
+    return {
+      name: (c.querySelector('.pe-name')?.value || '').trim(),
+      email: (c.querySelector('.pe-email')?.value || '').trim(),
+      // Legacy combined field — every existing downstream check (businessPhoneEmails,
+      // the admin "contacts" payload, occupants.phone / profiles.phone reconstruction,
+      // the "did this person's phone actually change" comparison below) still reads
+      // phone/origPhone, so keep both working off the same join of the two new fields.
+      phone: [mobile, bizPhone].filter(Boolean).join(', '),
+      origPhone: [origMobile, origBizPhone].filter(Boolean).join(', '),
+      mobile,
+      bizPhone,
+      businessName: (c.querySelector('.pe-business-name')?.value || '').trim(),
+      origName: c.dataset.origName || ''
+    };
+  });
 }
 function applyEditLayout(ownerType) {
   const leased = ownerType === 'Tenant';
@@ -1019,7 +1054,9 @@ function fillEditPeople(occ) {
   const owners = ownerEmails.map((e, i) => ({
     email: e,
     name: prof(e).full_name || (i === 0 ? (occ.contact_person || '') : ''),
-    phone: prof(e).phone || (i === 0 && !leased ? (occ.phone || '') : '')
+    phone: prof(e).phone || (i === 0 && !leased ? (occ.phone || '') : ''),
+    mobile: prof(e).mobile_phone || '',
+    bizPhone: prof(e).business_phone || ''
   }));
   if (!owners.length) owners.push({ email: '', name: occ.contact_person || '', phone: leased ? '' : (occ.phone || '') });
   owners.forEach(d => editCardsContainer('owner').appendChild(createPersonCard('owner', d)));
@@ -1135,7 +1172,9 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     .map(p => ({
       email: normalizeEmail(p.email),
       name: p.name || '',
-      phone: p.phone || ''
+      phone: p.phone || '',
+      mobile_phone: p.mobile || '',
+      business_phone: p.bizPhone || ''
     }));
 
   if (leased) {
@@ -1193,8 +1232,14 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     for (const p of contacts) {
       const prof = (window._profileMap || {})[normalizeEmail(p.email)];
       if (!prof?.id) { noProfile.push(p.email); continue; }
-      if (p.name === prof.full_name && p.phone === prof.phone) continue;
-      const update = { full_name: p.name || null, phone: p.phone || null };
+      if (p.name === prof.full_name && p.mobile_phone === (prof.mobile_phone || '')
+          && p.business_phone === (prof.business_phone || '')) continue;
+      const update = {
+        full_name: p.name || null,
+        phone: p.phone || null,
+        mobile_phone: p.mobile_phone || null,
+        business_phone: p.business_phone || null
+      };
       const { error: profileError } = await supabase.from('profiles').update(update).eq('id', prof.id);
       if (profileError) profileFail.push(p.email);
     }
