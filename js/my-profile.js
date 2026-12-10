@@ -257,6 +257,27 @@
     });
   }
 
+  // 2026-12-10: An occupant's "phone" was one field holding a comma-joined mix of mobile
+  // and business/landline numbers. The DB now has two separate columns (mobile_phone,
+  // business_phone) for OWNER/STAFF units and single-business TENANT units, populated by a
+  // one-off migration using this same 04xx-mobile rule. A multi-business TENANT unit can't
+  // be split that way server-side (see save_occupant_business_data/get_my_occupant_businesses
+  // comments), so for those we fall back to classifying the legacy combined "phone" string
+  // the same way, for display only — nothing is written back until the user saves.
+  function isMobileNumber(raw) {
+    return String(raw || '').replace(/[^0-9]/g, '').startsWith('04');
+  }
+  function deriveMobileBusinessPhone(u) {
+    if (u.mobile_phone || u.business_phone) {
+      return { mobile: u.mobile_phone || '', business: u.business_phone || '' };
+    }
+    const parts = String(u.phone || '').split(',').map(s => s.trim()).filter(Boolean);
+    return {
+      mobile: parts.filter(isMobileNumber).join(', '),
+      business: parts.filter(p => !isMobileNumber(p)).join(', ')
+    };
+  }
+
   // Build per-unit editable state
   function prepareUnits() {
     editUnits = myUnits.filter(u =>
@@ -274,6 +295,15 @@
       });
       u.bn = u.business_name || '';
       u.ph = u.phone || '';
+      const split = deriveMobileBusinessPhone(u);
+      u.mobile = split.mobile;
+      u.bizPhone = split.business;
+    });
+
+    leasedUnits.forEach(u => {
+      const split = deriveMobileBusinessPhone(u);
+      u.mobile = split.mobile;
+      u.bizPhone = split.business;
     });
 
     const first = editUnits[0] || leasedUnits[0] || null;
@@ -448,10 +478,10 @@
     }
 
     const flat = displayUnits.length === 1 && editUnits.length === 1;   // simple single-unit form
-    const phoneForTop = flat ? editUnits[0].ph : null;
+    const phonesForTop = flat ? { mobile: editUnits[0].mobile, business: editUnits[0].bizPhone } : null;
 
     bodyEl.innerHTML =
-      nameBlock(fullName, phoneForTop) +
+      nameBlock(fullName, phonesForTop) +
       `<div class="myprof-section">${passwordBlock()}</div>` +
       `<div id="myprofUnitArea"></div>`;
 
@@ -460,21 +490,25 @@
     if (footer) footer.style.display = 'flex';
   }
 
-  function nameBlock(fullName, phoneOrNull) {
-    const withPhone = phoneOrNull !== null;
+  function nameBlock(fullName, phonesOrNull) {
+    const withPhone = phonesOrNull !== null;
     return `
       <div class="myprof-section">
-        <div class="${withPhone ? 'myprof-grid2' : ''}">
-          <div class="myprof-field">
-            <label class="myprof-label">Full name</label>
-            <input type="text" class="myprof-input" id="myprofName" value="${escapeHtml(fullName)}" placeholder="Your name">
-          </div>
-          ${withPhone ? `
-          <div class="myprof-field">
-            <label class="myprof-label">Phone</label>
-            <input type="tel" class="myprof-input" id="myprofPhone" value="${escapeHtml(phoneOrNull)}" placeholder="Phone number">
-          </div>` : ''}
+        <div class="myprof-field">
+          <label class="myprof-label">Full name</label>
+          <input type="text" class="myprof-input" id="myprofName" value="${escapeHtml(fullName)}" placeholder="Your name">
         </div>
+        ${withPhone ? `
+        <div class="myprof-grid2" style="margin-top:12px">
+          <div class="myprof-field">
+            <label class="myprof-label">Mobile phone</label>
+            <input type="tel" class="myprof-input" id="myprofMobile" value="${escapeHtml(phonesOrNull.mobile)}" placeholder="Mobile number">
+          </div>
+          <div class="myprof-field">
+            <label class="myprof-label">Business phone</label>
+            <input type="tel" class="myprof-input" id="myprofBizPhone" value="${escapeHtml(phonesOrNull.business)}" placeholder="Business/landline number">
+          </div>
+        </div>` : ''}
       </div>
     `;
   }
@@ -514,14 +548,18 @@
         </div>
         <div class="myprof-section-help" style="margin-top:-8px">${note}</div>
         ` : `
-        <div class="myprof-grid2">
+        <div class="myprof-field">
+          <label class="myprof-label">Business name</label>
+          <input type="text" class="myprof-input" id="myprofBusinessName" value="${escapeHtml(u.bn)}" placeholder="Business name">
+        </div>
+        <div class="myprof-grid2" style="margin-top:12px">
           <div class="myprof-field">
-            <label class="myprof-label">Business name</label>
-            <input type="text" class="myprof-input" id="myprofBusinessName" value="${escapeHtml(u.bn)}" placeholder="Business name">
+            <label class="myprof-label">Mobile phone</label>
+            <input type="tel" class="myprof-input" id="myprofMobile" value="${escapeHtml(u.mobile)}" placeholder="Mobile number">
           </div>
           <div class="myprof-field">
-            <label class="myprof-label">Phone</label>
-            <input type="tel" class="myprof-input" id="myprofPhone" value="${escapeHtml(u.ph)}" placeholder="Phone number">
+            <label class="myprof-label">Business phone</label>
+            <input type="tel" class="myprof-input" id="myprofBizPhone" value="${escapeHtml(u.bizPhone)}" placeholder="Business/landline number">
           </div>
         </div>`}
         <div class="myprof-section-title">Business Vehicles (<span id="myprofVehCount">${u.plates.length}</span>)</div>
@@ -562,9 +600,10 @@
           <span class="myprof-unit-badge">TENANT</span>
           <span class="myprof-lease-lock">🔒 View only</span>
         </div>
-        <div class="myprof-lease-grid">
+        <div class="myprof-lease-grid" style="grid-template-columns:1fr 1fr 1fr">
           <div><small>Business</small><b>${escapeHtml(u.business_name || '—')}</b></div>
-          <div><small>Phone</small><b>${escapeHtml(u.phone || '—')}</b></div>
+          <div><small>Mobile</small><b>${escapeHtml(u.mobile || '—')}</b></div>
+          <div><small>Business phone</small><b>${escapeHtml(u.bizPhone || '—')}</b></div>
         </div>
         <div class="myprof-lease-veh"><small>Tenant email</small>${emails.length ? emails.map(e => `<b style="display:block">${escapeHtml(e)}</b>`).join('') : '<span class="myprof-lease-empty">—</span>'}</div>
         <div class="myprof-lease-veh" style="margin-top:12px"><small>Vehicles</small><div class="myprof-lease-plates">${plateHtml}</div></div>
@@ -590,9 +629,15 @@
     const u = getUnit(activeId);
     if (!isEditable(u)) return;
     const bn = document.getElementById('myprofBusinessName');
-    const ph = document.getElementById('myprofPhone');
+    const mobile = document.getElementById('myprofMobile');
+    const biz = document.getElementById('myprofBizPhone');
     if (bn) u.bn = bn.value.trim();
-    if (ph) u.ph = ph.value.trim();
+    if (mobile) u.mobile = mobile.value.trim();
+    if (biz) u.bizPhone = biz.value.trim();
+    // Legacy combined field — still sent as "phone" so every other reader (emergency.js,
+    // occupants.js, users.js, parking plate lookup, CSV export, the Tenant business_phone_emails
+    // reconstruction in save_occupant_business_data) stays in sync without touching those files.
+    if (mobile || biz) u.ph = [u.mobile, u.bizPhone].filter(Boolean).join(', ');
   }
 
   // One delegated listener set for the whole body (bound once)
@@ -838,6 +883,8 @@
             mode: 'tenant',
             business_name: u.bn || '',
             phone: u.ph || '',
+            mobile_phone: u.mobile || '',
+            business_phone: u.bizPhone || '',
             plates,
             plate_emails: pe
           };
@@ -868,6 +915,8 @@
           const upd = {
             business_name: u.bn || null,
             phone: u.ph || null,
+            mobile_phone: u.mobile || null,
+            business_phone: u.bizPhone || null,
             license_plates: platesStr || null,
             plate_emails: pe
           };
@@ -905,6 +954,8 @@
 
         u.business_name = u.bn || null;
         u.phone = u.ph || null;
+        u.mobile_phone = u.mobile || null;
+        u.business_phone = u.bizPhone || null;
         u.license_plates = platesStr || null;
         u.plate_emails = pe;
       }
