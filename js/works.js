@@ -335,10 +335,13 @@ window.moveToReports = async (quoteId) => {
       const { data: q } = await supabase.from('quotes').select('project, project_title, vendor').eq('id', quoteId).single();
       const projectName = q?.project || q?.project_title || 'A work item';
       const { data: { session: pushSession } } = await supabase.auth.getSession();
+      // 2026-12-10: target 미지정 → send-push.js가 push_enabled인 전 입주민에게 발송하던
+      // 버그. Works 페이지 자체가 admin/committee/observer 전용(위 canViewInternal 참고)이라
+      // 일반 owner/tenant한테까지 갈 이유가 없었음 — 같은 대상으로 좁힘.
       await fetch('/api/send-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-        body: JSON.stringify({ title: '✅ Work Completed', message: `${projectName} has been completed.`, url: '/pages/works.html' })      });
+        body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '✅ Work Completed', message: `${projectName} has been completed.`, url: '/pages/works.html' })      });
     } catch(pushErr) {}
     showToast('Work moved to Reports');
     await loadWorks();

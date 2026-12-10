@@ -305,10 +305,15 @@ document.getElementById('submitReportBtn').addEventListener('click', async () =>
 
       if (!recentReports || recentReports.length === 0) {
         const { data: { session: pushSession } } = await supabase.auth.getSession();
+        // 2026-12-10: target을 안 지정해서 send-push.js의 "타겟 없음" 분기(=push_enabled인
+        // 전체 입주민 전원)로 떨어졌음 — 주차 신고 1건마다 전 건물 주민한테 알림이 가던 버그.
+        // Edit/Resolve/Delete는 전부 admin만 가능(위 role==='admin' 게이트 참고)하므로
+        // 실제로 조치할 수 있는 admin한테만 가도록 target_role 지정.
         await fetch('/api/send-push', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
           body: JSON.stringify({
+            target_role: 'admin',
             title: '🚨 Unauthorised Parking Reported',
             message: `Plate: ${plate} — ${bay||area}`,
             url: '/pages/parking.html'
