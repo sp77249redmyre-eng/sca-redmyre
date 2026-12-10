@@ -348,6 +348,46 @@ module.exports = async (req, res) => {
       }
     }
 
+    // 6-C. Committee 플래그/직책 동기화
+    //      occupants.committee_role는 Users 페이지에서 Committee Position을 바꿔도
+    //      이 API가 한 번도 갱신해주지 않아서 Occupants 페이지엔 항상 'Committee Member'
+    //      기본값만 보이던 버그 수정 (2026-12-10 Role 동기화 버그와 같은 계열).
+    occupantsChanges.committee_synced = false;
+    if (shouldSyncUnit && newOccRow) {
+      if (userRole === 'committee') {
+        const { error: commErr } = await supabaseAdmin
+          .from('occupants')
+          .update({ is_committee: true, committee_role: cleanCommitteePosition || 'Committee Member' })
+          .eq('id', newOccRow.id);
+        if (!commErr) occupantsChanges.committee_synced = true;
+      } else {
+        // committee에서 다른 role로 바뀐 경우, 그 unit에 남은 다른 committee 프로필이 없으면 플래그 해제
+        const { data: occNow } = await supabaseAdmin
+          .from('occupants')
+          .select('id, is_committee, primary_email')
+          .eq('id', newOccRow.id)
+          .maybeSingle();
+        if (occNow?.is_committee) {
+          const remainingEmails = (occNow.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
+          let stillHasCommittee = false;
+          if (remainingEmails.length) {
+            const { data: remainingProfiles } = await supabaseAdmin
+              .from('profiles')
+              .select('email, role')
+              .in('email', remainingEmails);
+            stillHasCommittee = (remainingProfiles || []).some(p => p.role === 'committee');
+          }
+          if (!stillHasCommittee) {
+            const { error: clearErr } = await supabaseAdmin
+              .from('occupants')
+              .update({ is_committee: false, committee_role: null })
+              .eq('id', newOccRow.id);
+            if (!clearErr) occupantsChanges.committee_synced = true;
+          }
+        }
+      }
+    }
+
     return res.status(200).json({
       success: true,
       changes: {
