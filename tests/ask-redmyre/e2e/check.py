@@ -1,3 +1,4 @@
+import re
 import json
 cases={c['id']:c for c in json.load(open('cases.json'))}
 res=[json.loads(l) for l in open('results.jsonl')]
@@ -16,9 +17,11 @@ for r in res:
     for h in c.get('nohref',[]):
         if any(f'/pages/{h}.html'==x for x in r['hrefs']): errs.append(f"unexpected href {h}")
     if c.get('hidden') and c['q'][:10] in t: errs.append('sensitive text shown')
+    for w in c.get('nosugg',[]):
+        if w.lower() in ' '.join(re.findall(r'<button[^>]*>(.*?)</button>',r['html'])).lower(): errs.append('restricted suggestion '+w)
     if c.get('noimg') and r['imgs']: errs.append('img injected')
     if any(x.startswith('WRITE') for x in r['calls']): errs.append('WRITE CALL'); writes+=1
-    bad_calls=[x for x in r['calls'] if x.startswith('from:') and x[5:] not in ('announcements','complaints','sidebar_permissions')]+[x for x in r['calls'] if x.startswith('rpc:') and x!='rpc:get_contractors']
+    bad_calls=[x for x in r['calls'] if x.startswith('from:') and x[5:] not in ('announcements','complaints','sidebar_permissions')]+[x for x in r['calls'] if x.startswith('rpc:')]
     if bad_calls: errs.append(f'unapproved access {bad_calls}')
     if errs: fails.append((r['id'],c['q'],errs,t[:300]))
 print(f"{len(res)-len(fails)}/{len(res)} passed, write calls: {writes}")
