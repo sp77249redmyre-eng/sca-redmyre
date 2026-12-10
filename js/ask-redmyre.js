@@ -33,7 +33,7 @@ const T = {
     scope: 'I can help with: A/C, Parking, Lift, Announcements, Requests, Emergency contacts, Using the BMS',
     placeholder: 'Type your question (English or 한국어)',
     ask: 'Ask',
-    foot: 'Do not type passwords, card numbers or personal details. Chats are not saved on the server. Only the last 2 questions stay on this screen, and refresh clears them.',
+    foot: 'Do not type passwords, card numbers or personal details. Chats are not saved. They stay on this screen only until you refresh or leave the page.',
     hello: 'Hello. Ask me about Redmyre House. I answer from BMS pages and notices only. I cannot make requests or change anything for you.',
     chips: ['Visitor parking', 'A/C too cold', 'Latest notices', 'My requests', 'Lift', 'Emergency contacts'],
     noinfo: 'I could not find this in the approved BMS information. Please ask Building Management with a Request.',
@@ -45,6 +45,8 @@ const T = {
     pageNo: p => `The ${p} page is not available for your account.`,
     noReqBtn: 'Your account cannot submit Requests. Please contact Building Management.',
     notForRole: 'This is only for the committee or Building Management. It is not available for your account.',
+    askBM: 'Please ask Building Management.',
+    kbErr: 'Ask Redmyre could not load its answers. Emergency guidance still works. For other questions, please try again later.',
     src: 'Source',
     checked: 'checked today',
     loading: 'Checking…',
@@ -69,7 +71,7 @@ const T = {
     scope: '도움 가능: 에어컨, 주차, 리프트, 공지, 내 요청, 비상 연락처, BMS 사용법',
     placeholder: '질문을 입력하세요 (한국어 또는 English)',
     ask: '질문',
-    foot: '비밀번호, 카드번호, 개인정보는 입력하지 마세요. 대화는 서버에 저장되지 않습니다. 직전 2개 질문만 이 화면에 유지되고 새로고침하면 지워집니다.',
+    foot: '비밀번호, 카드번호, 개인정보는 입력하지 마세요. 대화는 저장되지 않습니다. 새로고침하거나 페이지를 나가기 전까지만 이 화면에 남습니다.',
     hello: '안녕하세요. Redmyre House에 대해 물어보세요. BMS 페이지와 공지에 있는 내용만 답합니다. 요청 접수나 설정 변경은 하지 않습니다.',
     chips: ['방문객 주차', '에어컨 추워요', '최근 공지', '내 요청', '리프트', '비상 연락처'],
     noinfo: '현재 승인된 BMS 자료에서 이 내용을 찾지 못했습니다. Request로 건물관리팀에 문의해 주세요.',
@@ -81,6 +83,8 @@ const T = {
     pageNo: p => `${p} 페이지는 이 계정에서 열 수 없습니다.`,
     noReqBtn: '이 계정은 Request를 제출할 수 없습니다. 건물관리팀에 문의해 주세요.',
     notForRole: '이 내용은 위원회 또는 건물관리팀 전용이라 이 계정에서는 이용할 수 없습니다.',
+    askBM: '건물관리팀에 문의해 주세요.',
+    kbErr: 'Ask Redmyre 답변 자료를 불러오지 못했습니다. 비상 안내는 계속 작동합니다. 다른 질문은 잠시 후 다시 시도해 주세요.',
     src: '출처',
     checked: '오늘 확인',
     loading: '확인 중…',
@@ -326,9 +330,17 @@ async function renderIntent(it, part, L) {
     case 'refuse':
     case 'unknown':
     case 'phase2':
-    case 'noinfo':
+    case 'noinfo': {
+      const main = (it.links || [])[0];
+      const mainPage = main && (main.page === '@guide' ? guidePage() : main.page);
+      if (it.mode === 'answer' && mainPage && mainPage !== 'complaints' && !allowedPages.has(mainPage)) {
+        // The answer depends on a page this account cannot open: say so instead of giving steps.
+        addHTML('ar-a', `<p>${esc(t.pageNo(PAGE_NAME[mainPage] || mainPage))} ${esc(t.askBM)}</p>` + linkButtons((it.links || []).slice(1), L));
+        return;
+      }
       addHTML('ar-a', `<p>${esc(textOf(it, L))}</p>` + linkButtons(it.links, L) + srcLine(it.src, L, false));
       return;
+    }
     case 'oos':
       addHTML('ar-a', `<p>${esc(t.oos)}</p>`); return;
     case 'clarify':
@@ -428,6 +440,8 @@ async function ask(raw) {
     else if (em && em.collapsed) { renderMini(L); }
     await loadAllowedPages();
 
+    if (!index) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].kbErr)}</p>`); return; }
+
     // 2. Split and answer (max 3).
     const { parts, extra } = E.splitQuestions(text);
     let last = null;
@@ -446,7 +460,7 @@ async function ask(raw) {
       if (it.emg && !shown.size && !(em && em.collapsed && it.mode !== 'emergency')) {
         renderEmergency(it.emg, L); shown.add(it.emg);
       }
-      if (b === 'mid') { if (it.mode !== 'emergency') renderSuggestions(res, L); continue; }
+      if (b === 'mid') { if (it.mode !== 'emergency' && !shown.size) renderSuggestions(res, L); continue; }
       await renderIntent(it, part, L);
       last = it.id;
     }
@@ -508,6 +522,7 @@ try {
 } catch (e) {
   console.error('[ask-redmyre] knowledge file failed', e);
   await loadAllowedPages().catch(() => { allowedPages = new Set(); });
-  addHTML('ar-a', `<p>${esc(T[lang].loadErr)}</p>`);
+  index = null;
+  addHTML('ar-a', `<p>${esc(T[lang].kbErr)}</p>`);
   renderMini(lang);
 }
