@@ -22,6 +22,7 @@ const PAGE_CONFIG = {
   'guide-tenant': { title: 'Tenant Guide', allowedRoles: null },
   'guide-owner': { title: 'Owner Guide', allowedRoles: null },
   'guide-committee': { title: 'Committee Guide', allowedRoles: null },
+  'ask-redmyre': { title: 'Ask Redmyre', allowedRoles: null },
 };
 
 function getCurrentPage() {
@@ -92,7 +93,8 @@ async function applyRoleMenuControl(role, supabase) {
       'system',
       'guide-tenant',
       'guide-owner',
-      'guide-committee'
+      'guide-committee',
+      'ask-redmyre'
     ];
   } else {
     const { data: permissions, error } = await supabase

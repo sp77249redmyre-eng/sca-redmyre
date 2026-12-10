@@ -340,7 +340,7 @@ export async function syncGuidePermissions(supabase, sessionRole) {
       if (page === currentPage) return;
 
       // Other role guides appear only if the documented role has permission.
-      if (page.startsWith('guide-')) {
+      if (page.startsWith('guide-') || page === 'ask-redmyre') {
         group.append(makeGuideLink(href, itemLabel));
         return;
       }

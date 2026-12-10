@@ -66,7 +66,8 @@ documents: '📁',
 occupants: '🏢',
 'guide-tenant': '📘',
 'guide-owner': '📙',
-'guide-committee': '📗'
+'guide-committee': '📗',
+'ask-redmyre': '💬'
 };
 
 const PAGE_LABELS = {
@@ -86,7 +87,8 @@ parking: 'Parking Management',
 history: 'A/C History',
 'guide-tenant': 'Tenant Guide',
 'guide-owner': 'Owner Guide',
-'guide-committee': 'Committee & Observer Guide'
+'guide-committee': 'Committee & Observer Guide',
+'ask-redmyre': 'Ask Redmyre'
 };
 
 // Tab switching — bind BEFORE waiting for auth/Supabase/layout.
@@ -867,7 +869,7 @@ const SIDEBAR_PERMISSION_GROUPS = [
     key:'guides',
     label:'GUIDES',
     icon:'▤',
-    pages:['guide-tenant','guide-owner','guide-committee']
+    pages:['guide-tenant','guide-owner','guide-committee','ask-redmyre']
   }
 ];
 
@@ -888,7 +890,8 @@ const PAGE_DESCRIPTIONS={
   history:'View temperature history',
   'guide-tenant':'View tenant guide',
   'guide-owner':'View owner guide',
-  'guide-committee':'View committee guide'
+  'guide-committee':'View committee guide',
+  'ask-redmyre':'Ask building questions'
 };
 
 function renderSidebarPermissions(selectedRole){
