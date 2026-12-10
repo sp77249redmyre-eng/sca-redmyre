@@ -132,8 +132,8 @@ const EMG = {
     en: { t: 'Someone is hurt or unwell:', lines: [], c000: 'Call 000 for an ambulance now.' },
     ko: { t: '사람이 다치거나 쓰러졌으면:', lines: [], c000: '지금 000에 전화해 구급차를 부르세요.' } },
   threat: {
-    en: { t: 'Threat or break-in:', lines: ['Move to a safe place.'], c000: 'Call 000 (Police).' },
-    ko: { t: '위협이나 침입이 있으면:', lines: ['안전한 곳으로 이동하세요.'], c000: '000(경찰)에 전화하세요.' } },
+    en: { t: 'Threat or break-in:', lines: ['Move to a safe place.', 'If anyone is in immediate danger or has been hurt:'], c000: 'Call 000 (Police).', after: 'Otherwise, tell Building Management.' },
+    ko: { t: '위협이나 침입이 있으면:', lines: ['안전한 곳으로 이동하세요.', '즉각적인 위험이 있거나 다친 사람이 있으면:'], c000: '000(경찰)에 전화하세요.', after: '그 외에는 건물관리팀에 알려주세요.' } },
   lift_trapped: {
     en: { t: 'Someone trapped in the lift:', lines: ['Call the lift emergency number on the Emergency Contacts page.', 'Do not force the doors or try to climb out.', 'If anyone is injured, unwell or in immediate danger:'], c000: 'Call 000.' },
     ko: { t: '리프트에 사람이 갇혔으면:', lines: ['비상 연락처 페이지의 리프트 비상번호로 전화하세요.', '문을 강제로 열거나 혼자 빠져나오려 하지 마세요.', '다치거나 몸이 안 좋거나 즉각적인 위험이 있으면:'], c000: '000에 전화하세요.' } },
@@ -175,6 +175,7 @@ const WATER = {
 let lang = (navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
 let kb = null, index = null;
 let allowedPages = null;
+let permFailed = false;
 let annCache = null;
 const history = []; // last 2 turns: { q, intent }
 
@@ -202,8 +203,10 @@ async function loadAllowedPages() {
     allowedPages = new Set((data || []).map(r => r.page));
   } catch (e) {
     // Unknown permissions: show page links anyway. Each page still checks access itself.
+    // Unknown permissions: show no page links (emergency guidance is shown separately).
     console.warn('[ask-redmyre] page permissions not loaded', e);
-    allowedPages = new Set(Object.keys(PAGE_NAME));
+    permFailed = true;
+    allowedPages = new Set();
   }
   return allowedPages;
 }
@@ -273,8 +276,9 @@ function srcLine(src, L, live) {
 
 function renderEmergency(type, L) {
   const t = T[L];
-  const pages = allowedPages || new Set(['emergency']);
-  const contactsBtn = pages.has('emergency')
+  const pages = allowedPages || new Set();
+  // The Emergency Contacts link is always offered in an emergency card; that page checks access itself.
+  const contactsBtn = (!allowedPages || permFailed || pages.has('emergency'))
     ? `<a class="ar-btn" href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
   const reqBtn = canSubmit && pages.has('complaints')
     ? `<a class="ar-btn ar-out" href="/pages/complaints.html">${esc(t.writeReq)}</a>` : '';
@@ -297,7 +301,7 @@ function renderEmergency(type, L) {
 
 function renderMini(L) {
   const t = T[L];
-  const link = (allowedPages || new Set(['emergency'])).has('emergency') ? ` <a href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
+  const link = (!allowedPages || permFailed || allowedPages.has('emergency')) ? ` <a href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
   addHTML('ar-emg-mini', esc(t.emgMini) + link);
 }
 
@@ -353,7 +357,7 @@ async function renderLive(it, part, L) {
       addHTML('ar-a', `<p>${esc(t.reqList(count))}</p><ul>${list}</ul>` + linkButtons(links, L) + srcLine('Resident Requests', L, true));
       return;
     }
-    if (!allowedPages.has('announcements')) { wait.remove(); addHTML('ar-a', `<p>${esc(t.pageNo('Announcements'))}</p>`); return; }
+    if (!permFailed && !allowedPages.has('announcements')) { wait.remove(); addHTML('ar-a', `<p>${esc(t.pageNo('Announcements'))}</p>`); return; }
     const anns = await loadAnnouncements();
     wait.remove();
     const links = [{ page: 'announcements', en: 'Open Announcements', ko: '공지 보기' }];
@@ -381,7 +385,7 @@ function renderSuggestions(results, L) {
   const wrap = box.querySelector('.ar-suggest');
   results.forEach(r => {
     const it = index.byId.get(r.id);
-    if (!it) return;
+    if (!it || !roleAllowed(it)) return;
     const ex = it.examples.find(x => E.detectLang(x) === L) || it.examples[0];
     const b = document.createElement('button');
     b.type = 'button';
