@@ -1,0 +1,242 @@
+/* ============================================================
+   Redmyre BMS — Ask Redmyre matching engine
+   /js/ask-redmyre-engine.js
+
+   No network, no storage, no external AI. Pure functions only:
+   normalise → emergency rules → privacy block → split → intent match.
+   Used by /js/ask-redmyre.js (browser) and by offline tests (Node).
+   ============================================================ */
+
+/* ── Synonyms: variant → canonical token ── */
+const SYNONYMS = [
+  [/\belevators?\b|\blifts\b|엘리베이터|엘베|승강기/g, ' lift 리프트 '],
+  [/\ba\s*\/\s*c\b|\baircon\b|\bair\s*con(ditioning|ditioner)?\b|\bhvac\b|\bac\b|에어컨|냉방|난방|냉난방|공조/g, ' hvac 에어컨 '],
+  [/\btemp\b|\btemperature\b|온도/g, ' temperature 온도 '],
+  [/\bcar\s*park\b|\bcarpark\b|\bbasement\b|\bgarage\b|주차장|지하주차/g, ' carpark 주차 '],
+  [/\bparking\b|\bpark\b|주차/g, ' parking 주차 '],
+  [/\bfobs?\b|\bswipe\s*card\b|\baccess\s*card\b|\bkey\s*card\b|출입카드|카드키|출입증/g, ' fob 출입카드 '],
+  [/\bannouncements?\b|\bnotices?\b|\bnotice\b|공지사항|공지|안내문/g, ' notice 공지 '],
+  [/\brequests?\b|\bcomplaints?\b|\btickets?\b|민원|요청|문의/g, ' request 요청 '],
+  [/\bbuilding\s*manager\b|\bbm\b|\bmanagement\b|관리사무소|관리실|관리팀|관리자/g, ' management 관리팀 '],
+  [/\bstrata\s*manager\b|\bstrata\b|스트라타/g, ' strata 스트라타 '],
+  [/\bloo\b|\btoilets?\b|\bbathrooms?\b|\brestrooms?\b|화장실/g, ' toilet 화장실 '],
+  [/\brubbish\b|\bgarbage\b|\btrash\b|\bwaste\b|\bbins?\b|쓰레기|분리수거/g, ' rubbish 쓰레기 '],
+  [/\boffice\b|\bsuite\b|\bunit\b|사무실|호실|유닛/g, ' unit 사무실 '],
+  [/\bfreezing\b|\bchilly\b|\bcold\b|\bcolder\b|추워|춥|추운|썰렁|쌀쌀/g, ' cold 추워 '],
+  [/\bboiling\b|\bstuffy\b|\bwarm\b|\bhot\b|\bhotter\b|\bwarmer\b|더워|덥|더운|후덥/g, ' hot 더워 '],
+  [/\bblackout\b|\bpower\s*cut\b|\boutage\b|정전/g, ' power 정전 '],
+  [/\bsign\s*out\b|\blog\s*off\b|\blogout\b|\blog\s*out\b|로그아웃/g, ' logout 로그아웃 '],
+  [/\breply\b|\breplies\b|\brespond\b|\bresponds\b|\bresponse\b|\bhear back\b|답변|회신|답장/g, ' reply 답변 '],
+  [/\bdirty\b|\bfilthy\b|\bmessy\b|\bunclean\b|더러|지저분/g, ' dirty 더러 '],
+  [/\bloud\b|\bnoisy\b|\bnoise\b|시끄|소음|소리/g, ' noise 소음 '],
+  [/\bclogged\b|\bblocked\b|\bblockage\b|막혔|막힘|막혀/g, ' blocked 막힘 '],
+  [/\bby[\s-]?laws?\b|규약|관리규약|바이로/g, ' bylaw 규약 '],
+  [/\brattl\w*|\bbuzz\w*|\bhumm\w*|\bsqueak\w*|\bgrind\w*|\bbang\w*/g, ' noise 소음 '],
+  [/\bshak\w*|\bvibrat\w*|\btremor\w*|흔들|진동|울려요|울림/g, ' vibration 진동 '],
+  [/\btaps?\b|\bfaucets?\b|수도꼭지|수전/g, ' tap 수도 '],
+  [/물이?\s?안\s?내려가|역류/g, ' blocked 막힘 '],
+  [/\bfor me\b|\bon my behalf\b|대신/g, ' forme 대신 '],
+  [/\blodge\b|\braise\b|\bfile\b/g, ' submit '],
+  [/\bworks\b|\bconstruction\b|\brenovations?\b|공사|리모델링|인테리어/g, ' works 공사 '],
+];
+
+const EN_STOP = new Set(('a an the is are am was were be been being to of in on at for from by with and or but if then so do does did ' +
+  'i me my mine you your we our us it its this that these those there here what which who whom whose when where why how ' +
+  'can could would should will shall may might must please pls plz any some about into up down out just now still also ' +
+  'have has had get got ok okay hi hey thanks thank yes no not dont don t s').split(' '));
+
+const KO_SUFFIX = /(에서|에게|으로|까지|부터|이랑|하고|이에요|예요|이요|해요|돼요|나요|가요|어요|아요|에요|는데|은데|인데|은|는|이|가|을|를|에|도|만|요|죠)$/;
+
+const KO_PARTICLE = new Set(['에','이','가','을','를','은','는','도','만','요','의','와','과','로','좀','더','그','저','제','내','뭐','왜']);
+
+/* Question words and endings: kept, but weighted low so topic words decide. */
+const WEAK = new Set(['k:어떻','k:떻게','k:해요','k:어디','k:디예','k:디에','k:있어','k:어요','k:나요','k:언제','k:예요','k:인가','k:뭐예','k:돼요','k:되나','k:하나','k:할수','k:수있','k:있나','k:주세','k:세요','k:알려','k:려주','k:보여','k:여줘','k:혹시','k:저기','k:기요',
+  'where','when','what','how','who','why','tell','show','need','want','know']);
+
+export function normalise(text) {
+  let s = String(text || '').normalize('NFKC').toLowerCase();
+  s = s.replace(/[’']/g, '');
+  s = s.replace(/[^a-z0-9가-힣\/\s]/g, ' ');
+  for (const [re, rep] of SYNONYMS) s = s.replace(re, rep);
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function stemEn(w) {
+  if (w.length > 5 && w.endsWith('ing')) return w.slice(0, -3);
+  if (w.length > 4 && w.endsWith('ed')) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
+/* Tokens: English words (stemmed, no stop words) + Korean 2-character bigrams. */
+export function tokens(text) {
+  const out = new Set();
+  for (const w of normalise(text).split(' ')) {
+    if (!w) continue;
+    if (/[가-힣]/.test(w)) {
+      const k = w.replace(/[^가-힣]/g, '');
+      const base = k.length > 2 ? k.replace(KO_SUFFIX, '') : k;
+      if (base.length === 1 && !KO_PARTICLE.has(base)) out.add('k:' + base);
+      for (let i = 0; i < base.length - 1; i++) out.add('k:' + base.slice(i, i + 2));
+    } else if (w.length >= 2 && !EN_STOP.has(w)) {
+      out.add(stemEn(w));
+    } else if (/^\d+$/.test(w)) {
+      out.add(w);
+    }
+  }
+  return out;
+}
+
+export function detectLang(text) {
+  return /[가-힣]/.test(String(text || '')) ? 'ko' : 'en';
+}
+
+/* ── Privacy block: never process passwords, card numbers or similar. ── */
+export function detectSensitive(text) {
+  const raw = String(text || '');
+  const digits = raw.replace(/[\s-]/g, '');
+  if (/\d{13,19}/.test(digits) && /(\d[\s-]?){13,19}/.test(raw)) return 'card';
+  if (/(password|passcode|비밀번호|비번|pin\s*(number|code)?)\s*(is|:|=|은|는)\s*\S+/i.test(raw)) return 'password';
+  if (/\b\d{3}\s?\d{3}\s?\d{3}\b/.test(raw) && /\b(tfn|tax file)\b/i.test(raw)) return 'tfn';
+  return null;
+}
+
+/* ── Emergency rules (asymmetric: showing the card too often is acceptable). ── */
+const EMG_RULES = [
+  { type: 'fire',          re: /\bfire\b(?!\s*(door|exit|extinguisher|warden|safety|statement|inspection))|\bflames?\b|\bon fire\b|\bburning\b(?! smell)|불\s?났|불이\s?났|화재|불길|불꽃이 보|타고\s?있/ },
+  { type: 'fire_alarm',    re: /fire\s*alarm\s*(is\s*)?(going|ringing|sounding|went)|alarm\s*(is\s*)?(going off|ringing|sounding)|화재\s?경보\s?(가\s?)?(울|울려)|경보\s?(가\s?)?울/ },
+  { type: 'smoke',         re: /\bsmoke\b|\bsmoky\b|burning smell|smell of burning|something.{0,10}burning|연기|타는\s?냄새|탄\s?냄새/ },
+  { type: 'gas',           re: /\bgas\b|가스/ },
+  { type: 'medical',       re: /hit by a (car|vehicle)|치였|collaps|unconscious|not breathing|ambulance|heart attack|injur|bleeding|hurt\b|fainted|쓰러|의식|숨을?\s?안|구급차|다쳤|다친|피가|기절|응급/ },
+  { type: 'threat',        re: /threat|weapon|knife|break[\s-]?in|broke into|intruder|attack|assault|robbery|stranger.{0,20}(threat|aggress|violent)|위협|흉기|칼|침입|강도|폭행|도둑/ },
+  { type: 'lift_trapped',  re: /(trapped|stuck|locked)\s*(in|inside)\s*(the\s*)?lift|lift.{0,25}(trapped|stuck).{0,25}(inside|someone|person|people|me|with)|(someone|person|people|i m|im|i am).{0,20}(trapped|stuck).{0,15}lift|리프트.{0,10}갇|갇.{0,10}리프트|리프트.{0,15}(사람|안에).{0,10}(있|갇)|리프트.{0,6}멈.{0,10}(사람|안에|갇)/ },
+  { type: 'lift_stuck',    re: /lift.{0,20}(stuck|stopped|stopp|between floors|not moving|won t move|wont move|broke down|broken down)|리프트.{0,10}(멈|안 움직|고장|층 사이)/ },
+  { type: 'water_electric',re: /(water|leak|flood|wet).{0,40}(electric|switchboard|power point|powerpoint|socket|light|meter|board room|electrical room)|(electric|switchboard|socket|power point).{0,30}(water|wet|leak|flood)|(물|누수|침수|젖).{0,15}(전기|배전|콘센트|조명|전등)|(전기|배전|콘센트|전등).{0,15}(물|누수|침수|젖)/ },
+  { type: 'water_heavy',   re: /burst|flood|pouring|gushing|overflow|water everywhere|ceiling.{0,15}(collaps|fall)|터졌|침수|넘쳐|콸콸|쏟아|물바다|물이\s?차/ },
+  { type: 'water',         re: /\bleak|leaking|dripping|water.{0,20}(ceiling|coming|from|on the floor)|물이?\s?(새|떨어|샌|흘러)|누수|천장.{0,10}물/ },
+  { type: 'sparks',        re: /spark|electrical smell|electric shock|smoke.{0,20}(switchboard|socket)|불꽃|스파크|감전|전기\s?타는/ },
+  { type: 'power',         re: /power\s*(is\s*)?(out|cut|off)|blackout|no power|no electricity|outage(?!.{0,20}(planned|scheduled|notice))|정전|전기가?\s?(나갔|안 들어|끊겼)/ },
+  { type: 'exit_blocked',  re: /(fire\s*door|fire\s*exit|exit|stair).{0,20}(blocked|locked|obstruct)|(blocking|blocked).{0,20}(exit|fire door|stair)|방화문.{0,10}(막|잠)|비상구.{0,10}(막|잠)|비상구를?\s?막/ },
+  { type: 'exit_light',    re: /(exit|emergency)\s*(sign|light)s?.{0,25}(not|out|off|broken|fault|dead|dark|flicker)|(비상구?|emergency\s?구?)\s?(표시)?등|유도등/ },
+  { type: 'car_accident',  re: /(car|vehicle).{0,20}(accident|crash|hit)|accident.{0,20}(car|carpark|parking)|hit by a car|(차|자동차|주차장).{0,15}(사고|박|치였|부딪)|사고\s?났/ },
+];
+
+/* Schedule / test wording: emergency card is collapsed for these (still visible as one line). */
+const SCHEDULE_RE = /\b(test|testing|drill|inspection|schedule|scheduled|next|when|planned|notice|announcement)\b|점검|훈련|테스트|예정|언제|공지|일정|다음/;
+
+export function detectEmergency(text) {
+  const s = normalise(text);
+  const hits = EMG_RULES.filter(r => r.re.test(s)).map(r => r.type);
+  if (!hits.length) return null;
+  // Most specific first.
+  const order = ['lift_trapped','medical','threat','fire_alarm','fire','gas','smoke','sparks','water_electric','car_accident','water_heavy','power','lift_stuck','exit_blocked','exit_light','water'];
+  hits.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const scheduleOnly = SCHEDULE_RE.test(s) && ['fire','fire_alarm','power','lift_stuck','water'].includes(hits[0]) &&
+    !/(now|right now|help|urgent|지금|도와|급해|살려)/.test(s);
+  return { types: [...new Set(hits)], primary: hits[0], collapsed: scheduleOnly };
+}
+
+/* ── Multi-question split (max 3). ── */
+export function splitQuestions(text) {
+  const parts = String(text || '')
+    .split(/[?？\n]+|\s(?:and also|also|그리고|그리고요|또)\s|,?\s+and\s+(?=(?:how|where|when|what|is|are|can|who|why|do|does)\b)|,\s*(?=(?:how|where|when|what|is|can|who|why|do)\b)/i)
+    .map(p => p.trim().replace(/^(hi|hello|hey|안녕하세요|안녕|저기요|혹시)[,\s]+/i, '')).filter(p => p.length > 1)
+    .filter(p => !/^(hi|hello|hey|good (morning|afternoon)|안녕하세요|안녕|저기요|혹시)$/i.test(p));
+  if (parts.length <= 1) return { parts: [parts[0] || String(text || '').trim()], extra: 0 };
+  return { parts: parts.slice(0, 3), extra: Math.max(0, parts.length - 3) };
+}
+
+/* ── Intent index ── */
+export function buildIndex(kb) {
+  const df = new Map();
+  const docs = [];
+  for (const it of kb.intents) {
+    for (const ex of it.examples) {
+      const t = tokens(ex);
+      if (!t.size) continue;
+      docs.push({ intent: it.id, t });
+      for (const k of t) df.set(k, (df.get(k) || 0) + 1);
+    }
+  }
+  const N = docs.length;
+  const idf = k => Math.log(1 + N / (1 + (df.get(k) || 0))) * (WEAK.has(k) ? 0.25 : 1);
+  for (const d of docs) d.w = [...d.t].reduce((a, k) => a + idf(k), 0);
+  const byId = new Map(kb.intents.map(i => [i.id, i]));
+  const vocab = [...df.keys()].filter(k => !k.startsWith('k:') && k.length >= 4);
+  return { docs, idf, byId, df, vocab };
+}
+
+/* Score: weighted set overlap normalised by both sides (cosine on sets). */
+function within1(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else if (a[i + 1] === b[j] && a[i] === b[j + 1]) { i += 2; j += 2; } else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+
+/* English typo repair: unknown word → known word one edit away. */
+function repair(index, q) {
+  const out = new Set();
+  for (const k of q) {
+    if (k.startsWith('k:') || index.df.has(k) || k.length < 4) { out.add(k); continue; }
+    const fix = index.vocab.find(v => within1(k, v));
+    out.add(fix || k);
+  }
+  return out;
+}
+
+export function matchIntents(index, text, topN = 3) {
+  const q = repair(index, tokens(text));
+  if (!q.size) return [];
+  const qw = [...q].reduce((a, k) => a + index.idf(k), 0);
+  const best = new Map();
+  for (const d of index.docs) {
+    let shared = 0;
+    for (const k of q) if (d.t.has(k)) shared += index.idf(k);
+    if (!shared) continue;
+    const score = shared / Math.sqrt(qw * d.w);
+    if (score > (best.get(d.intent) || 0)) best.set(d.intent, score);
+  }
+  return [...best.entries()].sort((a, b) => b[1] - a[1]).slice(0, topN)
+    .map(([id, score]) => ({ id, score: Math.round(score * 1000) / 1000 }));
+}
+
+export const BANDS = { high: 0.5, mid: 0.32 };
+
+export function band(score) {
+  if (score >= BANDS.high) return 'high';
+  if (score >= BANDS.mid) return 'mid';
+  return 'low';
+}
+
+/* Follow-up context (last 2 turns, memory only): short vague questions reuse the previous topic. */
+export function withContext(text, history) {
+  const q = String(text || '').trim();
+  const prev = (history || []).slice(-2).map(h => h.q).join(' ');
+  const vague = q.length <= 25 && /(^what about|^how about|^and |that|it\b|그건|그거|저건|그럼|그러면|거기|언제 끝|when will (it|that))/i.test(q);
+  return vague && prev ? q + ' ' + prev : q;
+}
+
+/* Announcement text search (bigram/word overlap on title + plain content). */
+export function plainText(html) {
+  return String(html || '').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export function searchAnnouncements(list, queryText, topicWords = []) {
+  const q = tokens(queryText + ' ' + topicWords.join(' '));
+  const generic = new Set(['notice', 'k:공지', 'any', 'announcement', 'k:있어', 'k:있나', 'k:관련']);
+  const useful = [...q].filter(k => !generic.has(k));
+  if (!useful.length) return [];
+  return list.map(a => {
+    const t = tokens(a.title + ' ' + plainText(a.content));
+    const title = tokens(a.title);
+    let s = 0;
+    for (const k of useful) { if (title.has(k)) s += 2; else if (t.has(k)) s += 1; }
+    return { a, s };
+  }).filter(x => x.s >= 2).sort((x, y) => y.s - x.s || new Date(y.a.created_at) - new Date(x.a.created_at)).map(x => x.a);
+}
