@@ -1989,17 +1989,19 @@ async function doUpsert(projectId, fields, triggerBtn, btnOrigText, onSuccess) {
           if (pCalcResult !== 'pending' && !resultEmailSent.has(projectId)) {
             resultEmailSent.add(projectId);
             const resultLabel = pCalcResult === 'approved' ? 'Approved' : pCalcResult === 'declined' ? 'Declined' : 'On Hold';
-            // Push to Jacob (admin) only
+            // Push to admin(s)
+            // 2026-12-10: admin 계정이 2개 이상이면 .eq('role','admin').single()이
+            // "multiple rows" 에러를 던져서 이 알림이 통째로 조용히 실패하던 버그
+            // (catch에 걸려 사라짐). admin 계정 1개를 직접 찾지 않고, hvac.html과
+            // 동일한 target_role:'admin' 방식으로 바꿔 send-push.js가 push_enabled=true인
+            // admin 전원에게 보내도록 수정 (admin이 몇 명이든, 꺼둔 admin은 자동 제외됨).
             try {
-              const { data: adminProfiles } = await supabase.from('profiles').select('id').eq('role', 'admin').single();
-              if (adminProfiles?.id) {
-                const { data: { session: pushSession } } = await supabase.auth.getSession();
-                await fetch('/api/send-push', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-                  body: JSON.stringify({ user_id: adminProfiles.id, title: `🗳 Voting Complete — ${resultLabel}`, message: `${pFirst.project || pFirst.project_title || 'Project'} — Please confirm`, url: '/pages/quotes.html' })
-                });
-              }
+              const { data: { session: pushSession } } = await supabase.auth.getSession();
+              await fetch('/api/send-push', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
+                body: JSON.stringify({ target_role: 'admin', title: `🗳 Voting Complete — ${resultLabel}`, message: `${pFirst.project || pFirst.project_title || 'Project'} — Please confirm`, url: '/pages/quotes.html' })
+              });
             } catch(pushErr) {}
           }
         }
