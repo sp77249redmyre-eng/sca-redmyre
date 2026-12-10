@@ -35,6 +35,21 @@ const CAT_LABEL = { noise:'Noise / Vibration',leak:'Leak / Plumbing',cleaning:'C
 // now, so the long CAT_LABEL text is reserved for the detail view / New Request form).
 const CAT_SHORT = { noise:'Noise',leak:'Leak',cleaning:'Cleaning',parking:'Parking',elevator:'Elevator',access:'Security',hvac:'HVAC',common:'Common',other:'Other' };
 const CAT_COLOR_CLASS = { noise:'cpl-cat-noise',leak:'cpl-cat-leak',cleaning:'cpl-cat-cleaning',parking:'cpl-cat-parking',elevator:'cpl-cat-elevator',access:'cpl-cat-access',hvac:'cpl-cat-hvac',common:'cpl-cat-common',other:'cpl-cat-other' };
+// 2026-12-10: some category emoji (notably 🛗 elevator, a newer Unicode 13 glyph) render as a
+// blank tofu box on devices/browsers whose font hasn't been updated with it. Same fix already
+// used on service-reports.js: swap the raw emoji for a Tabler icon-font glyph (always renders,
+// site already loads the Tabler webfont globally via css/style.css). Falls back to the raw
+// emoji for any character not in this map, so nothing regresses if a new category is added
+// without updating this list.
+const EMOJI_TO_TABLER = {
+  '🔊':'ti ti-volume', '💧':'ti ti-droplet', '🧹':'ti ti-broom', '🚗':'ti ti-car',
+  '🛗':'ti ti-elevator', '🔒':'ti ti-lock', '❄️':'ti ti-snowflake', '🏢':'ti ti-building',
+  '📝':'ti ti-edit',
+};
+function tablerIcon(emoji) {
+  const cls = EMOJI_TO_TABLER[emoji];
+  return cls ? `<i class="${cls}"></i>` : emoji;
+}
 
 function escapeAttr(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -419,7 +434,7 @@ function renderOneCard(c) {
   return `<div class="resident-request-card status-${normalizedStatus}${Number(unreadMessageCounts[c.id] || 0) > 0 ? ' has-unread-message' : ''}" data-cid="${c.id}" onclick="toggleDetail('${c.id}')">
     <div class="resident-request-row">
       <div class="resident-request-title-wrap">
-        <div class="resident-request-title">${unreadBadge}<span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span>${adminBadge}</div>
+        <div class="resident-request-title">${unreadBadge}<span class="rr-title-text" title="${escapeAttr(fullTitle)}">${tablerIcon(emoji)} ${fullTitle}</span>${adminBadge}</div>
       </div>
       <div class="resident-request-meta">
         <span class="cpl-cat-badge ${catColorClass}">${catShort}</span>
@@ -463,7 +478,7 @@ function renderBatchCard(batchId, group) {
   return `<div class="resident-request-card cpl-batch-card status-${normalizedStatus}" data-batch-id="${batchId}" onclick="toggleBatchGroup('${batchId}')">
     <div class="resident-request-row">
       <div class="resident-request-title-wrap">
-        <div class="resident-request-title"><span class="cpl-batch-chevron">${chevron}</span><span class="rr-title-text" title="${escapeAttr(fullTitle)}">${emoji} ${fullTitle}</span></div>
+        <div class="resident-request-title"><span class="cpl-batch-chevron">${chevron}</span><span class="rr-title-text" title="${escapeAttr(fullTitle)}">${tablerIcon(emoji)} ${fullTitle}</span></div>
       </div>
       <div class="resident-request-meta">
         <span class="cpl-cat-badge cpl-cat-other">${group.length} units</span>
@@ -1291,7 +1306,7 @@ window.openDetail = async (id) => {
   const catLabel = CAT_LABEL[c.category] || c.category;
   const date = new Date(c.created_at).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const detailIsAdminInitiated = c.submitter_role === 'admin_request';
-  document.getElementById('detailModalTitle').innerHTML = `${emoji} ${escapeAttr(c.title || 'Untitled Request')}${detailIsAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : ''}`;
+  document.getElementById('detailModalTitle').innerHTML = `${tablerIcon(emoji)} ${escapeAttr(c.title || 'Untitled Request')}${detailIsAdminInitiated ? '<span class="badge-admin-request">Admin Request</span>' : ''}`;
   document.getElementById('detailStatusBadge').className = `badge ${st.cls}`;
   document.getElementById('detailStatusBadge').textContent = st.label;
   const detailDisplayName = detailIsAdminInitiated
