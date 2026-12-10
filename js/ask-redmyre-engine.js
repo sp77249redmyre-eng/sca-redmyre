@@ -103,7 +103,7 @@ export function detectSensitive(text) {
 
 /* ── Emergency rules (asymmetric: showing the card too often is acceptable). ── */
 const EMG_RULES = [
-  { type: 'fire',          re: /\bfire\b(?!\s*(door|exit|extinguisher|warden|safety|statement|inspection))|\bflames?\b|\bon fire\b|\bburning\b(?! smell)|불\s?났|불이\s?났|화재|불길|불꽃이 보|타고\s?있/ },
+  { type: 'fire',          re: /\bfire\b(?!\s*(door|exit|extinguisher|warden|safety|statement|inspection|brigade|department|service|station|drill|test|assembly))|\bflames?\b|\bon fire\b|\bburning\b(?! smell)|불\s?났|불이\s?났|화재|불길|불꽃이 보|타고\s?있/ },
   { type: 'fire_alarm',    re: /fire\s*alarm\s*(is\s*)?(going|ringing|sounding|went)|alarm\s*(is\s*)?(going off|ringing|sounding)|화재\s?경보\s?(가\s?)?(울|울려)|경보\s?(가\s?)?울/ },
   { type: 'smoke',         re: /\bsmoke\b|\bsmoky\b|burning smell|smell of burning|something.{0,10}burning|연기|타는\s?냄새|탄\s?냄새/ },
   { type: 'gas',           re: /\bgas\b|가스/ },
@@ -124,8 +124,13 @@ const EMG_RULES = [
 /* Schedule / test wording: emergency card is collapsed for these (still visible as one line). */
 const SCHEDULE_RE = /\b(test|testing|drill|inspection|schedule|scheduled|next|when|planned|notice|announcement)\b|점검|훈련|테스트|예정|언제|공지|일정|다음/;
 
+/* Questions about whether the chat reported something: answer, do not show a card. */
+const ASKED_REPORTED = /(did you|have you|did (someone|anyone|somebody|management)|has (someone|anyone|somebody)|has (it|this|that|the emergency|anyone|someone) been|was (it|this|that)|is (it|this|that)).{0,25}(call|report|contact|notif|told|tell)|신고\s?(했|됐|접수|된)|연락\s?(했|됐)|불렀/;
+const HAPPENING_NOW = /\b(now|right now|help|urgent|hurry)\b|지금|도와|급해|살려/;
+
 export function detectEmergency(text) {
   const s = normalise(text);
+  if (ASKED_REPORTED.test(s) && !HAPPENING_NOW.test(s)) return null;
   const hits = EMG_RULES.filter(r => r.re.test(s)).map(r => r.type);
   if (!hits.length) return null;
   // Most specific first.
