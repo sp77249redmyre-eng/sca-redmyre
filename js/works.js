@@ -269,7 +269,7 @@ function workCard(w) {
       ${stepperHtml}
       <div class="wcard-body" onclick="toggleAccordion('${w.id}')">
         <div class="wcard-vendor">Contractor: <span>${w.vendor||'—'}</span></div>
-        <div class="expand-hint">Details ▾</div>
+        <div class="expand-hint">Details <span class="hint-arrow" id="hint-arrow-${w.id}">▾</span></div>
       </div>
       <div class="work-accordion" id="accordion-${w.id}">
         <div class="acc-top">
@@ -298,12 +298,16 @@ window.toggleAccordion = (id) => {
   if (acc.classList.contains('open')) { closeAccordion(id); return; }
   acc.classList.add('open');
   openAccordionId = id;
+  const arrow = document.getElementById(`hint-arrow-${id}`);
+  if (arrow) arrow.classList.add('rot');
 };
 
 window.closeAccordion = (id) => {
   const acc = document.getElementById(`accordion-${id}`);
   if (acc) acc.classList.remove('open');
   if (openAccordionId === id) openAccordionId = null;
+  const arrow = document.getElementById(`hint-arrow-${id}`);
+  if (arrow) arrow.classList.remove('rot');
 };
 
 window.closeModal = (id) => document.getElementById(id).classList.remove('open');
