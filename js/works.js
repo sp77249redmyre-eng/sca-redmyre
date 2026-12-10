@@ -242,11 +242,11 @@ function workCard(w) {
     });
   }
 
-  const catClass    = `wcat-${cat.replace(/[^a-zA-Z]/g,'')}`;
-  const emergencyClass = isEmergency ? 'is-emergency' : catClass;
+  const statusClass = ws === 'completed' ? 'status-done' : ws === 'in_progress' ? 'status-prog' : 'status-sched';
+  const emergencyClass = isEmergency ? 'is-emergency' : '';
 
   return `
-    <div class="work-card ${emergencyClass}" id="card-${w.id}">
+    <div class="work-card ${statusClass} ${emergencyClass}" id="card-${w.id}">
       <div class="wcard-hdr">
         <div class="wcard-hdr-left">
           <div class="wcard-icon" style="background:${isEmergency?'#eff6ff':iconBg}">${isEmergency?'':icon}</div>
