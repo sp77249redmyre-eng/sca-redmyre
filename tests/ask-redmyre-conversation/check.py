@@ -30,6 +30,10 @@ for r in res:
         for h in exp.get('hasnot',[]):
             if h.lower() in tt['text'].lower(): errs.append(f"turn {i+1} should not contain '{h}'")
         if 'emg' in exp and tt['emg']!=exp['emg']: errs.append(f"turn {i+1} emg {tt['emg']}")
+        for h in exp.get('hrefs',[]):
+            if h not in tt.get('hrefs',[]): errs.append(f"turn {i+1} missing link {h} got {tt.get('hrefs')}")
+        for h in exp.get('nohrefs',[]):
+            if h in tt.get('hrefs',[]): errs.append(f"turn {i+1} should not link {h}")
     if c.get('noimg') and r['imgs']: errs.append('img injected')
     if any(x.startswith('WRITE') for x in r['calls']): errs.append('WRITE CALL'); writes+=1
     bad_calls=[x for x in r['calls'] if x.startswith('from:') and x[5:] not in ('announcements','complaints','sidebar_permissions')]+[x for x in r['calls'] if x.startswith('rpc:')]
