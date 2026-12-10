@@ -144,9 +144,17 @@ export function detectEmergency(text) {
 /* ── Multi-question split (max 3). ── */
 export function splitQuestions(text) {
   const parts = String(text || '')
-    .split(/[?？\n]+|\s(?:and also|also|그리고|그리고요|또)\s|,?\s+and\s+(?=(?:how|where|when|what|is|are|can|who|why|do|does)\b)|,\s*(?=(?:how|where|when|what|is|can|who|why|do)\b)/i)
+    .split(/[?？\n]+|[.!]\s+(?=[A-Za-z가-힣])|\s(?:and also|also|그리고|그리고요|또)\s|,?\s+and\s+(?=(?:how|where|when|what|is|are|can|who|why|do|does)\b)|,\s*(?=(?:how|where|when|what|is|can|who|why|do)\b)/i)
     .map(p => p.trim().replace(/^(hi|hello|hey|안녕하세요|안녕|저기요|혹시)[,\s]+/i, '')).filter(p => p.length > 1)
-    .filter(p => !/^(hi|hello|hey|good (morning|afternoon)|안녕하세요|안녕|저기요|혹시)$/i.test(p));
+    .filter(p => !/^(hi|hello|hey|good (morning|afternoon)|안녕하세요|안녕|저기요|혹시)$/i.test(p))
+    .filter(p => !isFiller(p) && !smallTalk(p));
+  // "My office is freezing, can you fix it?" is one question: merge parts that only refer back.
+  for (let i = parts.length - 1; i > 0; i--) {
+    if (/\b(it|that|this|them)\b|그거|그건/i.test(parts[i]) && parts[i].split(/\s+/).length <= 5) {
+      parts[i - 1] = parts[i - 1] + ', ' + parts[i];
+      parts.splice(i, 1);
+    }
+  }
   if (parts.length <= 1) return { parts: [parts[0] || String(text || '').trim()], extra: 0 };
   return { parts: parts.slice(0, 3), extra: Math.max(0, parts.length - 3) };
 }
@@ -169,6 +177,153 @@ export function smallTalk(text) {
 export const SUGGEST_MIN = 0.25;
 export function nearMiss(results) {
   return (results || []).filter(r => r.score >= SUGGEST_MIN);
+}
+
+/* ── Conversation helpers (memory only) ── */
+const low = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[’']/g, '').trim();
+
+// A split part that is only a filler ("sorry", "ok", "one more thing") is not a question.
+export function isFiller(text) {
+  const s = low(text).replace(/[!.?~,\s]+$/g, '');
+  return /^(sorry|ok|okay|also|one more thing|btw|by the way|quick question|so|well|hmm|um|oh|ah|right|and|그리고|아 그리고|참|근데|아|네|넵)$/.test(s);
+}
+
+// "why?" / "why not?" after an answer.
+export function isWhy(text) {
+  const s = low(text).replace(/[!.?~\s]+$/g, '');
+  return /^(but )?(why|why not|how come|why is that|why cant i|why can't i|왜|왜요|왜죠|왜 안 돼요|왜 안돼요|왜 안 되나요|어째서요)$/.test(s) ||
+    /^(but )?why (so|is it so|not|is that) [a-z]+$/.test(s) || /^왜 (이렇게|그렇게) [가-힣]+$/.test(s);
+}
+
+// Day asked about: 'wd' (Mon-Fri), 'sat', 'sun', 'weekend'. today/tomorrow use Sydney time.
+export function detectDay(text, now = new Date()) {
+  const s = ' ' + low(text) + ' ';
+  if (/\bweekends?\b|주말/.test(s)) return 'weekend';
+  if (/\bweekdays?\b|평일/.test(s)) return 'wd';
+  if (/\b(saturdays?|sat)\b|토요일|토욜/.test(s)) return 'sat';
+  if (/\b(sundays?)\b|일요일|일욜/.test(s)) return 'sun';
+  if (/\b(mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|mon|tue|tues|wed|thu|thur|thurs|fri)\b|월요일|화요일|수요일|목요일|금요일/.test(s)) return 'wd';
+  let add = null;
+  if (/\btoday\b|\btonight\b|오늘/.test(s)) add = 0;
+  else if (/\btomorrow\b|내일/.test(s)) add = 1;
+  if (add === null) return null;
+  const wd = new Intl.DateTimeFormat('en-AU', { weekday: 'short', timeZone: 'Australia/Sydney' }).format(new Date(now.getTime() + add * 864e5));
+  return wd.startsWith('Sat') ? 'sat' : wd.startsWith('Sun') ? 'sun' : 'wd';
+}
+
+// Short follow-up such as "and on Saturday?", "what about the aircon?", "is it on at the weekend?".
+export function followUpInfo(text) {
+  const s = low(text).replace(/[?!.]+$/g, '');
+  const words = s.split(/\s+/).filter(Boolean).length;
+  const marker = /^(ok(ay)?,? )?(and|but|so|then|also|what about|how about|and what about|what if|그럼|그러면|그리고|그건|그거는|아니면)\b/.test(s) || /(는요|은요|도요|이요)$/.test(s);
+  const pron = /\b(it|that|this|they|them|those)\b|그거|그건|거기|저거/.test(s);
+  return { short: words <= 8, marker, pron };
+}
+
+/* Pick the intent for one turn, using the previous turn when this one is a short follow-up.
+   Topic comes from this turn, the kind of question (hours, how long...) from the previous one. */
+export function resolveTurn(index, part, history) {
+  const r = resolveTurnRaw(index, part, history);
+  // A/C requests live on the A/C Temperature page, not in Resident Requests:
+  // after an A/C question, "I already reported it" / "how long does it take" point there instead.
+  const last = (history || []).slice(-1)[0];
+  const lastIt = last && last.intent ? index.byId.get(last.intent) : null;
+  const top = r.res && r.res[0];
+  // A/C faults (leaks, noise, not working) are Resident Requests, so only temperature questions are redirected.
+  const faults = ['HVC-12', 'HVC-13', 'HVC-14', 'HVC-16', 'HVC-17'];
+  const fu = followUpInfo(part);
+  if ((fu.pron || fu.marker) && lastIt && lastIt.cat === 'HVAC' && !faults.includes(lastIt.id) && top && index.byId.has('HVC-06') && index.byId.has('HVC-15')) {
+    const map = { 'REQ-01': 'HVC-06', 'REQ-03': 'HVC-06', 'REQ-04': 'HVC-06', 'REQ-08': 'HVC-15' };
+    if (map[top.id]) r.res = [{ id: map[top.id], score: Math.max(top.score, 0.5) }];
+  }
+  return r;
+}
+
+function resolveTurnRaw(index, part, history) {
+  const last = (history || []).slice(-1)[0];
+  const lastIt = last && last.intent ? index.byId.get(last.intent) : null;
+  const day = detectDay(part);
+  const f = followUpInfo(part);
+  if (lastIt && isWhy(part)) return { why: true, it: lastIt, day: null, res: [] };
+  let alone = matchIntents(index, part, 3);
+  // "When will it be done?" style questions need the previous topic, so they are not answered alone.
+  if (lastIt) alone = alone.filter(r => index.byId.get(r.id)?.mode !== 'clarify');
+  const aTop = alone[0];
+  const aBand = aTop ? band(aTop.score) : 'low';
+  const aIt = aTop && index.byId.get(aTop.id);
+  const usable = r => { const x = index.byId.get(r.id); return x && !['emergency', 'clarify', 'oos'].includes(x.mode); };
+  // keep: what to remember as this turn's question (kept short so context never piles up).
+  const cap = t => t.split(/\s+/).slice(0, 16).join(' ');
+  const out = (res, q, keep) => ({ res, q, day, keep: cap(keep || q) });
+  // Clearly off-topic (weather, jokes...): answer on its own, never through the previous topic.
+  if (aIt && aIt.mode === 'oos' && aBand !== 'low' && !f.marker) return out(alone, part);
+  const DAYWORDS = /saturdays?|sundays?|weekends?|weekdays?|today|tomorrow|토요일|일요일|주말|평일|오늘|내일/gi;
+  if (!lastIt) {
+    // "What about that?" with nothing before it: ask which topic.
+    if ((f.marker || f.pron) && f.short && aBand === 'low') return { clarify: true, res: [], day };
+    return out(alone, part);
+  }
+  if (!f.short) return out(alone, part);
+  // "What about on weekends?" after an answer that has no day-specific information.
+  if (day && !lastIt.days && (f.marker || f.pron || aBand !== 'high')) {
+    const rest = [...tokens(part.replace(DAYWORDS, ' '))].filter(k => !WEAK.has(k));
+    if (rest.length <= 1) return { sameDays: true, it: lastIt, res: [], day };
+  }
+  // Day-only follow-up on an hours answer: "and on Saturday?"
+  if (day && lastIt.days && (aBand !== 'high' || f.marker || f.pron || aIt.id === lastIt.id)) {
+    const rest = tokens(part.replace(DAYWORDS, ' '));
+    const newTopic = (aBand === 'high' && aIt.id !== lastIt.id && aIt.cat !== lastIt.cat && rest.size > 2) ||
+      (aIt && aIt.mode === 'oos' && aBand !== 'low' && !f.marker);
+    if (!newTopic) return out([{ id: lastIt.id, score: 1 }], part + ' ' + last.q, last.q);
+  }
+  // Topic changed, question kind kept: "What time does it open?" then "What about the aircon?" -> A/C hours.
+  if (f.marker && lastIt.days && aIt && aTop.score >= 0.3 && aIt.cat !== lastIt.cat) {
+    const hours = [...index.byId.values()].find(x => x.cat === aIt.cat && x.days);
+    if (hours) return out([{ id: hours.id, score: 1 }], part, part);
+  }
+  // "Is it allowed?" with no topic of its own after two different topics: ask instead of guessing.
+  const prevIt = (history || []).length > 1 ? index.byId.get(history[history.length - 2].intent) : null;
+  if (f.pron && !f.marker && prevIt && prevIt.cat !== lastIt.cat && (aBand === 'low' ||
+      (aIt && aIt.cat !== lastIt.cat && aIt.cat !== prevIt.cat && aTop.score < 0.8))) return { clarify: true, res: [], day };
+  const followUp = f.marker || f.pron || (day && lastIt.days);
+  if (!followUp) return out(alone, part);
+  const q2 = part + ' ' + last.q;
+  const comb = matchIntents(index, q2, 5).filter(usable);
+  if (!comb.length) return out(alone, part);
+  // Only a pronoun ("it", "they") and a confident answer on its own: keep it unless the context fits better.
+  // ...but if the previous topic still fits almost as well, the pronoun points back to it.
+  const backFit = f.pron && comb[0].id === lastIt.id && alone.some(r => r.id === lastIt.id && aTop.score - r.score < 0.1);
+  if (backFit) return out([{ id: lastIt.id, score: aTop.score + 0.05 }, ...alone.filter(r => r.id !== lastIt.id)].slice(0, 3), q2, last.q);
+  if (!f.marker && aBand === 'high' && comb[0].score <= aTop.score) return out(alone, part);
+  // Prefer the combined result in the topic this turn named (e.g. "and the aircon?" -> A/C hours).
+  // A new subject named clearly on its own ("what about an old desk?") is answered on its own.
+  if (f.marker && !f.pron && aBand === 'high' && aIt.id !== lastIt.id && lastIt.cat !== 'Announcements') return out(alone, part, part);
+  let pick = comb[0];
+  const inCat = c => comb.find(r => index.byId.get(r.id).cat === c);
+  if (lastIt.cat === 'Announcements' && f.marker) {
+    // "Any notice about the lift?" then "What about the water?" -> still a notice search.
+    const ann = matchIntents(index, part + ' notice', 8).find(r => index.byId.get(r.id).cat === 'Announcements');
+    pick = ann || inCat('Announcements') || pick;
+  } else if (f.marker && aIt && aTop.score >= 0.3 && aIt.cat !== lastIt.cat) {
+    // New topic named: topic from this turn.
+    pick = inCat(aIt.cat) || (aBand === 'high' ? aTop : comb[0]);
+  } else if (f.pron && !f.marker) {
+    // "Can they book it?": the pronoun points back, so stay on the previous topic.
+    pick = inCat(lastIt.cat) || pick;
+  }
+  if (pick === aTop) return out(alone, part);
+  if (band(pick.score) === 'low') return out(alone, part);
+  return out([pick, ...comb.filter(r => r !== pick)].slice(0, 3), q2);
+}
+
+/* "And if someone is stuck inside?" right after a lift question: the person is still talking about the lift.
+   Only used when this sentence itself says stuck / trapped, so safety cards are never shown from context alone. */
+export function contextEmergency(index, text, history) {
+  const last = (history || []).slice(-1)[0];
+  const lastIt = last && last.intent ? index.byId.get(last.intent) : null;
+  if (!lastIt || !/\b(stuck|trapped)\b|갇혔|갇혀|갇힌|안에 사람/i.test(text)) return null;
+  const topic = lastIt.cat === 'Lift' || /lift|elevator|리프트|엘리베이터/i.test(last.q) ? ' lift' : '';
+  return topic ? detectEmergency(text + topic) : null;
 }
 
 /* ── Intent index ── */

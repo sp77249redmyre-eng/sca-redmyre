@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211e';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -42,6 +42,10 @@ const T = {
     st: { greet: 'Hello. How can I help you today? Tap a topic below or type your question.', thanks: 'You are welcome. Ask me anytime.', bye: 'Goodbye. Have a good day.', ok: 'Anything else? Tap a topic below or type your question.' },
     notFound: 'I do not have an answer for that yet. Try one of these topics, or send a Request and Building Management will reply.',
     related: 'Related notices:',
+    why: 'The current building guidance does not allow this. I do not have a more specific reason recorded. Please contact Building Management if you need more detail.',
+    whichOne: 'Which one do you mean? Please say the topic, for example parking or the A/C.',
+    whyInfo: 'I do not have a reason recorded for this. Please contact Building Management if you need more detail.',
+    sameDays: 'I do not have different information for that day. The answer above is all I have. Please send a Request if you need more detail.',
     oos: 'I can only answer questions about Redmyre House and the BMS.',
     clarify: 'Could you tell me a little more? For example, which lift, which request, or which page.',
     helpIntro: 'You can ask me about:',
@@ -83,6 +87,10 @@ const T = {
     st: { greet: '안녕하세요. 무엇을 도와드릴까요? 아래 주제를 누르거나 질문을 입력해 주세요.', thanks: '천만에요. 언제든 물어보세요.', bye: '안녕히 가세요. 좋은 하루 보내세요.', ok: '더 궁금한 것이 있으세요? 아래 주제를 누르거나 질문을 입력해 주세요.' },
     notFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보시거나, Request를 보내 주시면 건물관리팀이 답변해 드립니다.',
     related: '관련 공지:',
+    why: '현재 건물 안내에 따르면 허용되지 않습니다. 더 구체적인 이유는 기록되어 있지 않습니다. 자세한 내용은 건물관리팀에 문의해 주세요.',
+    whichOne: '어느 것을 말씀하시는지 알려 주세요. 예를 들어 주차인지 에어컨인지요.',
+    whyInfo: '이에 대한 이유는 기록되어 있지 않습니다. 자세한 내용은 건물관리팀에 문의해 주세요.',
+    sameDays: '그 요일에 대한 별도 정보는 없습니다. 위의 답이 현재 가진 정보의 전부입니다. 더 필요하시면 Request로 문의해 주세요.',
     oos: 'Redmyre House와 BMS에 관한 질문만 답할 수 있습니다.',
     clarify: '조금 더 자세히 알려주세요. 예를 들어 어느 리프트인지, 어떤 요청인지, 어느 페이지인지요.',
     helpIntro: '이런 것을 물어볼 수 있습니다:',
@@ -444,7 +452,9 @@ function renderTopics(L, withReq) {
 
 function renderSuggestions(results, L) {
   const t = T[L];
+  results = results.filter(r => { const x = index.byId.get(r.id); return x && !['oos', 'refuse', 'emergency'].includes(x.mode) && x.id !== 'OOS-05'; });
   results = results.filter((r, i) => !results.slice(0, i).some(p => sameAnswer(p.id, r.id)));
+  if (!results.length) { addHTML('ar-a', `<p>${esc(t.notFound)}</p>`); renderTopics(L, true); return; }
   const box = addHTML('ar-a', `<p>${esc(t.mean)}</p><div class="ar-suggest"></div>`);
   const wrap = box.querySelector('.ar-suggest');
   results.forEach(r => {
@@ -476,7 +486,7 @@ async function ask(raw) {
   try {
     const L = E.detectLang(text) === 'ko' ? 'ko' : (/[a-z]/i.test(text) ? 'en' : lang);
     const sensitive = E.detectSensitive(text);
-    const em = E.detectEmergency(text);
+    const em = E.detectEmergency(text) || (index ? E.contextEmergency(index, text, history) : null);
     if (sensitive) {
       // Do not show or keep the text, but never skip the emergency check.
       addQ(L === 'ko' ? '(개인정보가 포함되어 숨김)' : '(hidden: private details)');
@@ -507,10 +517,23 @@ async function ask(raw) {
 
     // 2. Split and answer (max 3).
     const { parts, extra } = E.splitQuestions(text);
-    let last = null;
+    let last = null, keep = null;
     for (const part of parts) {
-      const q = E.withContext(part, history);
-      const res = E.matchIntents(index, q, 3);
+      const r = E.resolveTurn(index, part, history);
+      if (r.why) {
+        // Never invent a reason: a rule gets "not allowed, no reason recorded", anything else "no reason recorded".
+        const isRule = r.it.mode === 'refuse' || r.it.rule === true;
+        if (!shown.size) addHTML('ar-a', `<p>${esc(isRule ? T[L].why : T[L].whyInfo)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+        last = r.it.id; keep = history.slice(-1)[0]?.q || part;
+        continue;
+      }
+      if (r.clarify) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].whichOne)}</p>`); continue; }
+      if (r.sameDays) {
+        if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].sameDays)}</p>`);
+        last = r.it.id; keep = history.slice(-1)[0]?.q || part;
+        continue;
+      }
+      const res = r.res;
       const top = res[0];
       let b = top ? E.band(top.score) : 'low';
       // Two different answers almost tied: ask instead of guessing.
@@ -528,12 +551,18 @@ async function ask(raw) {
         renderEmergency(it.emg, L); shown.add(it.emg);
       }
       if (b === 'mid') { if (it.mode !== 'emergency' && !shown.size) renderSuggestions(res, L); continue; }
-      await renderIntent(it, part, L);
-      last = it.id;
+      if (r.day && it.days && roleAllowed(it)) {
+        // Day-specific answer ("and on Saturday?").
+        const lines = r.day === 'weekend' ? [it.days.sat, it.days.sun] : [it.days[r.day]];
+        addHTML('ar-a', `<p>${esc(lines.map(x => x[L] || x.en).join(' '))}</p>` + srcLine(it.src, L, false));
+      } else {
+        await renderIntent(it, part, L);
+      }
+      last = it.id; keep = r.keep;
     }
     if (extra) addHTML('ar-a', `<p>${esc(T[L].more(extra))}</p>`);
 
-    history.push({ q: text, intent: last });
+    if (last) history.push({ q: keep || text, intent: last });
     while (history.length > 2) history.shift();
   } finally {
     busy = false; $('arSend').disabled = false;
@@ -583,7 +612,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211d');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211e');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
