@@ -979,14 +979,15 @@ function createPersonCard(kind, d) {
         `<div class="${kind === 'tenant' ? 'occ-e-g3' : 'occ-e-g2'}" style="margin-top:8px"><div><label class="occ-e-l">Mobile phone</label><input class="occ-e-in pe-mobile" placeholder="Mobile number"></div><div><label class="occ-e-l">Business phone</label><input class="occ-e-in pe-biz-phone" placeholder="Business/landline number"></div>` +
         (kind === 'tenant' ? `<div><label class="occ-e-l">Business Name</label><input class="occ-e-in pe-business-name" placeholder="Business name"></div>` : '') +
         `</div>`
-      : `<div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="staff@email.com"></div>`);
+      : `<div><label class="occ-e-l">Email</label><input class="occ-e-in pe-email" type="email" placeholder="staff@email.com"></div>` +
+        `<div class="occ-e-g2" style="margin-top:8px"><div><label class="occ-e-l">Mobile phone</label><input class="occ-e-in pe-mobile" placeholder="Mobile number"></div><div><label class="occ-e-l">Business phone</label><input class="occ-e-in pe-biz-phone" placeholder="Business/landline number"></div></div>`);
   if (full) {
     card.querySelector('.pe-name').value = d.name || '';
-    card.querySelector('.pe-mobile').value = mobileVal;
-    card.querySelector('.pe-biz-phone').value = bizPhoneVal;
     const businessNameInput = card.querySelector('.pe-business-name');
     if (businessNameInput) businessNameInput.value = d.businessName || '';
   }
+  card.querySelector('.pe-mobile').value = mobileVal;
+  card.querySelector('.pe-biz-phone').value = bizPhoneVal;
   card.querySelector('.pe-email').value = d.email || '';
   card.querySelector('.occ-e-prm').addEventListener('click', () => {
     const container = card.parentElement; card.remove(); if (container) renumberEditCards(container);
@@ -1074,7 +1075,11 @@ function fillEditPeople(occ) {
     if (!tenants.length) tenants.push({ email: '', name: '', phone: '', businessName: '' });
     tenants.forEach(d => editCardsContainer('tenant').appendChild(createPersonCard('tenant', d)));
   } else {
-    bizEmails.forEach(e => editCardsContainer('staff').appendChild(createPersonCard('staff', { email: e })));
+    bizEmails.forEach(e => editCardsContainer('staff').appendChild(createPersonCard('staff', {
+      email: e,
+      mobile: prof(e).mobile_phone || '',
+      bizPhone: prof(e).business_phone || ''
+    })));
   }
   ['owner','tenant','staff'].forEach(k => renumberEditCards(editCardsContainer(k)));
   applyEditLayout(occ.owner_type || '');
@@ -1167,14 +1172,16 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 
   const isCommitteeChecked = document.getElementById('editIsCommittee').checked;
   const plateEmails = collectPlateEmails();
-  const contacts = owners.concat(leased ? business : [])
+  const contacts = owners.map(p => ({ ...p, kind: 'owner' }))
+    .concat(business.map(p => ({ ...p, kind: leased ? 'tenant' : 'staff' })))
     .filter(p => normalizeEmail(p.email))
     .map(p => ({
       email: normalizeEmail(p.email),
       name: p.name || '',
       phone: p.phone || '',
       mobile_phone: p.mobile || '',
-      business_phone: p.bizPhone || ''
+      business_phone: p.bizPhone || '',
+      kind: p.kind
     }));
 
   if (leased) {
@@ -1232,14 +1239,19 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     for (const p of contacts) {
       const prof = (window._profileMap || {})[normalizeEmail(p.email)];
       if (!prof?.id) { noProfile.push(p.email); continue; }
-      if (p.name === prof.full_name && p.mobile_phone === (prof.mobile_phone || '')
+      // Staff cards have no Name input (email-only identity by design), so never
+      // touch full_name for them — it would blank out a name the staff member
+      // entered themselves via their own My Profile page.
+      const isStaff = p.kind === 'staff';
+      const sameName = isStaff || p.name === prof.full_name;
+      if (sameName && p.mobile_phone === (prof.mobile_phone || '')
           && p.business_phone === (prof.business_phone || '')) continue;
       const update = {
-        full_name: p.name || null,
         phone: p.phone || null,
         mobile_phone: p.mobile_phone || null,
         business_phone: p.business_phone || null
       };
+      if (!isStaff) update.full_name = p.name || null;
       const { error: profileError } = await supabase.from('profiles').update(update).eq('id', prof.id);
       if (profileError) profileFail.push(p.email);
     }
