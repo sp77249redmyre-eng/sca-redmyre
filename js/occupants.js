@@ -367,7 +367,14 @@ function personRecordHtml(occ, email, index, context, fallbackName) {
         </div>
       </div>
       ${email ? `<div class="occ-v2-person-line"><i class="ti ti-mail"></i><a href="mailto:${esc(email)}">${esc(email)}</a></div>` : ''}
-      ${phoneValue ? `<div class="occ-v2-person-line"><i class="ti ti-phone"></i><a href="tel:${esc(phoneValue.replace(/\s/g,''))}">${esc(phoneValue)}</a></div>` : `<div class="occ-v2-person-line" style="color:var(--muted)"><i class="ti ti-phone"></i>—</div>`}
+      ${(() => {
+        const split = splitPhoneFallback(phoneValue);
+        if (!split.mobile && !split.business) {
+          return `<div class="occ-v2-person-line" style="color:var(--muted)"><i class="ti ti-phone"></i>—</div>`;
+        }
+        return (split.mobile ? `<div class="occ-v2-person-line"><i class="ti ti-device-mobile"></i><a href="tel:${esc(split.mobile.replace(/\s/g,''))}">${esc(split.mobile)}</a></div>` : '')
+          + (split.business ? `<div class="occ-v2-person-line"><i class="ti ti-phone"></i><a href="tel:${esc(split.business.replace(/\s/g,''))}">${esc(split.business)}</a></div>` : '');
+      })()}
     </div>`;
 }
 function renderPeopleSection(occ, title, icon, cls, context, emails, fallbackName) {
