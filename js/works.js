@@ -162,6 +162,8 @@ function workCard(w) {
   else if (ws === 'in_progress') { s1class='done'; s2class='active'; l1class='done'; }
   else if (ws === 'completed')   { s1class='done'; s2class='done'; s3class='done'; l1class='done'; l2class='done'; }
 
+  // Only the scheduled work-start date is recorded reliably. There are no separate
+  // In Progress or Completed timestamps, so do not reuse the start date for those stages.
   const stepperHtml = `
     <div class="stepper">
       <div class="step">
@@ -176,7 +178,7 @@ function workCard(w) {
         <div class="step-circle ${s2class}">${s2class==='done'?'✓':s2class==='active'?'●':'○'}</div>
         <div class="step-text">
           <span class="step-name ${s2class}">In Progress</span>
-          <span class="step-date">${ws==='in_progress'||ws==='completed'?startDate:'—'}</span>
+          <span class="step-date">—</span>
         </div>
       </div>
       <div class="step-line ${l2class}"></div>
@@ -184,7 +186,7 @@ function workCard(w) {
         <div class="step-circle ${s3class}">${s3class==='done'?'✓':'○'}</div>
         <div class="step-text">
           <span class="step-name ${s3class}">Completed</span>
-          <span class="step-date">${ws==='completed'?startDate:'—'}</span>
+          <span class="step-date">—</span>
         </div>
       </div>
     </div>`;
