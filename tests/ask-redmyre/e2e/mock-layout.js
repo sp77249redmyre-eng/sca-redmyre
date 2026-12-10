@@ -1,0 +1,18 @@
+// TEST MOCK ONLY (never shipped)
+async function insertSidebar(){const h=await (await fetch('/components/sidebar.html')).text();document.getElementById('sidebarPlaceholder').outerHTML=h;}
+const P=new URLSearchParams(location.search); const role=P.get('role')||'tenant'; const dberr=P.get('dberr')==='1'; const unitObs=P.get('unitobs')==='1';
+const ROLE_PAGES={tenant:['announcements','complaints','hvac','history','parking','emergency','works','guide-tenant'],
+ owner:['announcements','complaints','hvac','history','parking','emergency','works','documents','guide-owner'],
+ committee:['announcements','complaints','hvac','history','parking','emergency','works','documents','service-reports','quotes','reports','guide-committee','guide-owner'],
+ observer:['announcements','emergency','works','documents','guide-owner']};
+const sample={
+ announcements:[{id:1,title:'Parking Notice & Visitor QR Code',content:'<p>No visitor parking inside Redmyre House. Alternative: Strathfield Plaza Car Park, 3 hours free.</p>',category:'reminder',created_at:'2026-12-01T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:true},
+ {id:2,title:'Lift Servicing Notice',content:'<p>Lift 2 will be serviced on 15 December from 9am to 12pm.</p>',category:'reminder',created_at:'2026-11-20T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:false}],
+ complaints:[{id:9,title:'Corridor light broken on Level 3',category:'common',status:'inprog',created_at:'2026-12-05T00:00:00Z'}],
+};
+window.__calls=[];
+function qb(t){window.__calls.push('from:'+t);const o={select(c){window.__calls.push('select:'+t+':'+c);return o},eq(){return o},not(){return o},or(){return o},order(){return o},limit(){return o},
+ insert(){window.__calls.push('WRITE:'+t);return o},update(){window.__calls.push('WRITE:'+t);return o},delete(){window.__calls.push('WRITE:'+t);return o},
+ then(r){ if(dberr) return r({data:null,error:{message:'network'}}); if(t==='sidebar_permissions') r({data:(ROLE_PAGES[role]||[]).map(page=>({page})),error:null}); else r({data:sample[t]||[],error:null,count:(sample[t]||[]).length}); }};return o;}
+const rpc=(n)=>{window.__calls.push('rpc:'+n);return Promise.resolve({data:[{service:'Lift',company:'Kone (sample)',phone:'1300 000 111'},{service:'Building Manager After Hours',company:'SCA Facility Management',phone:'1300 785 007'},{service:'Plumbing',company:'X',phone:'1'}],error:null});};
+export async function initLayout(){ if(P.get('layoutfail')==='1') return null;await insertSidebar();return {supabase:{from:qb,rpc},user:{id:'u1'},profile:{},role,name:'Test',isUnitAssignedObserver:unitObs};}
