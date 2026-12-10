@@ -278,13 +278,26 @@ function srcLine(src, L, live) {
   return `<div class="ar-src">${t.src}: ${esc(src || '')}${live ? ' · ' + t.checked : ''}</div>`;
 }
 
+// Life or safety danger: focus on 000 and Emergency Contacts only, no Request button.
+const NO_REQUEST = ['fire', 'fire_alarm', 'smoke', 'gas', 'medical', 'threat', 'lift_trapped', 'car_accident', 'water_electric', 'sparks'];
+function requestAllowed(type) {
+  return !!allowedPages && canSubmit && allowedPages.has('complaints') && !NO_REQUEST.includes(type);
+}
+
+/* The card is shown before permissions load; add the Request button afterwards if allowed. */
+function addRequestButton(card, type, L) {
+  if (!card || card.querySelector('a[href="/pages/complaints.html"]') || !requestAllowed(type)) return;
+  const row = card.querySelector('.ar-btns');
+  if (row) row.insertAdjacentHTML('beforeend', `<a class="ar-btn ar-out" href="/pages/complaints.html">${esc(T[L].writeReq)}</a>`);
+}
+
 function renderEmergency(type, L) {
   const t = T[L];
   const pages = allowedPages || new Set();
   // The Emergency Contacts link is always offered in an emergency card; that page checks access itself.
   const contactsBtn = (!allowedPages || permFailed || pages.has('emergency'))
     ? `<a class="ar-btn" href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
-  const reqBtn = canSubmit && pages.has('complaints')
+  const reqBtn = requestAllowed(type)
     ? `<a class="ar-btn ar-out" href="/pages/complaints.html">${esc(t.writeReq)}</a>` : '';
   let body;
   if (EMG[type]?.table) {
@@ -300,7 +313,7 @@ function renderEmergency(type, L) {
       (c.c000 ? `<div class="ar-emg-big"><a href="tel:000">${esc(c.c000)}</a></div>` : '') +
       (c.after ? `<div>${esc(c.after)}</div>` : '');
   }
-  addHTML('ar-emg', body + `<div class="ar-emg-common">${esc(t.emgCommon)}</div><div class="ar-btns">${contactsBtn}${reqBtn}</div>`);
+  return addHTML('ar-emg', body + `<div class="ar-emg-common">${esc(t.emgCommon)}</div><div class="ar-btns">${contactsBtn}${reqBtn}</div>`);
 }
 
 function renderMini(L) {
@@ -436,9 +449,11 @@ async function ask(raw) {
 
     // 1. Emergency first (asymmetric rule). Needs no data from the database.
     const shown = new Set();
-    if (em && !em.collapsed) { renderEmergency(em.primary, L); shown.add(em.primary); }
+    let card = null;
+    if (em && !em.collapsed) { card = renderEmergency(em.primary, L); shown.add(em.primary); }
     else if (em && em.collapsed) { renderMini(L); }
     await loadAllowedPages();
+    if (card) addRequestButton(card, em.primary, L);
 
     if (!index) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].kbErr)}</p>`); return; }
 
