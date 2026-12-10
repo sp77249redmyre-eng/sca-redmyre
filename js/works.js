@@ -112,8 +112,14 @@ document.addEventListener('keydown', function(e) {
 const CAT_ICON   = { General:'🏗️', HVAC:'❄️', Fire:'🔥', Electrical:'⚡', Security:'🔒', Plumbing:'💧', Lift:'🛗' };
 const CAT_ICON_BG= { General:'#eff6ff', HVAC:'#fffbeb', Fire:'#fef2f2', Electrical:'#fefce8', Security:'#ede9fe', Plumbing:'#ecfeff', Lift:'#ecfdf5' };
 
+function localDateInputValue() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
 async function loadWorks() {
-  const publicWorkColumns = 'id,project,vendor,category,amount,notes,status,created_at,is_forced,source,completion_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at';
+  const publicWorkColumns = 'id,project,vendor,category,amount,notes,status,created_at,is_forced,source,completion_date,work_completed_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at';
   const { data } = await supabase
     .from('quotes')
     .select(canViewInternal ? '*' : publicWorkColumns)
@@ -156,14 +162,16 @@ function workCard(w) {
   else if (ws === 'completed')   statusBadge = '<span class="badge badge-green">Completed</span>';
 
   const startDate = new Date(w.work_start_date || w.created_at).toLocaleDateString('en-AU',{day:'numeric',month:'short'});
+  const completedDate = w.work_completed_date
+    ? new Date(`${w.work_completed_date}T12:00:00`).toLocaleDateString('en-AU',{day:'numeric',month:'short'})
+    : '—';
   let s1class='idle', s2class='idle', s3class='idle';
   let l1class='idle', l2class='idle';
   if (ws === 'scheduled')    { s1class='active'; }
   else if (ws === 'in_progress') { s1class='done'; s2class='active'; l1class='done'; }
   else if (ws === 'completed')   { s1class='done'; s2class='done'; s3class='done'; l1class='done'; l2class='done'; }
 
-  // Only the scheduled work-start date is recorded reliably. There are no separate
-  // In Progress or Completed timestamps, so do not reuse the start date for those stages.
+  // The actual Completed date is recorded separately from the invoice / Reports date.
   const stepperHtml = `
     <div class="stepper">
       <div class="step">
@@ -186,7 +194,7 @@ function workCard(w) {
         <div class="step-circle ${s3class}">${s3class==='done'?'✓':'○'}</div>
         <div class="step-text">
           <span class="step-name ${s3class}">Completed</span>
-          <span class="step-date">—</span>
+          <span class="step-date">${completedDate}</span>
         </div>
       </div>
     </div>`;
@@ -203,10 +211,20 @@ function workCard(w) {
         </div>
         ${ws==='completed'?`
           <div class="completion-date-box">
-            <div class="completion-date-lbl">Set completion date to move to Reports</div>
-            <div class="completion-date-row">
-              <input type="date" class="modal-input" id="complete-date-${w.id}" value="${new Date().toISOString().split('T')[0]}" onclick="event.stopPropagation();" style="width:auto">
-              <button class="btn-primary" onclick="moveToReports('${w.id}');event.stopPropagation();">Move to Reports →</button>
+            <div class="completion-date-section">
+              <div class="completion-date-lbl">Actual Work Completed Date</div>
+              <div class="completion-date-row">
+                <input type="date" class="modal-input" id="work-completed-date-${w.id}" value="${w.work_completed_date || ''}" onclick="event.stopPropagation();" style="width:auto">
+                <button class="btn-primary" onclick="saveWorkCompletedDate('${w.id}');event.stopPropagation();">${w.work_completed_date ? 'Update Date' : 'Save Completed Date'}</button>
+              </div>
+            </div>
+            <div class="completion-date-section">
+              <div class="completion-date-lbl">Invoice Received / Reports Date</div>
+              <div class="completion-date-row">
+                <input type="date" class="modal-input" id="complete-date-${w.id}" value="${localDateInputValue()}" onclick="event.stopPropagation();" style="width:auto">
+                <button class="btn-primary" ${w.work_completed_date ? '' : 'disabled'} onclick="moveToReports('${w.id}');event.stopPropagation();">Move to Reports →</button>
+              </div>
+              ${w.work_completed_date ? '' : '<div class="completion-date-help">Save the actual work completed date before moving this item to Reports.</div>'}
             </div>
           </div>`:''}
       </div>`;
@@ -326,14 +344,47 @@ window.changeWorkStatus = async (quoteId, newStatus) => {
   }
 };
 
+window.saveWorkCompletedDate = async (quoteId) => {
+  const dateInput = document.getElementById(`work-completed-date-${quoteId}`);
+  const workCompletedDate = dateInput?.value;
+  if (!workCompletedDate) {
+    alert('Please enter the actual date the work was completed.');
+    return;
+  }
+  try {
+    const { error } = await supabase.from('quotes')
+      .update({ work_completed_date: workCompletedDate })
+      .eq('id', quoteId);
+    if (error) throw error;
+    showToast('Work completed date saved');
+    await loadWorks();
+  } catch(e) {
+    console.error('Work completed date save failed:', e);
+    alert('Failed to save work completed date: ' + e.message);
+  }
+};
+
 window.moveToReports = async (quoteId) => {
   const dateInput = document.getElementById(`complete-date-${quoteId}`);
-  const completionDate = dateInput.value;
-  if (!completionDate) { alert('Please select completion date'); return; }
-  if (!confirm('Move this work to Reports?')) return;
+  const invoiceReceivedDate = dateInput?.value;
+  if (!invoiceReceivedDate) {
+    alert('Please select the invoice received / Reports date.');
+    return;
+  }
   try {
+    const { data: work, error: workError } = await supabase.from('quotes')
+      .select('work_completed_date')
+      .eq('id', quoteId)
+      .single();
+    if (workError) throw workError;
+    if (!work?.work_completed_date) {
+      alert('Please save the actual Work Completed Date first.');
+      return;
+    }
+    if (!confirm('Move this work and its invoice to Completed Works?')) return;
+
     const { error } = await supabase.from('quotes').update({
-      completion_date: completionDate,
+      completion_date: invoiceReceivedDate,
       work_status: 'completed'
     }).eq('id', quoteId);
     if (error) throw error;
@@ -341,15 +392,14 @@ window.moveToReports = async (quoteId) => {
       const { data: q } = await supabase.from('quotes').select('project, project_title, vendor').eq('id', quoteId).single();
       const projectName = q?.project || q?.project_title || 'A work item';
       const { data: { session: pushSession } } = await supabase.auth.getSession();
-      // 2026-12-10: target 미지정 → send-push.js가 push_enabled인 전 입주민에게 발송하던
-      // 버그. Works 페이지 자체가 admin/committee/observer 전용(위 canViewInternal 참고)이라
-      // 일반 owner/tenant한테까지 갈 이유가 없었음 — 같은 대상으로 좁힘.
+      // Keep the existing recipients: only building management / committee / observers.
       await fetch('/api/send-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${pushSession.access_token}` },
-        body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '✅ Work Completed', message: `${projectName} has been completed.`, url: '/pages/works.html' })      });
+        body: JSON.stringify({ target_roles: ['admin','committee','observer'], title: '📄 Work Added to Completed Works', message: `Invoice received for ${projectName}. It has been added to Completed Works.`, url: '/pages/works.html' })
+      });
     } catch(pushErr) {}
-    showToast('Work moved to Reports');
+    showToast('Invoice received — work moved to Reports');
     await loadWorks();
   } catch(e) {
     console.error('Move to reports failed:', e);

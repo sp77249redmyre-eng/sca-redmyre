@@ -11,6 +11,17 @@ const CAT_COLORS = { 'HVAC':'#d97706','Fire':'#dc2626','Electrical':'#ca8a04','S
 const CAT_BG = { 'HVAC':'#fef3c7','Fire':'#fee2e2','Electrical':'#fefce8','Security':'#ede9fe','Plumbing':'#ecfeff','Lift':'#dcfce7','General':'#dbeafe','Legal':'#fce7f3', };
 
 const fmt = n => '$'+Number(n||0).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+function localDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+function formatDateAU(value, options) {
+  const key = String(value || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return '—';
+  return new Date(`${key}T12:00:00`).toLocaleDateString('en-AU', options);
+}
 function escJs(s) { return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
 
 function parseQuoteCategory(q) {
@@ -157,20 +168,33 @@ const periodLabel = period==='alltime'?'All time':period==='thisyear'?`Jan–Dec
 // Internal Note as JSON). Owner gets an explicit column list plus comment->files only, via
 // PostgREST JSON-path selection, so `note` is never transmitted over the network to Owner.
 // admin/committee/observer keep the original select('*') completely unchanged.
-const OWNER_COLS = 'id,project,vendor,category,amount,notes,status,is_forced,source,completion_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at,owner_files:comment->files';
+const OWNER_COLS = 'id,project,vendor,category,amount,notes,status,is_forced,source,completion_date,work_completed_date,work_status,expiry_date,hold_reason,display_updated_at,is_emergency,project_id,project_title,is_selected,project_status,archived,work_start_date,status_changed_at,owner_files:comment->files';
 let qQuery=supabase.from('quotes').select(role==='owner'?OWNER_COLS:'*')
 .not('completion_date','is',null)
 .eq('work_status','completed')
 .not('status','eq','removed')
 .order('completion_date',{ascending:false});
 
-if (dateFrom) qQuery=qQuery.gte('completion_date',dateFrom.toISOString().split('T')[0]);
-if (dateTo) qQuery=qQuery.lte('completion_date',new Date(dateTo.getTime()+86400000).toISOString().split('T')[0]);
 if (typeFilter==='regular') qQuery=qQuery.eq('is_emergency',false);
 if (typeFilter==='emergency') qQuery=qQuery.eq('is_emergency',true);
 
-const { data:reportsRaw } = await qQuery;
-const reports=(reportsRaw||[]).map(q=>({...q,_cat:parseQuoteCategory(q)})).filter(q=>catFilter==='all'||q._cat===catFilter);
+const { data:reportsRaw, error:reportsError } = await qQuery;
+if (reportsError) {
+  console.error('Failed to load completed works:', reportsError);
+  currentQuotesData = [];
+  renderQuotesList();
+  return;
+}
+const fromKey = dateFrom ? localDateKey(dateFrom) : '';
+const toKey = dateTo ? localDateKey(dateTo) : '';
+const reports=(reportsRaw||[])
+  .map(q=>({...q,_cat:parseQuoteCategory(q),_workCompletedDate:q.work_completed_date || null}))
+  .filter(q=>catFilter==='all'||q._cat===catFilter)
+  .filter(q=>{
+    const completedKey = String(q._workCompletedDate || '').slice(0,10);
+    if (!completedKey) return true; // Keep legacy records visible; their actual completion date was not stored.
+    return (!fromKey || completedKey >= fromKey) && (!toKey || completedKey <= toKey);
+  });
 const reportsData=reports||[];
 const reportTotal=reportsData.reduce((s,q)=>s+(Number(q.amount)||0),0);
 currentQuotesData=reportsData; currentSortKey='date'; currentSortDir='desc';
@@ -193,7 +217,7 @@ return;
 }
 const sorted=[...currentQuotesData].sort((a,b)=>{
 let av,bv;
-if (currentSortKey==='date') {av=new Date(a.completion_date);bv=new Date(b.completion_date);}
+if (currentSortKey==='date') {av=a._workCompletedDate ? new Date(a._workCompletedDate).getTime() : 0;bv=b._workCompletedDate ? new Date(b._workCompletedDate).getTime() : 0;}
 if (currentSortKey==='project') {av=(a.project||'').toLowerCase();bv=(b.project||'').toLowerCase();}
 if (currentSortKey==='vendor') {av=(a.vendor||a.contractor||'').toLowerCase();bv=(b.vendor||b.contractor||'').toLowerCase();}
 if (currentSortKey==='category') {av=(a._cat||'').toLowerCase();bv=(b._cat||'').toLowerCase();}
@@ -227,7 +251,7 @@ const noteHtml = (['admin','committee','observer'].includes(role) && parsed.note
 return `
 <div>
 <div class="table-row" data-cat="${q._cat}" onclick="toggleReportAccordion('${q.id}')">
-<div class="r-date">${new Date(q.completion_date).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'})}</div>
+<div class="r-date">${q._workCompletedDate ? formatDateAU(q._workCompletedDate,{day:'numeric',month:'short',year:'numeric'}) : 'Not recorded'}</div>
 <div class="r-title">${q.project||q.title||'—'}${fileTag}${directTag}</div>
 <div class="r-vendor">${q.vendor||q.contractor||'—'}</div>
 <div class="r-cat">${catBadge(q._cat)}</div>
@@ -237,7 +261,8 @@ return `
 <div class="report-accordion" id="accordion-${q.id}">
 <div class="racc-top">
 <div><div class="fact-l">Vendor / Contractor</div><div class="fact-v">${q.vendor||'—'}</div></div>
-<div><div class="fact-l">Completion date</div><div class="fact-v">${new Date(q.completion_date).toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'})}</div></div>
+<div><div class="fact-l">Work completed</div><div class="fact-v">${q._workCompletedDate ? formatDateAU(q._workCompletedDate,{day:'numeric',month:'long',year:'numeric'}) : 'Not recorded'}</div></div>
+<div><div class="fact-l">Invoice received / moved to Reports</div><div class="fact-v">${formatDateAU(q.completion_date,{day:'numeric',month:'long',year:'numeric'})}</div></div>
 <div><div class="fact-l">Amount (AUD, ex GST)</div><div class="fact-v">${fmt(q.amount)}</div></div>
 ${role==='admin'?`<div class="racc-btns"><button class="btn-edit" onclick="openEditReport('${q.id}');event.stopPropagation();">Edit</button><button class="btn-delete" onclick="deleteReport('${q.id}');event.stopPropagation();">Delete</button></div>`:''}
 </div>
@@ -340,7 +365,8 @@ document.getElementById('erProject').value = q.project || '';
 document.getElementById('erVendor').value = q.vendor || '';
 document.getElementById('erCategory').value = parsed.category || q.category || 'General';
 document.getElementById('erAmount').value = q.amount || '';
-document.getElementById('erDate').value = q.completion_date || '';
+document.getElementById('erDate').value = q.work_completed_date || '';
+document.getElementById('erInvoiceDate').value = q.completion_date || '';
 erOrig = { notesHtml: q.notes || '', notesText: erHtmlToText(q.notes), noteHtml: parsed.note || '', noteText: erHtmlToText(parsed.note) };
 document.getElementById('erNotes').value = erOrig.notesText;
 document.getElementById('erInternalNote').value = erOrig.noteText;
@@ -358,8 +384,10 @@ _editReportId = null;
 window.saveEditReport = async function() {
 const amount = parseFloat(document.getElementById('erAmount').value);
 if (isNaN(amount) || amount < 0) { alert('Please enter a valid amount.'); return; }
-const date = document.getElementById('erDate').value;
-if (!date) { alert('Please enter a completion date.'); return; }
+const workCompletedDate = document.getElementById('erDate').value;
+const invoiceReceivedDate = document.getElementById('erInvoiceDate').value;
+if (!workCompletedDate) { alert('Please enter the actual Work Completed Date.'); return; }
+if (!invoiceReceivedDate) { alert('Please enter the Invoice Received / Reports Date.'); return; }
 const q = currentQuotesData.find(r => r.id === _editReportId);
 if (!q) return;
 const parsed = parseComment(q.comment);
@@ -403,7 +431,8 @@ project_title: newProject,
 vendor: document.getElementById('erVendor').value,
 category: newCat,
 amount: amount,
-completion_date: date,
+completion_date: invoiceReceivedDate,
+work_completed_date: workCompletedDate,
 notes: (document.getElementById('erNotes').value === erOrig.notesText) ? erOrig.notesHtml : document.getElementById('erNotes').value,
 comment: newComment
 }).eq('id', _editReportId);
