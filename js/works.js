@@ -209,7 +209,7 @@ function workCard(w) {
           <button class="status-btn ${ws==='in_progress'?'active-prog':''}" onclick="changeWorkStatus('${w.id}','in_progress');event.stopPropagation();">In Progress</button>
           <button class="status-btn ${ws==='completed'?'active-done':''}" onclick="changeWorkStatus('${w.id}','completed');event.stopPropagation();">Completed</button>
         </div>
-        ${ws==='completed'?'
+        ${ws==='completed'?`
           <div class="completion-date-box">
             <div class="completion-date-section">
               <div class="completion-date-lbl">Actual Work Completed Date</div>
@@ -226,7 +226,7 @@ function workCard(w) {
               </div>
               ${w.work_completed_date ? '' : '<div class="completion-date-help">Save the actual work completed date before moving this item to Reports.</div>'}
             </div>
-          </div>':''}
+          </div>`:''}
       </div>`;
   }
 
