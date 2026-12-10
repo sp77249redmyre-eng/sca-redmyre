@@ -323,7 +323,10 @@ module.exports = async (req, res) => {
           }
         }
 
-        // 6-B-2. 목표 unit에 이메일 추가(없으면)
+        // 6-B-2. 목표 unit에 이메일 추가(없으면) — 같은 행 안에서 반대쪽 필드에도 남아있으면
+        //         같이 지운다 (role이 owner↔tenant로 바뀔 때 두 필드에 중복 등록되던 버그 수정,
+        //         2026-12-10 라이브 테스트로 발견: 6-B-1은 '다른 unit'만 청소하고 같은 unit
+        //         행 안에서의 필드 이동은 청소하지 않고 있었음).
         const { data: freshOcc } = await supabaseAdmin
           .from('occupants')
           .select('id, primary_email, business_email')
@@ -331,19 +334,35 @@ module.exports = async (req, res) => {
           .maybeSingle();
 
         const targetField = (userRole === 'tenant') ? 'business_email' : 'primary_email';
+        const correctOtherField = targetField === 'primary_email' ? 'business_email' : 'primary_email';
+
         const currentValue = freshOcc?.[targetField] || '';
         const existingEmails = currentValue.split(/[,;]/).map(e => e.trim()).filter(Boolean);
         const existingLower = existingEmails.map(e => e.toLowerCase());
 
+        const updateObj2 = {};
+
         if (!existingLower.includes(targetEmail.toLowerCase())) {
           const newList = [...existingEmails, targetEmail];
-          const newValue = newList.join(', ');
+          updateObj2[targetField] = newList.join(', ');
+          occupantsChanges.unit_added++;
+        }
 
+        const otherValue = freshOcc?.[correctOtherField] || '';
+        if (otherValue) {
+          const otherList = otherValue.split(/[,;]/).map(e => e.trim()).filter(Boolean);
+          const otherFiltered = otherList.filter(e => e.toLowerCase() !== targetEmail.toLowerCase());
+          if (otherFiltered.length !== otherList.length) {
+            updateObj2[correctOtherField] = otherFiltered.length > 0 ? otherFiltered.join(', ') : null;
+            occupantsChanges.unit_removed++;
+          }
+        }
+
+        if (Object.keys(updateObj2).length > 0) {
           await supabaseAdmin
             .from('occupants')
-            .update({ [targetField]: newValue })
+            .update(updateObj2)
             .eq('id', newOccRow.id);
-          occupantsChanges.unit_added++;
         }
       }
     }
