@@ -694,7 +694,7 @@ new_name: newName,
 new_unit: newUnit,
 new_email: newEmail,
 new_phone: newPhone || null,
-role: userRole,
+role: newRole,
 committee_position: committeePosition
 })
 });
