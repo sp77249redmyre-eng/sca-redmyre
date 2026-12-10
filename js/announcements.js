@@ -1420,7 +1420,21 @@ if (btn) btn.style.display = 'inline-flex';
 if (btn) btn.style.display = 'none';
 }
 
-if (permission === 'granted') await subscribeUser();
+// 2026-12-10: 기존엔 브라우저 권한(permission)만 보고 자동 재구독했는데, 브라우저 권한은
+// 한 번 허용되면 계속 "granted"로 남아있어서 — 사이드바에서 알림을 OFF로 끄고(profiles.push_enabled=false,
+// push_subscriptions 삭제) 나중에 Announcements 페이지에 다시 들어오면 이 코드가 조용히 재구독해서
+// push_subscriptions에 행을 되살려놓는 버그가 있었음 (사용자가 끈 걸 무시하고 다시 켜는 꼴).
+// profiles.push_enabled를 먼저 확인해서 명시적으로 꺼둔 상태면 재구독하지 않도록 수정.
+if (permission === 'granted') {
+  try {
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('push_enabled')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (prof?.push_enabled !== false) await subscribeUser();
+  } catch (e) {}
+}
 } catch(e) {
 if (btn) btn.style.display = 'none';
 }
@@ -1431,6 +1445,9 @@ try {
 let sub = await swRegistration.pushManager.getSubscription();
 if (!sub) sub = await swRegistration.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
 await supabase.from('push_subscriptions').upsert({ user_id:user.id, subscription:sub.toJSON() },{ onConflict:'user_id' });
+// 2026-12-10: 재구독 시 push_enabled도 true로 같이 맞춰줌 (그래야 send-push.js의
+// profiles.push_enabled 필터와 실제 구독 상태가 항상 일치)
+await supabase.from('profiles').update({ push_enabled: true }).eq('id', user.id);
 } catch(e){}
 }
 initServiceWorker();
