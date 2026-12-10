@@ -17,7 +17,13 @@ import { initLayout } from '/js/layout.js';
 import * as E from '/js/ask-redmyre-engine.js';
 
 const ctx = await initLayout();
-if (!ctx) throw new Error('Layout init failed');
+if (!ctx) {
+  // Layout or login failed: still show fixed emergency guidance (no data needed).
+  const box = document.getElementById('arChat');
+  if (box) box.innerHTML = '<div class="ar-emg-mini">Ask Redmyre could not load. In an emergency, call <a href="tel:000">000</a>. ' +
+    '비상 시 <a href="tel:000">000</a>에 전화하세요. <a href="/pages/emergency.html">Emergency Contacts</a></div>';
+  throw new Error('Layout init failed');
+}
 const { supabase, user, role, isUnitAssignedObserver } = ctx;
 
 /* ── UI text ── */
@@ -38,6 +44,7 @@ const T = {
     help: ['A/C temperature requests', 'Parking and visitor parking', 'Lift problems', 'Building notices', 'Your own requests and their status', 'Emergency contacts', 'How to use the BMS'],
     pageNo: p => `The ${p} page is not available for your account.`,
     noReqBtn: 'Your account cannot submit Requests. Please contact Building Management.',
+    notForRole: 'This is only for the committee or Building Management. It is not available for your account.',
     src: 'Source',
     checked: 'checked today',
     loading: 'Checking…',
@@ -73,6 +80,7 @@ const T = {
     help: ['에어컨 온도 요청', '주차와 방문객 주차', '리프트 문제', '건물 공지', '내 요청과 진행 상태', '비상 연락처', 'BMS 사용법'],
     pageNo: p => `${p} 페이지는 이 계정에서 열 수 없습니다.`,
     noReqBtn: '이 계정은 Request를 제출할 수 없습니다. 건물관리팀에 문의해 주세요.',
+    notForRole: '이 내용은 위원회 또는 건물관리팀 전용이라 이 계정에서는 이용할 수 없습니다.',
     src: '출처',
     checked: '오늘 확인',
     loading: '확인 중…',
@@ -188,8 +196,15 @@ function guidePage() {
 async function loadAllowedPages() {
   if (allowedPages) return allowedPages;
   if (role === 'admin') { allowedPages = new Set(Object.keys(PAGE_NAME)); return allowedPages; }
-  const { data, error } = await supabase.from('sidebar_permissions').select('page').eq('role', role).eq('allowed', true);
-  allowedPages = new Set(error ? [] : (data || []).map(r => r.page));
+  try {
+    const { data, error } = await supabase.from('sidebar_permissions').select('page').eq('role', role).eq('allowed', true);
+    if (error) throw error;
+    allowedPages = new Set((data || []).map(r => r.page));
+  } catch (e) {
+    // Unknown permissions: show page links anyway. Each page still checks access itself.
+    console.warn('[ask-redmyre] page permissions not loaded', e);
+    allowedPages = new Set(Object.keys(PAGE_NAME));
+  }
   return allowedPages;
 }
 
@@ -258,9 +273,10 @@ function srcLine(src, L, live) {
 
 function renderEmergency(type, L) {
   const t = T[L];
-  const contactsBtn = allowedPages.has('emergency')
+  const pages = allowedPages || new Set(['emergency']);
+  const contactsBtn = pages.has('emergency')
     ? `<a class="ar-btn" href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
-  const reqBtn = canSubmit && allowedPages.has('complaints')
+  const reqBtn = canSubmit && pages.has('complaints')
     ? `<a class="ar-btn ar-out" href="/pages/complaints.html">${esc(t.writeReq)}</a>` : '';
   let body;
   if (EMG[type]?.table) {
@@ -281,14 +297,26 @@ function renderEmergency(type, L) {
 
 function renderMini(L) {
   const t = T[L];
-  const link = allowedPages.has('emergency') ? ` <a href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
+  const link = (allowedPages || new Set(['emergency'])).has('emergency') ? ` <a href="/pages/emergency.html">${esc(t.emgContacts)}</a>` : '';
   addHTML('ar-emg-mini', esc(t.emgMini) + link);
 }
 
 function textOf(it, L) { return it[L] || it.en || T[L].noinfo; }
 
+// Intent role from the question bank: ALL / OWN / NONE = anyone may ask (NONE intents are refusals),
+// ADM = committee and Building Management features, ADMIN = Building Management only.
+function roleAllowed(it) {
+  if (it.role === 'ADMIN') return role === 'admin';
+  if (it.role === 'ADM') return role === 'admin' || role === 'committee';
+  return true;
+}
+
 async function renderIntent(it, part, L) {
   const t = T[L];
+  if (!roleAllowed(it) && it.mode !== 'refuse') {
+    addHTML('ar-a', `<p>${esc(t.notForRole)}</p>`);
+    return;
+  }
   switch (it.mode) {
     case 'answer':
     case 'refuse':
@@ -380,22 +408,21 @@ async function ask(raw) {
   try {
     const L = E.detectLang(text) === 'ko' ? 'ko' : (/[a-z]/i.test(text) ? 'en' : lang);
     const sensitive = E.detectSensitive(text);
-    await loadAllowedPages();
+    const em = E.detectEmergency(text);
     if (sensitive) {
       // Do not show or keep the text, but never skip the emergency check.
       addQ(L === 'ko' ? '(개인정보가 포함되어 숨김)' : '(hidden: private details)');
-      const emS = E.detectEmergency(text);
-      if (emS && !emS.collapsed) renderEmergency(emS.primary, L);
+      if (em && !em.collapsed) renderEmergency(em.primary, L);
       addHTML('ar-a', `<p>${esc(T[L].sensitive)}</p>`);
       return;
     }
     addQ(text);
 
-    // 1. Emergency first (asymmetric rule).
-    const em = E.detectEmergency(text);
+    // 1. Emergency first (asymmetric rule). Needs no data from the database.
     const shown = new Set();
     if (em && !em.collapsed) { renderEmergency(em.primary, L); shown.add(em.primary); }
     else if (em && em.collapsed) { renderMini(L); }
+    await loadAllowedPages();
 
     // 2. Split and answer (max 3).
     const { parts, extra } = E.splitQuestions(text);
