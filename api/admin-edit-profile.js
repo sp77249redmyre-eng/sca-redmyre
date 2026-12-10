@@ -130,9 +130,15 @@ module.exports = async (req, res) => {
       }
     }
 
-    // 3. Unit 변경 시 새 unit이 occupants에 있는지 사전 검증
+    // 3. cleanUnit이 occupants에 실제로 있는지 사전 검증
+    //    CORRECTION 2026-12-10: 기존엔 unitChanged(=드롭다운에서 값이 "바뀌었을 때"만)로 게이트돼 있어서,
+    //    profiles.unit이 이미 occupants 실제 위치와 어긋나 있는 상태에서 "같은 값"으로 재저장하면
+    //    이 블록과 아래 6-B 동기화가 통째로 스킵되고도 성공 메시지가 떠서 불일치가 조용히 남는 버그가 있었음
+    //    (Test Jacob 1B→occupants / profiles.unit=4C 불일치 건으로 발견). unitChanged 조건을 제거하고
+    //    매 저장마다 occupants 실제 상태를 맞추도록(self-healing) 변경.
     let newOccRow = null;
-    if (unitChanged && cleanUnit && ['owner', 'committee', 'tenant'].includes(userRole)) {
+    const shouldSyncUnit = !!cleanUnit && ['owner', 'committee', 'tenant'].includes(userRole);
+    if (shouldSyncUnit) {
       const { data: occRow } = await supabaseAdmin
         .from('occupants')
         .select('id, primary_email, business_email, unit')
@@ -270,74 +276,74 @@ module.exports = async (req, res) => {
       }
     }
 
-    // 6-B. Unit 변경 — 옛 unit에서 이메일 제거 + 새 unit에 이메일 추가
-    if (unitChanged && ['owner', 'committee', 'tenant'].includes(userRole)) {
+    // 6-B. Unit 동기화 — "값이 바뀌었는지"가 아니라 "실제 occupants 상태"를 기준으로 매번 맞춘다.
+    //      CORRECTION 2026-12-10: 기존엔 unitChanged + oldUnit(=profiles.unit의 이전 값)만 보고
+    //      옛 유닛에서만 제거했는데, profiles.unit 자체가 이미 실제 occupants 위치와 어긋나 있으면
+    //      (oldUnit이 틀린 유닛을 가리킴) 진짜 등록된 유닛에서는 제거가 안 되고 조용히 넘어가는 문제가 있었음.
+    //      이제 oldUnit과 무관하게, cleanUnit(목표 유닛)을 제외한 모든 occupants 행을 스캔해서
+    //      targetEmail이 남아있으면 전부 제거하고, 목표 유닛에만 등록되어 있도록 매 저장마다 자가 교정한다.
+    if (shouldSyncUnit) {
       const targetEmail = emailChanged ? cleanEmail : oldEmail;
-      if (targetEmail) {
-        // 6-B-1. 옛 unit에서 이메일 제거
-        if (oldUnit) {
-          const { data: oldOccRow } = await supabaseAdmin
-            .from('occupants')
-            .select('id, primary_email, business_email')
-            .eq('unit', oldUnit)
-            .maybeSingle();
+      if (targetEmail && newOccRow) {
+        // 6-B-1. cleanUnit이 아닌 다른 모든 occupants 행에서 이 이메일을 전부 제거 (실제 위치 기준, oldUnit 신뢰 안 함)
+        const { data: otherOccs } = await supabaseAdmin
+          .from('occupants')
+          .select('id, unit, primary_email, business_email')
+          .neq('unit', cleanUnit);
 
-          if (oldOccRow) {
-            let needsUpdate = false;
-            let newPrimary = oldOccRow.primary_email;
-            let newBusiness = oldOccRow.business_email;
+        for (const o of (otherOccs || [])) {
+          let needsUpdate = false;
+          let newPrimary = o.primary_email;
+          let newBusiness = o.business_email;
 
-            if (oldOccRow.primary_email) {
-              const list = oldOccRow.primary_email.split(/[,;]/).map(e => e.trim()).filter(Boolean);
-              const filtered = list.filter(e => e.toLowerCase() !== targetEmail.toLowerCase());
-              if (filtered.length !== list.length) {
-                newPrimary = filtered.length > 0 ? filtered.join(', ') : null;
-                needsUpdate = true;
-              }
+          if (o.primary_email) {
+            const list = o.primary_email.split(/[,;]/).map(e => e.trim()).filter(Boolean);
+            const filtered = list.filter(e => e.toLowerCase() !== targetEmail.toLowerCase());
+            if (filtered.length !== list.length) {
+              newPrimary = filtered.length > 0 ? filtered.join(', ') : null;
+              needsUpdate = true;
             }
+          }
 
-            if (oldOccRow.business_email) {
-              const list = oldOccRow.business_email.split(/[,;]/).map(e => e.trim()).filter(Boolean);
-              const filtered = list.filter(e => e.toLowerCase() !== targetEmail.toLowerCase());
-              if (filtered.length !== list.length) {
-                newBusiness = filtered.length > 0 ? filtered.join(', ') : null;
-                needsUpdate = true;
-              }
+          if (o.business_email) {
+            const list = o.business_email.split(/[,;]/).map(e => e.trim()).filter(Boolean);
+            const filtered = list.filter(e => e.toLowerCase() !== targetEmail.toLowerCase());
+            if (filtered.length !== list.length) {
+              newBusiness = filtered.length > 0 ? filtered.join(', ') : null;
+              needsUpdate = true;
             }
+          }
 
-            if (needsUpdate) {
-              await supabaseAdmin
-                .from('occupants')
-                .update({ primary_email: newPrimary, business_email: newBusiness })
-                .eq('id', oldOccRow.id);
-              occupantsChanges.unit_removed++;
-            }
+          if (needsUpdate) {
+            await supabaseAdmin
+              .from('occupants')
+              .update({ primary_email: newPrimary, business_email: newBusiness })
+              .eq('id', o.id);
+            occupantsChanges.unit_removed++;
           }
         }
 
-        // 6-B-2. 새 unit에 이메일 추가
-        if (newOccRow) {
-          const { data: freshOcc } = await supabaseAdmin
+        // 6-B-2. 목표 unit에 이메일 추가(없으면)
+        const { data: freshOcc } = await supabaseAdmin
+          .from('occupants')
+          .select('id, primary_email, business_email')
+          .eq('id', newOccRow.id)
+          .maybeSingle();
+
+        const targetField = (userRole === 'tenant') ? 'business_email' : 'primary_email';
+        const currentValue = freshOcc?.[targetField] || '';
+        const existingEmails = currentValue.split(/[,;]/).map(e => e.trim()).filter(Boolean);
+        const existingLower = existingEmails.map(e => e.toLowerCase());
+
+        if (!existingLower.includes(targetEmail.toLowerCase())) {
+          const newList = [...existingEmails, targetEmail];
+          const newValue = newList.join(', ');
+
+          await supabaseAdmin
             .from('occupants')
-            .select('id, primary_email, business_email')
-            .eq('id', newOccRow.id)
-            .maybeSingle();
-
-          const targetField = (userRole === 'tenant') ? 'business_email' : 'primary_email';
-          const currentValue = freshOcc?.[targetField] || '';
-          const existingEmails = currentValue.split(/[,;]/).map(e => e.trim()).filter(Boolean);
-          const existingLower = existingEmails.map(e => e.toLowerCase());
-
-          if (!existingLower.includes(targetEmail.toLowerCase())) {
-            const newList = [...existingEmails, targetEmail];
-            const newValue = newList.join(', ');
-
-            await supabaseAdmin
-              .from('occupants')
-              .update({ [targetField]: newValue })
-              .eq('id', newOccRow.id);
-            occupantsChanges.unit_added++;
-          }
+            .update({ [targetField]: newValue })
+            .eq('id', newOccRow.id);
+          occupantsChanges.unit_added++;
         }
       }
     }
