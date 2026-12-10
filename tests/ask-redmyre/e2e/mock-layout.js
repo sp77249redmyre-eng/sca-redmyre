@@ -1,4 +1,5 @@
 // TEST MOCK ONLY (never shipped)
+if(new URLSearchParams(location.search).get('kbfail')==='1'){const f=window.fetch;window.fetch=(u,...a)=>String(u).includes('/data/')?Promise.reject(new Error('kb down')):f(u,...a);}
 async function insertSidebar(){const h=await (await fetch('/components/sidebar.html')).text();document.getElementById('sidebarPlaceholder').outerHTML=h;}
 const P=new URLSearchParams(location.search); const role=P.get('role')||'tenant'; const dberr=P.get('dberr')==='1'; const unitObs=P.get('unitobs')==='1';
 const ROLE_PAGES={tenant:['announcements','complaints','hvac','history','parking','emergency','works','guide-tenant'],

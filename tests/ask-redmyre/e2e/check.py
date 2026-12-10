@@ -12,6 +12,8 @@ for r in res:
     if c.get('mini') and not r['mini']: errs.append('no mini')
     for h in c.get('has',[]):
         if h.lower() not in t.lower(): errs.append(f"missing '{h}'")
+    for h in c.get('hasnot',[]):
+        if h.lower() in t.lower(): errs.append(f"should not contain '{h}'")
     for h in c.get('href',[]):
         if not any(f'/pages/{h}.html'==x for x in r['hrefs']): errs.append(f"no href {h} in {r['hrefs']}")
     for h in c.get('nohref',[]):
