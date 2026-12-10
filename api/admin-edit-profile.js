@@ -388,15 +388,23 @@ module.exports = async (req, res) => {
           .maybeSingle();
         if (occNow?.is_committee) {
           const remainingEmails = (occNow.primary_email || '').split(/[,;]/).map(e => e.trim().toLowerCase()).filter(Boolean);
-          let stillHasCommittee = false;
+          let remainingCommitteeProfile = null;
           if (remainingEmails.length) {
             const { data: remainingProfiles } = await supabaseAdmin
               .from('profiles')
-              .select('email, role')
+              .select('email, role, committee_position')
               .in('email', remainingEmails);
-            stillHasCommittee = (remainingProfiles || []).some(p => p.role === 'committee');
+            remainingCommitteeProfile = (remainingProfiles || []).find(p => p.role === 'committee') || null;
           }
-          if (!stillHasCommittee) {
+          if (remainingCommitteeProfile) {
+            // 다른 committee 멤버가 같은 unit에 남아있으면, committee_role을 그 사람의
+            // 직책으로 다시 맞춘다 (방금 바뀐 사람의 옛 직책이 그대로 남지 않도록).
+            const { error: refreshErr } = await supabaseAdmin
+              .from('occupants')
+              .update({ is_committee: true, committee_role: remainingCommitteeProfile.committee_position || 'Committee Member' })
+              .eq('id', newOccRow.id);
+            if (!refreshErr) occupantsChanges.committee_synced = true;
+          } else {
             const { error: clearErr } = await supabaseAdmin
               .from('occupants')
               .update({ is_committee: false, committee_role: null })
