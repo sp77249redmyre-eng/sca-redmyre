@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211f';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211g';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -61,6 +61,8 @@ const T = {
     loadErr: 'I could not load this information right now. Please try again, or open the page below.',
     annNone: 'I could not find a related notice in the current announcements. This does not mean nothing is planned. Please check the Announcements page.',
     annFound: 'I found these notices:',
+    repairNone: 'I could not find a notice with a finish date for this repair. This does not mean no work is planned. Please check the Announcements page.',
+    repairNoDate: 'These notices do not show a finish date for the repair. Please check the full notice.',
     annLatest: 'Latest notices:',
     annEmpty: 'There are no current notices.',
     reqNone: 'You have not submitted any requests yet.',
@@ -106,6 +108,8 @@ const T = {
     loadErr: '지금 이 정보를 불러오지 못했습니다. 다시 시도하거나 아래 페이지를 열어 주세요.',
     annNone: '현재 등록된 공지에서 관련 내용을 찾지 못했습니다. 공지가 없다고 해서 일정이 없다는 뜻은 아닙니다. 공지 페이지를 확인해 주세요.',
     annFound: '관련 공지를 찾았습니다:',
+    repairNone: '이 수리의 완료 예정일이 적힌 공지를 찾지 못했습니다. 작업이 계획되지 않았다는 뜻은 아닙니다. 공지 페이지를 확인해 주세요.',
+    repairNoDate: '이 공지들에는 수리 완료 예정일이 적혀 있지 않습니다. 공지 전체를 확인해 주세요.',
     annLatest: '최근 공지:',
     annEmpty: '현재 게시된 공지가 없습니다.',
     reqNone: '아직 제출한 요청이 없습니다.',
@@ -426,8 +430,14 @@ async function renderLive(it, part, L) {
       return;
     }
     const found = E.searchAnnouncements(anns, part, it.topic || []).slice(0, 3);
-    const note = it.note && it.note[L] ? `<p>${esc(it.note[L])}</p>` : '';
-    if (!found.length) { addHTML('ar-a', `<p>${esc(t.annNone)}</p>` + note + linkButtons(links, L) + srcLine('Announcements', L, true)); return; }
+    // Repair questions: never give a finish date that no notice shows.
+    const repair = it.note === 'repair';
+    if (!found.length) {
+      addHTML('ar-a', `<p>${esc(repair ? t.repairNone : t.annNone)}</p>` + linkButtons(links, L) + srcLine('Announcements', L, true));
+      return;
+    }
+    const dated = found.some(a => E.hasFinishDate(`${a.title || ''} ${a.content || ''}`));
+    const note = repair && !dated ? `<p>${esc(t.repairNoDate)}</p>` : '';
     addHTML('ar-a', `<p>${esc(t.annFound)}</p><ul>${found.map(item).join('')}</ul>` + note + linkButtons(links, L) + srcLine('Announcements', L, true));
   } catch (e) {
     wait.remove();
@@ -557,7 +567,7 @@ async function ask(raw) {
         const lines = r.day === 'weekend' ? [it.days.sat, it.days.sun] : [it.days[r.day]];
         addHTML('ar-a', `<p>${esc(lines.map(x => x[L] || x.en).join(' '))}</p>` + srcLine(it.src, L, false));
       } else {
-        await renderIntent(it, part, L);
+        await renderIntent(r.links ? { ...it, links: r.links } : it, part, L);
       }
       last = it.id; keep = r.keep;
     }
@@ -613,7 +623,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211f');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211g');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);

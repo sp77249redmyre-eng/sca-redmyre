@@ -237,6 +237,12 @@ export function resolveTurn(index, part, history) {
     const map = { 'REQ-01': 'HVC-06', 'REQ-03': 'HVC-06', 'REQ-04': 'HVC-06' };
     if (map[top.id]) r.res = [{ id: map[top.id], score: Math.max(top.score, 0.5) }];
   }
+  // "How long does it take?" right after an A/C temperature request: same reply-time answer,
+  // but the button goes to the A/C Temperature page, where that request is.
+  const acRequest = ['HVC-01', 'HVC-02', 'HVC-03', 'HVC-06', 'HVC-15'];
+  const t2 = r.res && r.res[0];
+  if (t2 && t2.id === 'REQ-08' && lastIt && acRequest.includes(lastIt.id) && (fu.pron || fu.marker || fu.short))
+    r.links = [{ page: 'hvac', en: 'Open A/C Temperature', ko: 'A/C 온도 페이지로 이동' }];
   return r;
 }
 
@@ -435,4 +441,20 @@ export function searchAnnouncements(list, queryText, topicWords = []) {
     for (const k of useful) { if (title.has(k)) s += 2; else if (t.has(k)) s += 1; }
     return { a, s };
   }).filter(x => x.s >= 2).sort((x, y) => y.s - x.s || new Date(y.a.created_at) - new Date(x.a.created_at)).map(x => x.a);
+}
+
+/* Does a notice give a date? ("12 Dec", "Monday 15th", "15/12", "by Friday", "12월 15일") */
+export function hasDate(text) {
+  const s = String(text || '');
+  return /\b\d{1,2}(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.test(s) ||
+    /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(st|nd|rd|th)?\b/i.test(s) ||
+    /\b\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\b/.test(s) ||
+    /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight|next week|this week)\b/i.test(s) ||
+    /\d{1,2}\s*월\s*\d{1,2}\s*일|[월화수목금토일]요일|오늘|내일|이번 ?주|다음 ?주/.test(s);
+}
+
+/* A finish date, not just a start date: a date plus "until / completed by / back in service"... */
+export function hasFinishDate(text) {
+  const s = String(text || '');
+  return hasDate(s) && /\b(finish\w*|complet\w*|until|till|by|restor\w*|back (on|in service|to normal)|resum\w*|expected|end\w*)\b|완료|까지|재개|정상화/i.test(s);
 }
