@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211k';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211m';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -46,7 +46,9 @@ const T = {
       praise: 'Thank you. I am glad it helped. Anything else about the building?',
       sorry: 'Sorry, I did not get that right. Please ask again in a short question, for example "When does the A/C run?", or tap a topic below.' },
     sorryLine: 'Sorry about that. Let me try again.',
-    special: 'I do not have separate hours for public holidays or different seasons. Please send a Request to check.',
+    special: 'I do not have different hours for different seasons. Please send a Request to check.',
+    holiday: 'On public holidays the whole building is closed. You can only get in with your access card or fob.',
+    holidayAc: 'I do not have A/C hours for public holidays. Please send a Request to check.',
     notFound: 'I do not have an answer for that yet. Try one of these topics, or send a Request and Building Management will reply.',
     related: 'Related notices:',
     why: 'The current building guidance does not allow this. I do not have a more specific reason recorded. Please contact Building Management if you need more detail.',
@@ -102,7 +104,9 @@ const T = {
       praise: '감사합니다. 도움이 됐다니 다행이에요. 건물 관련해서 더 궁금한 것이 있으세요?',
       sorry: '제대로 답하지 못해 죄송합니다. 짧은 질문으로 다시 물어봐 주세요. 예: "에어컨 몇 시까지 나와요?" 아래 주제를 눌러도 됩니다.' },
     sorryLine: '죄송합니다. 다시 답해 드릴게요.',
-    special: '공휴일이나 계절별로 다른 운영시간 정보는 없습니다. Request로 확인해 주세요.',
+    special: '계절별로 다른 운영시간 정보는 없습니다. Request로 확인해 주세요.',
+    holiday: '공휴일에는 건물 전체가 닫힙니다. 출입카드나 fob으로만 들어올 수 있습니다.',
+    holidayAc: '공휴일 에어컨 운영 시간 정보는 없습니다. Request로 확인해 주세요.',
     notFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보시거나, Request를 보내 주시면 건물관리팀이 답변해 드립니다.',
     related: '관련 공지:',
     why: '현재 건물 안내에 따르면 허용되지 않습니다. 더 구체적인 이유는 기록되어 있지 않습니다. 자세한 내용은 건물관리팀에 문의해 주세요.',
@@ -588,7 +592,7 @@ async function ask(raw) {
       return;
     }
     // Just "A/C" or "에어컨" on its own: show the A/C options.
-    if (!em && !history.length && /^(the |my )?(a\/?c|aircon|air ?con|air ?conditioning|air ?conditioner|hvac|에어컨|냉난방|냉방|난방)\s*[?？.!]*$/i.test(q.trim())) { renderAcMenu(L, false); return; }
+    if (!em && /^(the |my )?(a\/?c|aircon|air ?con|air ?conditioning|air ?conditioner|hvac|에어컨|냉난방|냉방|난방)\s*[?？.!]*$/i.test(q.trim())) { renderAcMenu(L, false); return; }
     if (fr.frustrated && !shown.size) addHTML('ar-a', `<p>${esc(T[L].sorryLine)}</p>`);
 
     // 2. Split and answer (max 3).
@@ -605,7 +609,12 @@ async function ask(raw) {
       }
       if (r.clarify) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].whichOne)}</p>`); continue; }
       if (r.special) {
-        if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].special)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+        const reqBtn = linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L);
+        const hol = /public holidays?|holidays?|christmas|easter|new year|anzac|boxing day|good friday|australia day|king'?s birthday|labou?r day|공휴일|명절|연휴|크리스마스|설날|추석/i.test(part);
+        if (shown.size) { /* emergency card already shown */ }
+        else if (hol && r.it && r.it.cat === 'HVAC') addHTML('ar-a', `<p>${esc(T[L].holiday)}</p><p>${esc(T[L].holidayAc)}</p>` + reqBtn);
+        else if (hol) addHTML('ar-a', `<p>${esc(T[L].holiday)}</p>`);
+        else addHTML('ar-a', `<p>${esc(T[L].special)}</p>` + reqBtn);
         last = r.it.id; keep = history.slice(-1)[0]?.q || part;
         continue;
       }
@@ -702,7 +711,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211k');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211m');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);

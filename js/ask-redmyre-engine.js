@@ -338,7 +338,7 @@ function resolveTurnRaw(index, part, history) {
   // Clearly off-topic (weather, jokes...): answer on its own, never through the previous topic.
   if (aIt && aIt.mode === 'oos' && aBand !== 'low' && !f.marker) return out(alone, part);
   const DAYWORDS = /saturdays?|sundays?|weekends?|weekdays?|today|tomorrow|토요일|일요일|주말|평일|오늘|내일/gi;
-  if (/public holidays?|christmas|easter|new year|anzac|boxing day|good friday|공휴일|명절|연휴|크리스마스|설날|추석/i.test(part) &&
+  if (/public holidays?|christmas|easter|new year|anzac|boxing day|good friday|australia day|king'?s birthday|labou?r day|공휴일|명절|연휴|크리스마스|설날|추석/i.test(part) &&
       /\b(come in|get in|open|enter|access|work|aircon|hvac|door|building)\b|들어|열|출입|에어컨/i.test(normalise(part)) && index.byId.has('ACC-04'))
     return { special: true, it: index.byId.get(/hvac|에어컨/.test(normalise(part)) ? 'HVC-09' : 'ACC-04'), res: [], day };
   if (!lastIt) {
