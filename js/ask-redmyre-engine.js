@@ -204,8 +204,9 @@ export function smallTalkCombo(text) {
 /* "Hey mate, ...", "Morning. ...", "By the way, ...": drop the friendly lead-in, keep the question. */
 export function stripLead(text) {
   let s = String(text || '').trim(), greeted = false;
-  const lead = /^(hey|hi|hello|hiya|g'?day|gday|howdy|yo|morning|good (morning|afternoon|evening)|afternoon|evening|ok|okay|alright|right|cheers|anyway|anyways|by the way|btw|different question|another question|quick question|one more thing|just checking( again)?|also|so|well|sorry|thanks|thank you|mate|안녕하세요|안녕|저기요|혹시|그리고|참|근데)\b[\s,.!:;—–-]*/i;
-  for (let i = 0; i < 3; i++) { const m = s.match(lead); if (!m || m[0].length >= s.length) break; s = s.slice(m[0].length).trim(); greeted = true; }
+  const lead = /^(hey|hi|hello|hiya|g'?day|gday|howdy|yo|morning|good (morning|afternoon|evening)|afternoon|evening|ok|okay|alright|right|cheers|anyway|anyways|whatever|by the way|btw|different question|another question|quick question|one more thing|just checking( again)?|also|and(?= (how|what|where|when|who|why|can|could|is|are|do|does|will|should)\b)|so|well|sorry|thanks|thank you|mate|안녕하세요|안녕|저기요|혹시|그리고|참|근데)\b[\s,.!:;—–-]*/i;
+  const HELLO = /^(hey|hi|hello|hiya|g'?day|gday|howdy|yo|morning|good (morning|afternoon|evening)|afternoon|evening|안녕하세요|안녕)\b/i;
+  for (let i = 0; i < 3; i++) { const m = s.match(lead); if (!m || m[0].length >= s.length) break; if (HELLO.test(m[0])) greeted = true; s = s.slice(m[0].length).trim(); }
   s = s.replace(/[,\s]+(mate|guys|please|thanks|cheers)([?!.]*)$/i, '$2').replace(/^(mate)[,\s]+/i, '');
   return { text: s, greeted };
 }
@@ -232,6 +233,21 @@ export function planParts(index, text) {
 export const SUGGEST_MIN = 0.25;
 export function nearMiss(results) {
   return (results || []).filter(r => r.score >= SUGGEST_MIN);
+}
+
+/* Only offer a "did you mean" button when it shares a real topic word with the question,
+   so "any showers?" gets "I don't know" instead of unrelated buttons. */
+const GENERIC = new Set(['building', 'build', 'thing', 'anything', 'someth', 'something', 'office', 'suite', 'unit', 'need', 'long', 'time', 'use', 'know', 'help', 'much', 'way',
+  'tell', 'want', 'like', 'today', 'thing', 'go', 'put', 'see', 'make', 'take', 'stay', 'there', 'redmyre', 'house', 'floor', 'level', 'place']);
+export function relevantSuggestions(index, text, results) {
+  const q = [...tokens(text)].filter(k => !WEAK.has(k) && !GENERIC.has(k));
+  if (!q.length) return [];
+  return (results || []).filter(r => {
+    const it = index.byId.get(r.id);
+    if (!it) return false;
+    const ex = new Set(); (it.examples || []).forEach(x => tokens(x).forEach(k => ex.add(k)));
+    return q.some(k => ex.has(k));
+  });
 }
 
 /* ── Conversation helpers (memory only) ── */
@@ -321,16 +337,24 @@ function resolveTurnRaw(index, part, history) {
   // Clearly off-topic (weather, jokes...): answer on its own, never through the previous topic.
   if (aIt && aIt.mode === 'oos' && aBand !== 'low' && !f.marker) return out(alone, part);
   const DAYWORDS = /saturdays?|sundays?|weekends?|weekdays?|today|tomorrow|토요일|일요일|주말|평일|오늘|내일/gi;
+  if (/public holidays?|christmas|easter|new year|anzac|boxing day|good friday|공휴일|명절|연휴|크리스마스|설날|추석/i.test(part) &&
+      /\b(come in|get in|open|enter|access|work|aircon|hvac|door|building)\b|들어|열|출입|에어컨/i.test(normalise(part)) && index.byId.has('ACC-04'))
+    return { special: true, it: index.byId.get(/hvac|에어컨/.test(normalise(part)) ? 'HVC-09' : 'ACC-04'), res: [], day };
   if (!lastIt) {
     // "What about that?" with nothing before it: ask which topic.
     if ((f.marker || f.pron) && f.short && aBand === 'low') return { clarify: true, res: [], day };
     return out(alone, part);
   }
   if (!f.short) return out(alone, part);
+  // "How long will it take to fix?" right after a fault report: the repair question for that topic.
+  const FIX = { HVAC: 'HVC-12', Lift: 'LFT-02' };
+  if (FIX[lastIt.cat] && index.byId.has(FIX[lastIt.cat]) && /\b(fix|fixed|repair\w*|sorted|working again)\b|고쳐|수리/i.test(part) &&
+      /\b(how long|when|how soon|what time)\b|언제|얼마나/i.test(part) && !/\b(reply|replies|respond|management|manager)\b|답변|관리팀/i.test(part))
+    return out([{ id: FIX[lastIt.cat], score: 1 }], part + ' ' + last.q, last.q);
   // "Can I get it later than that?" after the A/C hours: the after-hours answer.
   const AFTER = { 'HVC-09': 'HVC-10' };
   if (AFTER[lastIt.id] && index.byId.has(AFTER[lastIt.id]) && (f.pron || f.marker || aBand !== 'high') &&
-      /\b(later|earlier|longer|extend\w*|after ?hours?|outside|stay on|keep it on|overtime)\b|늦게|연장|더 오래|시간 외/i.test(part))
+      /\b(later|earlier|longer|extend\w*|after ?hours?|outside|stay on|keep it on|overtime|stay (late|back|till|until))\b|\b(till|until|past|after) \d{1,2}(:\d\d)? ?(pm|am)?\b|\b(8|9|10|11) ?pm\b|늦게|연장|더 오래|시간 외/i.test(part))
     return out([{ id: AFTER[lastIt.id], score: 1 }], part, last.q);
   // "How long does it usually run?" after an hours answer is still about those hours.
   if (lastIt.days && f.pron && /\b(run|runs|running|open|opens|close|closes|closed|on|off)\b/i.test(part) &&
@@ -401,6 +425,8 @@ function resolveTurnRaw(index, part, history) {
    Only used when this sentence itself says stuck / trapped, so safety cards are never shown from context alone. */
 export function contextEmergency(index, text, history) {
   const last = (history || []).slice(-1)[0];
+  // Right after an emergency card: "it's getting worse" shows the same card again.
+  if (last && last.em && /\b(worse|spreading|bigger|flooding|more water|still (going|leaking|coming|burning))\b|심해|커지|더 많이|번지/i.test(text)) return detectEmergency(last.q);
   const lastIt = last && last.intent ? index.byId.get(last.intent) : null;
   if (!lastIt || !/\b(stuck|trapped)\b|갇혔|갇혀|갇힌|안에 사람/i.test(text)) return null;
   const topic = lastIt.cat === 'Lift' || /lift|elevator|리프트|엘리베이터/i.test(last.q) ? ' lift' : '';

@@ -36,7 +36,7 @@ const T = {
     ask: 'Ask',
     foot: 'Do not type passwords, card numbers or personal details. Chats are not saved. They stay on this screen only until you refresh or leave the page.',
     hello: 'Hello. Ask me about Redmyre House. I answer from BMS pages and notices only. I cannot make requests or change anything for you.',
-    chips: ['Visitor parking', 'A/C too cold', 'Latest notices', 'My requests', 'Lift', 'Emergency contacts'],
+    chips: ['Visitor parking', 'A/C', 'Latest notices', 'My requests', 'Lift', 'Emergency contacts'],
     noinfo: 'I could not find this in the approved BMS information. Please ask Building Management with a Request.',
     mean: 'Did you mean one of these?',
     st: { greet: 'Hello. How can I help you today? Tap a topic below or type your question.', thanks: 'You are welcome. Ask me anytime.', bye: 'Goodbye. Have a good day.', ok: 'Anything else? Tap a topic below or type your question.',
@@ -90,7 +90,7 @@ const T = {
     ask: '질문',
     foot: '비밀번호, 카드번호, 개인정보는 입력하지 마세요. 대화는 저장되지 않습니다. 새로고침하거나 페이지를 나가기 전까지만 이 화면에 남습니다.',
     hello: '안녕하세요. Redmyre House에 대해 물어보세요. BMS 페이지와 공지에 있는 내용만 답합니다. 요청 접수나 설정 변경은 하지 않습니다.',
-    chips: ['방문객 주차', '에어컨 추워요', '최근 공지', '내 요청', '리프트', '비상 연락처'],
+    chips: ['방문객 주차', '에어컨', '최근 공지', '내 요청', '리프트', '비상 연락처'],
     noinfo: '현재 승인된 BMS 자료에서 이 내용을 찾지 못했습니다. Request로 건물관리팀에 문의해 주세요.',
     mean: '혹시 이 질문인가요?',
     st: { greet: '안녕하세요. 무엇을 도와드릴까요? 아래 주제를 누르거나 질문을 입력해 주세요.', thanks: '천만에요. 언제든 물어보세요.', bye: '안녕히 가세요. 좋은 하루 보내세요.', ok: '더 궁금한 것이 있으세요? 아래 주제를 누르거나 질문을 입력해 주세요.',
@@ -140,9 +140,32 @@ const T = {
 };
 
 const CHIP_Q = {
-  en: ['Where can my visitors park?', 'My office is too cold', 'What are the latest notices?', 'What is the status of my request?', 'Is there any notice about the lift?', 'What are the emergency contacts?'],
-  ko: ['방문객 주차 어디에 해요?', '사무실이 너무 추워요', '최근 공지 있어요?', '내 요청 처리됐어요?', '리프트 관련 공지 있어요?', '비상 연락처 알려주세요'],
+  en: ['Where can my visitors park?', '#ac', 'What are the latest notices?', 'What is the status of my request?', 'Is there any notice about the lift?', 'What are the emergency contacts?'],
+  ko: ['방문객 주차 어디에 해요?', '#ac', '최근 공지 있어요?', '내 요청 처리됐어요?', '리프트 관련 공지 있어요?', '비상 연락처 알려주세요'],
 };
+
+const AC_MENU = {
+  en: { title: 'What do you need help with for the A/C?', items: [
+    ['Too cold', 'My office is too cold'], ['Too hot', 'My office is too hot'], ['Not working', 'The A/C is not working'],
+    ['A/C hours', 'What are the A/C hours?'], ['After hours', 'Can I use the A/C after hours?'], ['My temperature request', 'What happened to my temperature request?']] },
+  ko: { title: '에어컨 어떤 내용이 궁금하세요?', items: [
+    ['추워요', '사무실이 너무 추워요'], ['더워요', '사무실이 너무 더워요'], ['작동 안 해요', '에어컨이 작동 안 해요'],
+    ['운영 시간', '에어컨 운영 시간이 어떻게 돼요?'], ['시간 외 사용', '시간 외에 에어컨 쓸 수 있어요?'], ['내 온도 요청', '온도 변경 요청 처리됐어요?']] },
+};
+
+function renderAcMenu(L, echo = true) {
+  const m = AC_MENU[L];
+  if (echo) addQ(L === 'ko' ? '에어컨' : 'A/C');
+  const box = addHTML('ar-a ar-topics', `<p>${esc(m.title)}</p><div class="ar-suggest"></div>`);
+  const wrap = box.querySelector('.ar-suggest');
+  m.items.forEach(([label, q]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.addEventListener('click', () => ask(q));
+    wrap.appendChild(b);
+  });
+}
 
 const PAGE_NAME = {
   announcements: 'Announcements', complaints: 'Resident Requests', hvac: 'A/C Temperature', history: 'A/C History',
@@ -469,7 +492,7 @@ function renderTopics(L, withReq) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = c;
-    b.addEventListener('click', () => ask(CHIP_Q[L][i]));
+    b.addEventListener('click', () => CHIP_Q[L][i] === '#ac' ? renderAcMenu(L) : ask(CHIP_Q[L][i]));
     wrap.appendChild(b);
   });
   if (withReq) box.insertAdjacentHTML('beforeend', linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
@@ -545,6 +568,8 @@ async function ask(raw) {
       if (!['thanks', 'bye', 'human'].includes(st)) renderTopics(L, false);
       return;
     }
+    // Just "A/C" or "에어컨" on its own: show the A/C options.
+    if (!em && !history.length && /^(the |my )?(a\/?c|aircon|air ?con|air ?conditioning|air ?conditioner|hvac|에어컨|냉난방|냉방|난방)\s*[?？.!]*$/i.test(q.trim())) { renderAcMenu(L, false); return; }
     if (fr.frustrated && !shown.size) addHTML('ar-a', `<p>${esc(T[L].sorryLine)}</p>`);
 
     // 2. Split and answer (max 3).
@@ -580,7 +605,7 @@ async function ask(raw) {
       if (b === 'low') {
         if (shown.size) continue;
         // A weak match is still offered as "did you mean" buttons instead of a dead end.
-        const near = E.nearMiss(res).filter(r => { const x = index.byId.get(r.id); return x && roleAllowed(x) && x.mode !== 'emergency'; });
+        const near = E.relevantSuggestions(index, part, E.nearMiss(res)).filter(r => { const x = index.byId.get(r.id); return x && roleAllowed(x) && x.mode !== 'emergency'; });
         if (near.length) renderSuggestions(near, L);
         else { addHTML('ar-a', `<p>${esc(T[L].notFound)}</p>`); renderTopics(L, true); }
         continue;
@@ -589,7 +614,13 @@ async function ask(raw) {
       if (it.emg && !shown.size && !(em && em.collapsed && it.mode !== 'emergency')) {
         renderEmergency(it.emg, L); shown.add(it.emg);
       }
-      if (b === 'mid') { if (it.mode !== 'emergency' && !shown.size) renderSuggestions(res, L); continue; }
+      if (b === 'mid') {
+        if (it.mode !== 'emergency' && !shown.size) {
+          const rel = E.relevantSuggestions(index, part, res);
+          if (rel.length) renderSuggestions(rel, L); else { addHTML('ar-a', `<p>${esc(T[L].notFound)}</p>`); renderTopics(L, true); }
+        }
+        continue;
+      }
       if (r.day && it.days && roleAllowed(it)) {
         // Day-specific answer ("and on Saturday?").
         const lines = r.day === 'weekend' ? [it.days.sat, it.days.sun] : [it.days[r.day]];
@@ -602,6 +633,7 @@ async function ask(raw) {
     if (extra) addHTML('ar-a', `<p>${esc(T[L].more(extra))}</p>`);
 
     if (last) history.push({ q: keep || text, intent: last });
+    else if (card) history.push({ q: E.detectEmergency(text) ? text : (history.slice(-1)[0]?.q || text), intent: null, em: true });
     while (history.length > 2) history.shift();
   } finally {
     busy = false; $('arSend').disabled = false;
