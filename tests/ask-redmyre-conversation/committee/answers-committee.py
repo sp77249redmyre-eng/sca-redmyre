@@ -34,7 +34,7 @@ c('CMT-05','ADM',['How do I select a vendor?','How do I choose a contractor when
   "If there are two or more quotes, tap SELECT VENDOR on the contractor you support, then vote. Your Approve vote counts for that vendor. View Details only opens the quote information; it does not select the vendor. With only one quote, it is selected automatically.",
   "견적이 두 개 이상이면 지지하는 업체 카드에서 SELECT VENDOR를 누른 뒤 투표하세요. Approve 표는 그 업체에 들어갑니다. View Details는 견적 정보만 열고 업체를 선택하지 않습니다. 견적이 하나뿐이면 자동으로 선택됩니다.",[L_QUO])
 c('CMT-06','ADM',['Where are the quote PDFs?','How do I open the quotation file?','Where can I see the quote documents?','Where are the quote attachments?','What does Internal mean on a quote?'],
-  ['견적서 파일 어디서 봐요?','견적 첨부파일 어디 있어요?','견적에 Internal은 뭐예요?'],
+  ['견적서 파일 어디서 봐요?','견적 첨부파일 어디 있어요?'],
   "Open the project on Quote Approvals and tap View Details on a contractor. You will see Notes (the scope), Internal (extra information for the committee) and Files. Tap OPEN beside a file to view it.",
   "Quote Approvals에서 프로젝트를 열고 업체 카드의 View Details를 누르세요. Notes(작업 범위), Internal(위원회용 추가 정보), Files가 보입니다. 파일 옆 OPEN을 누르면 열립니다.",[L_QUO])
 c('CMT-07','ADM',['How do I ask a question about a quote?','How do I post a comment in the discussion?','Can I edit my comment?','How do I comment on a project?','Where is the discussion for a quote?'],
@@ -244,3 +244,84 @@ for k,v in MORE2.items(): EXTRA_C[k]=EXTRA_C.get(k,[])+v
 # Observer: voting/commenting how-to intents answer with the observer limit instead.
 OBS_IDS=['CMT-01','CMT-02','CMT-05','CMT-07','VOT-01']
 OBS_A=C['CMT-11']['a']
+MORE3={
+ 'CMT-01':['투표 어케 해','투표하는 법'],
+ 'CMT-02':['change vote?','undo vote','투표 바꾸기','투표 취소'],
+ 'CMT-03':['votes needed?','how many votes to pass','투표 몇표','몇 표면 통과'],
+ 'CMT-16':['whats hold mean','hold meaning'],
+ 'CMT-05':['pick vendor','업체 고르기','업체 선택'],
+ 'CMT-06':['quote pdf','where r the quote files','quote attachments','견적 pdf','견적 파일'],
+ 'CMT-07':['comment on quote','댓글 달기','견적 댓글'],
+ 'CMT-09':['any votes pending?','on hold projects','보류 프로젝트','투표 대기'],
+ 'CMT-12':['cheapest quote?','제일 싼 견적'],
+ 'CMT-08':['누가 투표'],
+ 'CMT-10':['voting closed?','vote closed?'],
+ 'CMT-11':[],
+ 'VOT-01':['qoute approval page','quote approvals page','견적 승인 페이지'],
+ 'WRK-01':['works now?','공사 지금 뭐해'],
+ 'CMT-20':['job status','work status',"who's the contractor",'who is the contractor','공사 업체'],
+ 'CMT-22':['completed jobs','완료 공사'],
+ 'CMT-25':['how much spent','total spend this yr','biggest job cost','hvac spend','올해 지출','지출 얼마'],
+ 'CMT-26':['excel export','download costs','엑셀 다운','엑셀로'],
+ 'CMT-27':['gst incl?','gst included?'],
+ 'CMT-30':['lift service records','리프트 점검','리프트 점검 기록','cooling tower','legionella','냉각탑 기록'],
+ 'CMT-31':['fire inspection when','next fire inspection','overdue services','소방점검 언제'],
+ 'CMT-32':['add work order',],
+ 'REQ-09':['all complaints','민원 전체','전체 민원'],
+ 'ADM-01':['users list'],
+ 'PRK-08':['whose car','whose car is that','이 차 누구 차'],
+}
+for k,v in MORE3.items(): EXTRA_C[k]=EXTRA_C.get(k,[])+v
+# ---- Round 3 (after ChatGPT blind set 2; paraphrased) ----
+c('CMT-40','ADM',["What is the Internal note on a quote?",'What is Internal for on a quote?','Is Internal only for the committee?'],
+  ['견적 Internal은 뭐예요?','Internal 메모는 위원만 봐요?'],
+  "Internal is extra information recorded for the project, for the committee. You can see it under View Details on a contractor card, next to Notes and Files.",
+  "Internal은 위원회를 위해 프로젝트에 기록한 추가 정보입니다. 업체 카드의 View Details에서 Notes, Files와 함께 볼 수 있습니다.",[L_QUO])
+UP['REQ-02']=dict(en="Open Resident Requests and tap + New Request. Choose a category, write a subject and details, add a photo or PDF if it helps, then tap Submit.",ko="Resident Requests에서 + New Request를 누르세요. 분류를 고르고 제목과 내용을 적고, 도움이 되면 사진이나 PDF를 첨부한 뒤 Submit을 누르세요.",links=[('complaints','Write a Request','Request 작성하기')],src='Resident Requests page')
+C['CMT-07']['a']['en']="Use Discussion under the project on Quote Approvals. Tap Add Comment, type your message and tap Send. You can Edit or Delete only your own comments. Building Management replies there too."
+C['CMT-07']['a']['ko']="Quote Approvals에서 프로젝트 아래 Discussion을 이용하세요. Add Comment를 누르고 내용을 쓴 뒤 Send를 누르면 됩니다. Edit이나 Delete는 내 댓글에만 할 수 있습니다. 건물관리팀도 거기서 답합니다."
+C['CMT-32']['a']['en']="Only Building Management can post notices and add or edit works, completed work records, service reports and quote projects, including uploading quotes. Your account can view them."
+C['CMT-32']['a']['ko']="공지 게시와 공사, 완료 기록, 점검 보고서, 견적 프로젝트(견적 업로드 포함)의 등록·수정은 건물관리팀만 할 수 있습니다. 이 계정은 볼 수 있습니다."
+MORE4={
+ 'REQ-02':['Can I attach a PDF to a request?','Which button do I press to report an issue?','Do I use New Request for a broken light?','Request에 PDF 첨부 돼요?','New Request로 접수하면 돼요?','어떤 버튼으로 요청해요?'],
+ 'REQ-08':['Is 24-48 hours the reply time or the repair time?','Does 24 to 48 hours mean the repair is done?','24~48시간은 답변 시간이에요?','48시간이면 수리 완료예요?'],
+ 'HVC-08':['Can I ask for 26 degrees?','Is 25 the maximum temperature?','Can I change the temperature by 1.5 degrees?','What is the biggest temperature change I can ask for?','25도보다 높게 요청할 수 있어요?','최대 몇 도까지 바꿀 수 있어요?','몇 도까지 설정 가능해요?'],
+ 'HVC-11':['Can I send another A/C request right away?','Can I resubmit an A/C request straight away?','30분 안에 또 요청해도 돼요?','에어컨 요청 바로 또 해도 돼요?'],
+ 'PRK-04':['Can visitors use an empty basement spot?','Can my visitor park in an empty space for a few minutes?','빈 주차칸에 방문객이 잠깐 세워도 돼요?'],
+ 'PRK-06':['Does BM check the CCTV before sending a warning?','Is the CCTV checked before a warning email?','경고 메일 보내기 전에 CCTV 확인해요?'],
+ 'PRK-03':['Do I need the rego and the bay location for a parking report?','번호판이랑 위치 둘 다 적어야 해요?','Can I attach four photos to a parking report?'],
+ 'ANN-08':['Are pinned notices always at the top?','Can I see the work dates and affected area in a notice?','고정 공지는 맨 위에 있어요?','공지에서 작업 날짜랑 구역 볼 수 있어요?','공지 PDF 어디서 열어요?'],
+ 'CMT-05':['Have I picked the vendor by tapping View Details?','Do I still pick a vendor when there is only one quote?','Do I select the vendor before I approve?','Approve 전에 SELECT VENDOR 해야 해요?','View Details 누르면 업체 선택된 거예요?','견적 하나면 업체 자동 선택돼요?'],
+ 'CMT-01':['Where do I record my approve, hold or decline?','새 견적에 투표하려면 어디로 가요?'],
+ 'CMT-02':['I picked the wrong vendor, how do I fix it?','I chose the wrong contractor','Do I have to pick the vendor again before voting again?','업체를 잘못 골랐어요','다시 투표하기 전에 업체 다시 골라야 해요?'],
+ 'CMT-03':['Do the voting numbers change when the committee changes?','Does the approve number change with the number of members?','위원 수가 바뀌면 기준 숫자도 바뀌어요?'],
+ 'CMT-16':['Does Hold mean wait for more information?','Is Hold the same as reject?','Hold는 반대예요?','Hold는 정보가 더 필요하다는 뜻이에요?'],
+ 'CMT-10':['Can I press Change Vote after voting closes?','마감 후에 Change Vote 돼요?','투표 마감 뒤에 바꿀 수 있어요?'],
+ 'CMT-11':['Can an observer read the Discussion but not post?','Observer는 댓글 못 써요?','옵저버는 Discussion 읽기만 해요?'],
+ 'CMT-08':['Where can I see if I have voted?','Does the bot read the live vote totals?','Can you tell me the vote count?','제가 투표했는지 어디서 봐요?','투표 수 알려줘'],
+ 'CMT-07':["Can I delete another member's comment?",'Can I edit someone else\'s comment?','다른 위원 댓글 지울 수 있어요?'],
+ 'CMT-32':['Can a committee member upload a quote?','Can I add a new contractor quote?','견적 업로드 할 수 있어요?'],
+ 'CMT-21':['Scheduled means the job has not started yet?','Has a Scheduled job started?'],
+ 'CMT-20':['Where do I find the job scope?','Where is the work scope written?','공사 범위는 어디 써 있어요?'],
+ 'CMT-22':['Is there a filter for emergency works?','Can I filter finished jobs by a custom date range?','긴급 공사 필터 있어요?'],
+ 'CMT-28':['Do open quotes count in Cost Analysis?','Are works in progress in the Cost Analysis total?','진행 중인 공사도 합계에 들어가요?'],
+ 'CMT-27':['Are the Cost Analysis cards inc or ex GST?','카드 네 개는 GST 포함이에요?'],
+ 'CMT-29':['Can I click a month bar to see the jobs?','Can I open the jobs behind a category total?','지난달 막대 누르면 공사 목록 나와요?','그 달 공사 목록만 볼 수 있어요?'],
+ 'CMT-25':["Where can I see last month's spend?",'Where is the average job cost shown?','지난달 지출 어디서 봐요?'],
+ 'CMT-30':['Are lift call-outs kept with lift service records?','Does it include Lift 2 call-outs?','Service Reports에서 리프트 기록 어디서 열어요?','리프트 2 출동 내역도 있어요?'],
+ 'CMT-31':['Is Expected one of the service statuses?','Can you tell me the exact next fire inspection date?','다음 소방 점검 정확한 날짜 알려줘'],
+ 'CMT-39':['My A/C request says Failed, where is the reason?','Does My Requests keep the failure reason?','A/C 요청에 Failed라고 떠요','실패 사유도 My Requests에 남아요?'],
+}
+for k,v in MORE4.items(): EXTRA_C[k]=EXTRA_C.get(k,[])+v
+MORE5={
+ 'REQ-03':['Has my request been answered?','Did BM answer my request?','제 요청에 답변 왔어요?'],
+ 'CMT-07':['Can I delete my own comment?','Can I delete my comment?','Request에 사진 말고 PDF도?'] ,
+ 'CMT-33':['Delete my comment','Remove my comment'],
+ 'REQ-02':['요청에 PDF도 첨부할 수 있나요?','사진 말고 PDF 첨부 돼요?'],
+ 'CMT-40':['Internal은 위원들만 보는 메모예요?'],
+ 'CMT-10':['마감 뒤에는 Change Vote 못 눌러요?'],
+ 'CMT-11':['Observer는 Discussion 읽기만 하고 댓글은 못 써요?'],
+ 'CMT-21':['공사 상태 어디서 봐요?'],
+}
+MORE5['CMT-07']=MORE5['CMT-07'][:2]
+for k,v in MORE5.items(): EXTRA_C[k]=EXTRA_C.get(k,[])+v
