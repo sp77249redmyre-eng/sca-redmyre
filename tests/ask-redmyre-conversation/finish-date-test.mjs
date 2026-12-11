@@ -1,4 +1,4 @@
-import { hasFinishDate as f } from '/home/user/askbuild/out/js/ask-redmyre-engine.js';
+import { hasFinishDate as f } from '../../js/ask-redmyre-engine.js';
 const cases=[['Expected to be completed by 15 December',true],['Expected to attend on Monday',false],['Works carried out by the contractor on Monday',false],
 ['The contractor is expected to attend on Monday.',false],['Repair expected to be completed by 15 December.',true],['Lift 2 out of service until 15/12',true],
 ['A/C will be back in service on Friday',true],['Works start Monday 9am, finish time to be confirmed',false],['Chiller maintenance',false],
