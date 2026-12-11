@@ -241,7 +241,7 @@ export function resolveTurn(index, part, history) {
   // but the button goes to the A/C Temperature page, where that request is.
   const acRequest = ['HVC-01', 'HVC-02', 'HVC-03', 'HVC-06', 'HVC-15'];
   const t2 = r.res && r.res[0];
-  if (t2 && t2.id === 'REQ-08' && lastIt && acRequest.includes(lastIt.id) && fu.pron &&
+  if (t2 && t2.id === 'REQ-08' && lastIt && acRequest.includes(lastIt.id) && /\b(it|that|this)\b/i.test(part) &&
       !/\b(management|manager|bm|reply|replies|respond\w*|answer)\b|관리팀|답변/i.test(part))
     r.links = [{ page: 'hvac', en: 'Open A/C Temperature', ko: 'A/C 온도 페이지로 이동' }];
   return r;
