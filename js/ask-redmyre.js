@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211m';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211n';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -75,6 +75,8 @@ const T = {
     annLatest: 'Latest notices:',
     annEmpty: 'There are no current notices.',
     reqNone: 'You have not submitted any requests yet.',
+    admNoinfo: 'This is not added to Ask Redmyre yet.',
+    admNotFound: 'I do not have an answer for that yet. Try one of these topics.',
     reqList: n => `You have ${n} request${n === 1 ? '' : 's'}. The latest:`,
     reqKindList: k => `Your ${k} requests:`,
     reqKindNone: k => `I could not find any ${k} request in your latest requests. Please check all your requests on the My Requests page.`,
@@ -133,6 +135,8 @@ const T = {
     annLatest: '최근 공지:',
     annEmpty: '현재 게시된 공지가 없습니다.',
     reqNone: '아직 제출한 요청이 없습니다.',
+    admNoinfo: '이 내용은 아직 Ask Redmyre에 등록되지 않았습니다.',
+    admNotFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보세요.',
     reqList: n => `요청이 ${n}건 있습니다. 최근 요청:`,
     reqKindList: k => `${k} 관련 요청:`,
     reqKindNone: k => `최근 요청 중에 ${k} 관련 요청을 찾지 못했습니다. 내 요청 페이지에서 전체 요청을 확인해 주세요.`,
@@ -180,6 +184,7 @@ const PAGE_NAME = {
   parking: 'Parking', emergency: 'Emergency Contacts', works: 'Active Works', documents: 'Building Documents',
   'service-reports': 'Service Reports', quotes: 'Quote Approvals', reports: 'Completed Works',
   'guide-tenant': 'Tenant Guide', 'guide-owner': 'Owner Guide', 'guide-committee': 'Committee Guide',
+  users: 'Users', occupants: 'Occupants', cctv: 'CCTV', system: 'System', 'cost-dashboard': 'Cost Dashboard',
 };
 
 /* ── Emergency card content (fixed text, no live data) ── */
@@ -331,7 +336,15 @@ function linkButtons(links, L) {
   (links || []).forEach((l, i) => {
     const page = l.page === '@guide' ? guidePage() : l.page;
     const label = l[L] || l.en;
-    if (page === 'complaints' && /request/i.test(l.en) && /write/i.test(l.en) && !canSubmit) { notes.push(t.noReqBtn); return; }
+    const writeReq = page === 'complaints' && /request/i.test(l.en) && /write/i.test(l.en);
+    if (writeReq && !canSubmit) { notes.push(t.noReqBtn); return; }
+    // Building Management does not write Requests to itself: show the requests page instead.
+    if (writeReq && role === 'admin') {
+      if (btns.some(b => b.includes('/pages/complaints.html'))) return;
+      btns.push(`<a class="ar-btn${i > 0 ? ' ar-out' : ''}" href="/pages/complaints.html">${esc(L === 'ko' ? '입주자 요청 보기' : 'Open Resident Requests')}</a>`);
+      return;
+    }
+    if (page === 'complaints' && role === 'admin' && btns.some(b => b.includes('/pages/complaints.html'))) return;
     if (!allowedPages.has(page)) { notes.push(t.pageNo(PAGE_NAME[page] || page)); return; }
     btns.push(`<a class="ar-btn${i > 0 ? ' ar-out' : ''}" href="/pages/${page}.html">${esc(label)}</a>`);
   });
@@ -348,7 +361,7 @@ function srcLine(src, L, live) {
 // Life or safety danger: focus on 000 and Emergency Contacts only, no Request button.
 const NO_REQUEST = ['fire', 'fire_alarm', 'smoke', 'gas', 'medical', 'threat', 'lift_trapped', 'car_accident', 'water_electric', 'sparks'];
 function requestAllowed(type) {
-  return !!allowedPages && canSubmit && allowedPages.has('complaints') && !NO_REQUEST.includes(type);
+  return role !== 'admin' && !!allowedPages && canSubmit && allowedPages.has('complaints') && !NO_REQUEST.includes(type);
 }
 
 /* The card is shown before permissions load; add the Request button afterwards if allowed. */
@@ -389,18 +402,37 @@ function renderMini(L) {
   addHTML('ar-emg-mini', esc(t.emgMini) + link);
 }
 
-function textOf(it, L) { return it[L] || it.en || T[L].noinfo; }
+function textOf(it, L) {
+  const txt = it[L] || it.en || T[L].noinfo;
+  // Admin: "send a Request and Building Management will reply" makes no sense for Building Management.
+  if (role === 'admin' && it.mode === 'noinfo' && /send a Request and they will reply|Request를 보내 주시면 건물관리팀이 답변/.test(txt)) return T[L].admNoinfo;
+  return txt;
+}
 
 // Intent role from the question bank: ALL / OWN / NONE = anyone may ask (NONE intents are refusals),
 // ADM = committee and Building Management features, ADMIN = Building Management only.
+const SHARED_PAGES = ['works', 'reports', 'service-reports', 'quotes', 'cost-dashboard'];
+function notFoundText(L) { return role === 'admin' ? T[L].admNotFound : T[L].notFound; }
+
 function roleAllowed(it) {
   if (it.role === 'ADMIN') return role === 'admin';
-  if (it.role === 'ADM') return role === 'admin' || role === 'committee';
+  if (it.role === 'ADM') {
+    if (role === 'admin' || role === 'committee') return true;
+    // A list that only points to a shared building page (works, reports, quotes): allowed for any role
+    // that can open that page. Requests and A/C pages show residents only their own items, so not those.
+    const page = (it.links || [])[0]?.page;
+    return it.mode === 'phase2' && SHARED_PAGES.includes(page) && !!allowedPages && !permFailed && allowedPages.has(page);
+  }
   return true;
 }
 
 async function renderIntent(it, part, L) {
   const t = T[L];
+  // Building Management (admin) can see everything in the BMS: send it to the real page instead of a refusal.
+  if (role === 'admin' && it.adm) {
+    addHTML('ar-a', `<p>${esc(it.adm[L] || it.adm.en)}</p>` + linkButtons(it.adm.links, L));
+    return;
+  }
   if (!roleAllowed(it) && it.mode !== 'refuse') {
     addHTML('ar-a', `<p>${esc(t.notForRole)}</p>`);
     return;
@@ -518,14 +550,14 @@ function renderTopics(L, withReq) {
     b.addEventListener('click', () => CHIP_Q[L][i] === '#ac' ? renderAcMenu(L) : ask(CHIP_Q[L][i]));
     wrap.appendChild(b);
   });
-  if (withReq) box.insertAdjacentHTML('beforeend', linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+  if (withReq && role !== 'admin') box.insertAdjacentHTML('beforeend', linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
 }
 
 function renderSuggestions(results, L) {
   const t = T[L];
   results = results.filter(r => { const x = index.byId.get(r.id); return x && !['oos', 'refuse', 'emergency'].includes(x.mode) && x.id !== 'OOS-05'; });
   results = results.filter((r, i) => !results.slice(0, i).some(p => sameAnswer(p.id, r.id)));
-  if (!results.length) { addHTML('ar-a', `<p>${esc(t.notFound)}</p>`); renderTopics(L, true); return; }
+  if (!results.length) { addHTML('ar-a', `<p>${esc(notFoundText(L))}</p>`); renderTopics(L, true); return; }
   const box = addHTML('ar-a', `<p>${esc(t.mean)}</p><div class="ar-suggest"></div>`);
   const wrap = box.querySelector('.ar-suggest');
   results.forEach(r => {
@@ -635,7 +667,7 @@ async function ask(raw) {
         // A weak match is still offered as "did you mean" buttons instead of a dead end.
         const near = E.relevantSuggestions(index, part, E.nearMiss(res)).filter(r => { const x = index.byId.get(r.id); return x && roleAllowed(x) && x.mode !== 'emergency'; });
         if (near.length) renderSuggestions(near, L);
-        else { addHTML('ar-a', `<p>${esc(T[L].notFound)}</p>`); renderTopics(L, true); }
+        else { addHTML('ar-a', `<p>${esc(notFoundText(L))}</p>`); renderTopics(L, true); }
         continue;
       }
       const it = index.byId.get(top.id);
@@ -645,7 +677,7 @@ async function ask(raw) {
       if (b === 'mid') {
         if (it.mode !== 'emergency' && !shown.size) {
           const rel = E.relevantSuggestions(index, part, res);
-          if (rel.length) renderSuggestions(rel, L); else { addHTML('ar-a', `<p>${esc(T[L].notFound)}</p>`); renderTopics(L, true); }
+          if (rel.length) renderSuggestions(rel, L); else { addHTML('ar-a', `<p>${esc(notFoundText(L))}</p>`); renderTopics(L, true); }
         }
         continue;
       }
@@ -711,7 +743,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211m');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211n');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
