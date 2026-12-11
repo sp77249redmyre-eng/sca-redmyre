@@ -12,6 +12,8 @@ const sample={
  complaints:[{id:9,title:'Corridor light broken on Level 3',category:'common',status:'inprog',created_at:'2026-12-05T00:00:00Z'}],
 };
 {const a=P.get('ann');if(a==='acdate')sample.announcements.push({id:3,title:'Air conditioning repair',content:'<p>The A/C contractor is repairing the chiller. Repair expected to be completed by 15 December.</p>',category:'works',created_at:'2026-12-08T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:false});
+if(a==='acattend')sample.announcements.push({id:5,title:'Air conditioning repair',content:'<p>The contractor is expected to attend on Monday.</p>',category:'works',created_at:'2026-12-08T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:false});
+if(a==='acby')sample.announcements.push({id:6,title:'Air conditioning repair',content:'<p>Works carried out by the contractor on Monday.</p>',category:'works',created_at:'2026-12-08T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:false});
 if(a==='acsched')sample.announcements.push({id:4,title:'Air conditioning repair',content:'<p>The A/C contractor will attend on Monday to inspect the chiller.</p>',category:'works',created_at:'2026-12-08T00:00:00Z',archived:false,scheduled_at:null,push_sent:true,pinned:false});}
 window.__calls=[];
 function qb(t){window.__calls.push('from:'+t);const o={select(c){window.__calls.push('select:'+t+':'+c);return o},eq(){return o},not(){return o},or(){return o},order(){return o},limit(){return o},
