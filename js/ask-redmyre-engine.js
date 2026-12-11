@@ -36,7 +36,14 @@ const SYNONYMS = [
   [/\btaps?\b|\bfaucets?\b|수도꼭지|수전/g, ' tap 수도 '],
   [/물이?\s?안\s?내려가|역류/g, ' blocked 막힘 '],
   [/\bfor me\b|\bon my behalf\b|대신/g, ' forme 대신 '],
-  [/\blodge\b|\braise\b|\bfile\b/g, ' submit '],
+  [/\blodge\b|\braise\b|\bfile(?=\s+(a|an|my)\b)/g, ' submit '],
+  [/\bpdfs?\b|\battachments?\b|\bfiles\b|\bfile\b|첨부파일|첨부|파일/g, ' file 파일 '],
+  [/\bqoutes?\b|\bquotations?\b|\bquotes\b|견적서|견적/g, ' quote 견적 '],
+  [/\baprove\b|\bapprov\w*/g, ' approve '],
+  [/\bpick\b|\bchoose\b|\bchoosing\b|\bselect\w*|고르|골라|선택/g, ' select 선택 '],
+  [/\bspent\b|\bspend\w*|\bexpenses?\b|\bexpenditure\b|지출/g, ' spend 지출 '],
+  [/\bexcel\b|\bspreadsheets?\b|\bxlsx\b|엑셀/g, ' excel 엑셀 '],
+  [/\bvoting\b|\bvoted\b|\bvotes\b|투표/g, ' vote 투표 '],
   [/\bworks\b|\bconstruction\b|\brenovations?\b|공사|리모델링|인테리어/g, ' works 공사 '],
 ];
 
