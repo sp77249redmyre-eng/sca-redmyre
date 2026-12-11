@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211i';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211j';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -39,7 +39,13 @@ const T = {
     chips: ['Visitor parking', 'A/C too cold', 'Latest notices', 'My requests', 'Lift', 'Emergency contacts'],
     noinfo: 'I could not find this in the approved BMS information. Please ask Building Management with a Request.',
     mean: 'Did you mean one of these?',
-    st: { greet: 'Hello. How can I help you today? Tap a topic below or type your question.', thanks: 'You are welcome. Ask me anytime.', bye: 'Goodbye. Have a good day.', ok: 'Anything else? Tap a topic below or type your question.' },
+    st: { greet: 'Hello. How can I help you today? Tap a topic below or type your question.', thanks: 'You are welcome. Ask me anytime.', bye: 'Goodbye. Have a good day.', ok: 'Anything else? Tap a topic below or type your question.',
+      who: 'I am Ask Redmyre, the help assistant for Redmyre House. I answer questions about the building and the BMS, using approved BMS pages and notices only. I cannot take actions or contact anyone. What would you like to know?',
+      human: 'I am an automatic assistant, not a person. To reach Building Management, please send a Request. For urgent matters, check the Emergency Contacts page.',
+      how: 'I am good, thank you for asking. How can I help you with the building today?',
+      praise: 'Thank you. I am glad it helped. Anything else about the building?',
+      sorry: 'Sorry, I did not get that right. Please ask again in a short question, for example "When does the A/C run?", or tap a topic below.' },
+    sorryLine: 'Sorry about that. Let me try again.',
     notFound: 'I do not have an answer for that yet. Try one of these topics, or send a Request and Building Management will reply.',
     related: 'Related notices:',
     why: 'The current building guidance does not allow this. I do not have a more specific reason recorded. Please contact Building Management if you need more detail.',
@@ -86,7 +92,13 @@ const T = {
     chips: ['방문객 주차', '에어컨 추워요', '최근 공지', '내 요청', '리프트', '비상 연락처'],
     noinfo: '현재 승인된 BMS 자료에서 이 내용을 찾지 못했습니다. Request로 건물관리팀에 문의해 주세요.',
     mean: '혹시 이 질문인가요?',
-    st: { greet: '안녕하세요. 무엇을 도와드릴까요? 아래 주제를 누르거나 질문을 입력해 주세요.', thanks: '천만에요. 언제든 물어보세요.', bye: '안녕히 가세요. 좋은 하루 보내세요.', ok: '더 궁금한 것이 있으세요? 아래 주제를 누르거나 질문을 입력해 주세요.' },
+    st: { greet: '안녕하세요. 무엇을 도와드릴까요? 아래 주제를 누르거나 질문을 입력해 주세요.', thanks: '천만에요. 언제든 물어보세요.', bye: '안녕히 가세요. 좋은 하루 보내세요.', ok: '더 궁금한 것이 있으세요? 아래 주제를 누르거나 질문을 입력해 주세요.',
+      who: '저는 Ask Redmyre입니다. Redmyre House 건물과 BMS에 관한 질문에 답하는 도우미예요. 승인된 BMS 페이지와 공지 내용만 안내하고, 직접 조치하거나 누구에게 연락하지는 못합니다. 무엇이 궁금하세요?',
+      human: '저는 자동 안내 도우미이고 사람은 아닙니다. 건물관리팀에 연락하려면 Request를 보내 주세요. 급한 일은 비상 연락처 페이지를 확인해 주세요.',
+      how: '잘 지내고 있어요. 물어봐 주셔서 감사합니다. 오늘 건물 관련해서 무엇을 도와드릴까요?',
+      praise: '감사합니다. 도움이 됐다니 다행이에요. 건물 관련해서 더 궁금한 것이 있으세요?',
+      sorry: '제대로 답하지 못해 죄송합니다. 짧은 질문으로 다시 물어봐 주세요. 예: "에어컨 몇 시까지 나와요?" 아래 주제를 눌러도 됩니다.' },
+    sorryLine: '죄송합니다. 다시 답해 드릴게요.',
     notFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보시거나, Request를 보내 주시면 건물관리팀이 답변해 드립니다.',
     related: '관련 공지:',
     why: '현재 건물 안내에 따르면 허용되지 않습니다. 더 구체적인 이유는 기록되어 있지 않습니다. 자세한 내용은 건물관리팀에 문의해 주세요.',
@@ -518,16 +530,21 @@ async function ask(raw) {
     if (!index) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].kbErr)}</p>`); return; }
 
     // Greetings, thanks and "what can you do": a friendly reply with topic buttons.
-    const st = !em ? E.smallTalk(text) : null;
+    // "No, I mean ...": drop the lead-in and answer the real question.
+    const fr = E.stripFrustration(text);
+    const q = fr.text.replace(/^[\s,.!?~]+/, '') || '';
+    const st = !em ? (q ? E.smallTalk(q) : 'sorry') : null;
     if (st) {
       if (st === 'what') addHTML('ar-a', `<p>${esc(T[L].helpIntro)}</p><ul>${T[L].help.map(h => `<li>${esc(h)}</li>`).join('')}</ul>`);
+      else if (st === 'human') addHTML('ar-a', `<p>${esc(T[L].st.human)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }, { page: 'emergency', en: 'Emergency Contacts', ko: '비상 연락처' }], L));
       else addHTML('ar-a', `<p>${esc(T[L].st[st])}</p>`);
-      if (st !== 'thanks' && st !== 'bye') renderTopics(L, false);
+      if (!['thanks', 'bye', 'human'].includes(st)) renderTopics(L, false);
       return;
     }
+    if (fr.frustrated && !shown.size) addHTML('ar-a', `<p>${esc(T[L].sorryLine)}</p>`);
 
     // 2. Split and answer (max 3).
-    const { parts, extra } = E.splitQuestions(text);
+    const { parts, extra } = E.splitQuestions(q);
     let last = null, keep = null;
     for (const part of parts) {
       const r = E.resolveTurn(index, part, history);
@@ -623,7 +640,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211i');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211j');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
