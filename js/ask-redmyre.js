@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211p';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211q';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -427,10 +427,10 @@ function roleAllowed(it) {
   if (it.role === 'ADM') {
     if (role === 'admin') return true;
     if (role === 'committee' && !bmOnlyList(it)) return true;
-    // A list that only points to a shared building page (works, reports, quotes): allowed for any role
+    // A list or how-to answer that points to a shared building page (works, reports, quotes): allowed for any role
     // that can open that page. Requests and A/C pages show residents only their own items, so not those.
     const page = (it.links || [])[0]?.page;
-    return it.mode === 'phase2' && SHARED_PAGES.includes(page) && !!allowedPages && !permFailed && allowedPages.has(page);
+    return (it.mode === 'phase2' || it.mode === 'answer') && SHARED_PAGES.includes(page) && !!allowedPages && !permFailed && allowedPages.has(page);
   }
   return true;
 }
@@ -440,6 +440,11 @@ async function renderIntent(it, part, L) {
   // Building Management (admin) can see everything in the BMS: send it to the real page instead of a refusal.
   if (role === 'admin' && it.adm) {
     addHTML('ar-a', `<p>${esc(it.adm[L] || it.adm.en)}</p>` + linkButtons(it.adm.links, L));
+    return;
+  }
+  // Observers can view Quote Approvals but cannot vote or comment: answer with that limit instead of how-to steps.
+  if (role === 'observer' && it.obs) {
+    addHTML('ar-a', `<p>${esc(it.obs[L] || it.obs.en)}</p>` + linkButtons(it.obs.links, L));
     return;
   }
   if (!roleAllowed(it) && it.mode !== 'refuse') {
@@ -752,7 +757,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211p');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211q');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);

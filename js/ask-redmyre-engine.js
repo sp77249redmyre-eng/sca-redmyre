@@ -112,7 +112,7 @@ const EMG_RULES = [
   { type: 'threat',        re: /threat|weapon|knife|break[\s-]?in|broke into|intruder|attack|assault|robbery|stranger.{0,20}(threat|aggress|violent)|위협|흉기|칼|침입|강도|폭행|도둑/ },
   { type: 'lift_trapped',  re: /(trapped|stuck|locked)\s*(in|inside)\s*(the\s*)?lift|lift.{0,25}(trapped|stuck).{0,25}(inside|someone|person|people|me|with)|(someone|person|people|i m|im|i am).{0,20}(trapped|stuck).{0,15}lift|리프트.{0,10}갇|갇.{0,10}리프트|리프트.{0,15}(사람|안에).{0,10}(있|갇)|리프트.{0,6}멈.{0,10}(사람|안에|갇)/ },
   { type: 'lift_stuck',    re: /lift.{0,20}(stuck|stopped|stopp|between floors|not moving|won t move|wont move|broke down|broken down)|리프트.{0,10}(멈|안 움직|고장|층 사이)/ },
-  { type: 'water_electric',re: /(water|leak|flood|wet).{0,40}(electric|switchboard|power point|powerpoint|socket|light|meter|board room|electrical room)|(electric|switchboard|socket|power point).{0,30}(water|wet|leak|flood)|(물|누수|침수|젖).{0,15}(전기|배전|콘센트|조명|전등)|(전기|배전|콘센트|전등).{0,15}(물|누수|침수|젖)/ },
+  { type: 'water_electric',re: /(water(?!\s?meters?\b)|leak|flood|wet).{0,40}(electric|switchboard|power point|powerpoint|socket|light|meter|board room|electrical room)|(electric|switchboard|socket|power point).{0,30}(water|wet|leak|flood)|(물|누수|침수|젖).{0,15}(전기|배전|콘센트|조명|전등)|(전기|배전|콘센트|전등).{0,15}(물|누수|침수|젖)/ },
   { type: 'water_heavy',   re: /burst|flood|pouring|gushing|overflow|water everywhere|ceiling.{0,15}(collaps|fall)|터졌|침수|넘쳐|콸콸|쏟아|물바다|물이\s?차/ },
   { type: 'water',         re: /\bleak|leaking|dripping|water.{0,20}(ceiling|coming|from|on the floor)|물이?\s?(새|떨어|샌|흘러)|누수|천장.{0,10}물/ },
   { type: 'sparks',        re: /spark|electrical smell|electric shock|smoke.{0,20}(switchboard|socket)|불꽃|스파크|감전|전기\s?타는/ },
