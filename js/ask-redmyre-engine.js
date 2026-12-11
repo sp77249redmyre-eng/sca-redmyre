@@ -10,10 +10,10 @@
 /* ── Synonyms: variant → canonical token ── */
 const SYNONYMS = [
   [/\belevators?\b|\blifts\b|엘리베이터|엘베|승강기/g, ' lift 리프트 '],
-  [/\ba\s*\/\s*c\b|\baircon\b|\bair\s*con(ditioning|ditioner)?\b|\bhvac\b|\bac\b|에어컨|냉방|난방|냉난방|공조/g, ' hvac 에어컨 '],
+  [/\ba\s*\/\s*c\b|\baircon\b|\baricon\b|\bairco(n|nd)?\b|\baircond\b|\bair\s*cond\b|\bcentral system\b|\bcooling\b|\bair\s*con(ditioning|ditioner)?\b|\bhvac\b|\bac\b|에어컨|냉방|난방|냉난방|공조/g, ' hvac 에어컨 '],
   [/\btemp\b|\btemperature\b|온도/g, ' temperature 온도 '],
-  [/\bcar\s*park\b|\bcarpark\b|\bbasement\b|\bgarage\b|주차장|지하주차/g, ' carpark 주차 '],
-  [/\bparking\b|\bpark\b|주차/g, ' parking 주차 '],
+  [/\bcar\s*park\s*gates?\b|\bcar\s*park\b|\bcarpark\b|\bbasement\b|\bgarage\b|주차장|지하주차/g, ' carpark 주차 '],
+  [/\bparking\b|\bparkign\b|\bparkng\b|\bprking\b|\bpark\b|주차/g, ' parking 주차 '],
   [/\bfobs?\b|\bswipe\s*card\b|\baccess\s*card\b|\bkey\s*card\b|출입카드|카드키|출입증/g, ' fob 출입카드 '],
   [/\bannouncements?\b|\bnotices?\b|\bnotice\b|공지사항|공지|안내문/g, ' notice 공지 '],
   [/\brequests?\b|\bcomplaints?\b|\btickets?\b|민원|요청|문의/g, ' request 요청 '],
@@ -43,7 +43,8 @@ const SYNONYMS = [
 const EN_STOP = new Set(('a an the is are am was were be been being to of in on at for from by with and or but if then so do does did ' +
   'i me my mine you your we our us it its this that these those there here what which who whom whose when where why how ' +
   'can could would should will shall may might must please pls plz any some about into up down out just now still also ' +
-  'have has had get got ok okay hi hey thanks thank yes no not dont don t s').split(' '));
+  'have has had get got ok okay hi hey thanks thank yes no not dont don t s ' +
+  'they them their theyre he she his her him while yeah yep mate reckon really actually exactly just bit little').split(' '));
 
 const KO_SUFFIX = /(에서|에게|으로|까지|부터|이랑|하고|이에요|예요|이요|해요|돼요|나요|가요|어요|아요|에요|는데|은데|인데|은|는|이|가|을|를|에|도|만|요|죠)$/;
 
@@ -169,10 +170,11 @@ export function smallTalk(text) {
   const t = s.replace(/ (mate|guys|team|everyone|all)$/, '');
   if (/^((hi|hello|hey|hiya|howdy|yo)( there| redmyre| ask redmyre)?|good (morning|afternoon|evening|day)|morning|afternoon|evening|gday|g day|hey hey|greetings|nice to meet you|안녕|안녕하세요|안녕하십니까|하이|ㅎㅇ|헬로|반가워|반가워요|반갑습니다|처음 뵙겠습니다|좋은 아침|좋은 아침이에요|좋은 아침입니다)$/.test(t)) return 'greet';
   if (/^((thanks|thank you|thank u|thx|ty|cheers|ta)( so much| very much| a lot| heaps)?|thanks for (that|your help|the help|the info)|thank you for (that|your help|the help|the info)|appreciate it|much appreciated|that helps|that helped|helpful|감사|감사해요|감사합니다|정말 감사합니다|고마워|고마워요|고맙습니다|땡큐|도움이 됐어요|도움 됐어요|덕분이에요)$/.test(t)) return 'thanks';
-  if (/^(bye|goodbye|bye bye|see you|see ya|see you later|talk later|talk to you later|have a (good|nice|great) (day|one|night|weekend)|good night|night|catch you later|thats all|thats|thats it|im done|im good|all good|안녕히 계세요|잘 있어요|잘 있어|수고하세요|수고하셨습니다|수고|좋은 하루 보내세요|좋은 하루|좋은 주말 보내세요|이만|이만 갈게요|끝|그게 다예요|됐습니다 감사합니다)$/.test(t)) return 'bye';
-  if (/^(ok|okay|alright|got it|great|good|cool|nice|perfect|네|넵|예|알겠어요|알겠습니다|좋아요|오케이|확인했어요)$/.test(t)) return 'ok';
+  if (/^(ok|okay|alright) (cheers|thanks|thank you|ta)( mate)?$/.test(t)) return 'thanks';
+  if (/^(bye|goodbye|bye bye|see you|see ya|see you later|talk later|talk to you later|have a (good|nice|great) (day|one|night|weekend)|good night|night|catch you later|thats all|thats all for now|thats it for now|thats|thats it|im done|im good|all good|안녕히 계세요|잘 있어요|잘 있어|수고하세요|수고하셨습니다|수고|좋은 하루 보내세요|좋은 하루|좋은 주말 보내세요|이만|이만 갈게요|끝|그게 다예요|됐습니다 감사합니다)$/.test(t)) return 'bye';
+  if (/^(ok|okay|alright|got it|great|good|cool|nice|perfect|ok fine|fine|fair enough|no worries|sweet|ok then|네|넵|예|알겠어요|알겠습니다|좋아요|오케이|확인했어요)$/.test(t)) return 'ok';
   // Who/what the assistant is: name, bot or person.
-  if (/^(who are you|who r u|what are you|whats your name|what is your name|your name|tell me your name|do you have a name|what (should|do) i call you|whos this|who am i (talking|speaking) to|introduce yourself|are you a (bot|robot|chatbot|machine|program|computer|ai)|are you (ai|chatgpt|gpt|claude|siri|alexa|real|human|a (real )?person)|is this (a bot|ai|a real person|a person|chatgpt)|(넌|너는|너|당신은|당신) (누구|누구야|누구냐|누구예요|누구세요|뭐야|뭐냐|뭐예요)|누구(야|냐|예요|세요|신가요|시죠)|(너|너의|네|니|당신|당신의) 이름(이|은)? (뭐|뭐야|뭐냐|뭐예요|뭐에요|뭐죠|뭔가요|뭐니)|이름(이|은)? (뭐|뭐야|뭐냐|뭐예요|뭐에요|뭐죠|뭔가요|뭐니)|이름 알려 ?줘|자기소개 ?해 ?(줘|봐|주세요)?|(너|넌|너는|당신|당신은) (로봇|챗봇|ai|사람)(이야|이냐|이에요|예요|인가요|이니)|(로봇|챗봇|ai|사람)(이야|이냐|이에요|예요|인가요|이니)|사람이에요|진짜 사람이야|챗지피티야|gpt야)$/.test(t)) return 'who';
+  if (/^(who are you|who r u|what are you|whats your name|what is your name|your name|tell me your name|do you have a name|what (should|do) i call you|whos this|who am i (talking|speaking|chatting) (to|with)|introduce yourself|are you a (bot|robot|chatbot|machine|program|computer|ai)|are you (ai|chatgpt|gpt|claude|siri|alexa|real|human|a (real )?person)|is this (a bot|ai|a real person|a person|chatgpt)|(넌|너는|너|당신은|당신) (누구|누구야|누구냐|누구예요|누구세요|뭐야|뭐냐|뭐예요)|누구(야|냐|예요|세요|신가요|시죠)|(너|너의|네|니|당신|당신의) 이름(이|은)? (뭐|뭐야|뭐냐|뭐예요|뭐에요|뭐죠|뭔가요|뭐니)|이름(이|은)? (뭐|뭐야|뭐냐|뭐예요|뭐에요|뭐죠|뭔가요|뭐니)|이름 알려 ?줘|자기소개 ?해 ?(줘|봐|주세요)?|(너|넌|너는|당신|당신은) (로봇|챗봇|ai|사람)(이야|이냐|이에요|예요|인가요|이니)|(로봇|챗봇|ai|사람)(이야|이냐|이에요|예요|인가요|이니)|사람이에요|진짜 사람이야|챗지피티야|gpt야)$/.test(t)) return 'who';
   // Wants a person.
   if (/^(can i (talk|speak) to (a )?(human|person|real person|someone|the building manager)|i (want|need|would like) (to (talk|speak) to )?(a )?(human|person|real person|someone)|get me (a )?(human|person)|real person please|human please|사람(이랑|하고|과) (얘기|이야기|대화|통화)(하고 싶어요|할래요|하고 싶어|할 수 있어요|하게 해줘|하게 해 주세요)|사람 바꿔 ?(줘|주세요)|상담원 (연결|바꿔)( ?해 ?(줘|주세요))?|관리인(이랑|하고) (얘기|통화)(하고 싶어요|할래요))$/.test(t)) return 'human';
   // "How are you?"
@@ -182,9 +184,48 @@ export function smallTalk(text) {
   // Laughing or "hello?" checks.
   if (/^(lol|haha+|hehe+|lmao|ㅋ+|ㅎ+|하하+|헤헤+|hello\?*|hello are you there|anyone there|are you there|you there|are you working|is this working|test|testing|테스트|여보세요|거기 누구 있어요|있어요|작동해(요)?|되는 거야)$/.test(t)) return t.match(/^(lol|haha+|hehe+|lmao|ㅋ+|ㅎ+|하하+|헤헤+)$/) ? 'ok' : 'greet';
   // Complaints about the answer itself, with no new question in them.
-  if (/^(thats not what i (asked|meant|said)|not what i (asked|meant)|thats wrong|wrong( answer)?|you( are|re)? (wrong|useless|stupid|dumb|not helpful|not listening)|(this is|so) (useless|stupid|annoying|frustrating)|useless|you dont (understand|get it)|you didnt (understand|answer)|that doesnt help|not helpful|i (didnt|did not) ask that|never ?mind|forget it|ugh+|what\?+|huh\?*|eh\?*|무슨 소리야|무슨 소리예요|그게 아니(라|고|잖아|에요|야)|그거 아니(야|에요|라고)|아니(야|에요|라고|라니까)?|틀렸어(요)?|이상한 소리 하네|말귀(를)? (못|못 ?알아)(듣네|들어|알아듣네|알아들어|알아듣는구나)|못 알아듣네|답답하(네|다|네요)|짜증나(네|요)?|쓸모(가)? 없(네|어|다|네요)|도움이 안 (되네|돼|돼요|되네요)|됐어(요)?|됐다|그만|그만해|아 몰라|모르겠다|헐|뭐야( 이거)?|뭐래|에휴)$/.test(t)) return 'sorry';
+  if (/^(thats not what i (asked|meant|said)|not what i (asked|meant)|thats wrong|thats ridiculous|ridiculous|thats silly|thats stupid|seriously|wrong( answer)?|you( are|re)? (wrong|useless|stupid|dumb|not helpful|not listening)|(this is|so) (useless|stupid|annoying|frustrating)|useless|you dont (understand|get it)|you didnt (understand|answer)|that doesnt help|not helpful|i (didnt|did not) ask that|never ?mind|forget it|ugh+|what\?+|huh\?*|eh\?*|무슨 소리야|무슨 소리예요|그게 아니(라|고|잖아|에요|야)|그거 아니(야|에요|라고)|아니(야|에요|라고|라니까)?|틀렸어(요)?|이상한 소리 하네|말귀(를)? (못|못 ?알아)(듣네|들어|알아듣네|알아들어|알아듣는구나)|못 알아듣네|답답하(네|다|네요)|짜증나(네|요)?|쓸모(가)? 없(네|어|다|네요)|도움이 안 (되네|돼|돼요|되네요)|됐어(요)?|됐다|그만|그만해|아 몰라|모르겠다|헐|뭐야( 이거)?|뭐래|에휴)$/.test(t)) return 'sorry';
   if (/^(what can you do|what do you do|what can i ask( you)?|who are you|what are you|are you a (bot|robot)|how does this work|how do i use this|뭐 할 수 있어요|뭘 할 수 있어요|누구세요|넌 누구야|뭐 물어볼 수 있어요|어떻게 써요)$/.test(t)) return 'what';
   return null;
+}
+
+/* "Cheers mate, that's all for now." — every piece is small talk: answer the last kind that matters. */
+export function smallTalkCombo(text) {
+  const one = smallTalk(text);
+  if (one) return one;
+  const bits = String(text || '').split(/[,.!;]+|\s+-\s+/).map(b => b.trim()).filter(Boolean);
+  if (bits.length < 2) return null;
+  const kinds = bits.map(b => smallTalk(b));
+  if (kinds.some(k => !k)) return null;
+  for (const k of ['bye', 'thanks', 'praise', 'sorry', 'who', 'human', 'how', 'what', 'greet', 'ok']) if (kinds.includes(k)) return k;
+  return kinds[kinds.length - 1];
+}
+
+/* "Hey mate, ...", "Morning. ...", "By the way, ...": drop the friendly lead-in, keep the question. */
+export function stripLead(text) {
+  let s = String(text || '').trim(), greeted = false;
+  const lead = /^(hey|hi|hello|hiya|g'?day|gday|howdy|yo|morning|good (morning|afternoon|evening)|afternoon|evening|ok|okay|alright|right|cheers|anyway|anyways|by the way|btw|different question|another question|quick question|one more thing|just checking( again)?|also|so|well|sorry|thanks|thank you|mate|안녕하세요|안녕|저기요|혹시|그리고|참|근데)\b[\s,.!:;—–-]*/i;
+  for (let i = 0; i < 3; i++) { const m = s.match(lead); if (!m || m[0].length >= s.length) break; s = s.slice(m[0].length).trim(); greeted = true; }
+  s = s.replace(/[,\s]+(mate|guys|please|thanks|cheers)([?!.]*)$/i, '$2').replace(/^(mate)[,\s]+/i, '');
+  return { text: s, greeted };
+}
+
+/* Several pieces in one message: answer them separately only when two or more are clear questions of their own.
+   Otherwise the pieces are one question with some context ("It's roasting. Can you turn the aircon down?"). */
+export function planParts(index, text) {
+  const sp = splitQuestions(text);
+  if (sp.parts.length <= 1) return sp;
+  // A clear piece is a real question (or a strong report) of 4+ words, not a statement like "I'm on the committee".
+  const QW = /^(who|what|whats|where|wheres|when|why|how|can|could|is|are|do|does|did|will|would|should|may|any|please|which|어디|언제|뭐|무엇|어떻게|왜|누구|몇|혹시)\b|[?？]|(요|까|나요|죠|니)$/i;
+  const clear = sp.parts.filter(p => {
+    const r = matchIntents(index, p, 2);
+    if (!r[0] || band(r[0].score) !== 'high' || (r[1] && r[0].score - r[1].score < 0.04)) return false;
+    if (p.split(/\s+/).length < 4) return false;
+    return QW.test(p.trim()) || r[0].score >= 0.75;
+  });
+  const ids = new Set(clear.map(p => matchIntents(index, p, 1)[0].id));
+  if (clear.length >= 2 && ids.size >= 2) return sp;
+  return { parts: [sp.parts.join('. ')], extra: 0 };
 }
 
 /* Weak match that is still worth offering as "did you mean" buttons. */
@@ -301,6 +342,9 @@ function resolveTurnRaw(index, part, history) {
     const said = tokens(lastIt.en);
     if (rest.length && rest.every(k => said.has(k))) return out([{ id: lastIt.id, score: 1 }], part + ' ' + last.q, last.q);
   }
+  // Public holidays and seasons: never guess from the normal timetable.
+  if (/public holidays?|holidays?|christmas|easter|new year|anzac|summer|winter|daylight saving|공휴일|명절|연휴|크리스마스|설날|추석|여름|겨울/i.test(part) && (lastIt.days || (aIt && aIt.days)))
+    return { special: true, it: lastIt.days ? lastIt : aIt, res: [], day };
   // "What about on weekends?" after an answer that has no day-specific information.
   if (day && !lastIt.days && (f.marker || f.pron || aBand !== 'high')) {
     const rest = [...tokens(part.replace(DAYWORDS, ' '))].filter(k => !WEAK.has(k));
@@ -487,7 +531,7 @@ export function hasFinishDate(text) {
 export function stripFrustration(text) {
   let s = String(text || '').trim();
   let frustrated = false;
-  const lead = /^((no+|nope|nah)(?=[,.!]|\s+(i mean|i said|i asked|i meant|not that|no))|not that|no no|no,? i mean|i mean|i said|i asked|i was asking|what i mean is|i meant|listen|seriously|come on|ugh|아니+|아니요|아니야|아니 그게 아니라|그게 아니라|그게 아니고|아니 내 말은|내 말은|내 말은요|제 말은|제 말은요|아니 그러니까|그러니까|아 진짜|진짜|아오|아놔|하|에휴)[\s,.!~]+/i;
+  const lead = /^(thats not what i (meant|asked|said)|that's not what i (meant|asked|said)|not what i (meant|asked)|thats wrong|that's wrong|((no+|nope|nah)(?=[,.!]|\s+(i mean|i said|i asked|i meant|not that|no)))|not that|no no|no,? i mean|i mean|i said|i asked|i was asking|what i mean is|i meant|listen|seriously|come on|ugh|아니+|아니요|아니야|아니 그게 아니라|그게 아니라|그게 아니고|아니 내 말은|내 말은|내 말은요|제 말은|제 말은요|아니 그러니까|그러니까|아 진짜|진짜|아오|아놔|하|에휴)[\s,.!~]+/i;
   for (let i = 0; i < 2; i++) { const m = s.match(lead); if (m) { s = s.slice(m[0].length).trim(); frustrated = true; } }
   const end = s.replace(/[?!.~\s]+$/, '');
   const k = end.replace(/(냐|니|다|라|자|래|야|요|까)고(요)?$/, '$1').replace(/(다|라|냐)니까(요)?$/, '$1').replace(/(이)?라니까(요)?$/, '');
