@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211o';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211p';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -62,6 +62,7 @@ const T = {
     pageNo: p => `The ${p} page is not available for your account.`,
     noReqBtn: 'Your account cannot submit Requests. Please contact Building Management.',
     notForRole: 'This is only for the committee or Building Management. It is not available for your account.',
+    notForRoleBM: 'This full list is only for Building Management. It is not available for your account.',
     askBM: 'Please ask Building Management.',
     kbErr: 'Ask Redmyre could not load its answers. Emergency guidance still works. For other questions, please try again later.',
     src: 'Source',
@@ -122,6 +123,7 @@ const T = {
     pageNo: p => `${p} 페이지는 이 계정에서 열 수 없습니다.`,
     noReqBtn: '이 계정은 Request를 제출할 수 없습니다. 건물관리팀에 문의해 주세요.',
     notForRole: '이 내용은 위원회 또는 건물관리팀 전용이라 이 계정에서는 이용할 수 없습니다.',
+    notForRoleBM: '이 전체 목록은 건물관리팀 전용이라 이 계정에서는 이용할 수 없습니다.',
     askBM: '건물관리팀에 문의해 주세요.',
     kbErr: 'Ask Redmyre 답변 자료를 불러오지 못했습니다. 비상 안내는 계속 작동합니다. 다른 질문은 잠시 후 다시 시도해 주세요.',
     src: '출처',
@@ -412,12 +414,19 @@ function textOf(it, L) {
 // Intent role from the question bank: ALL / OWN / NONE = anyone may ask (NONE intents are refusals),
 // ADM = committee and Building Management features, ADMIN = Building Management only.
 const SHARED_PAGES = ['works', 'reports', 'service-reports', 'quotes', 'cost-dashboard'];
+// Requests and A/C pages show non-admin roles (committee included) only their own items under RLS,
+// so a full list or count from those pages is Building Management only.
+const OWN_ONLY_PAGES = ['complaints', 'hvac'];
+function bmOnlyList(it) {
+  return it.role === 'ADM' && it.mode === 'phase2' && OWN_ONLY_PAGES.includes((it.links || [])[0]?.page);
+}
 function notFoundText(L) { return role === 'admin' ? T[L].admNotFound : T[L].notFound; }
 
 function roleAllowed(it) {
   if (it.role === 'ADMIN') return role === 'admin';
   if (it.role === 'ADM') {
-    if (role === 'admin' || role === 'committee') return true;
+    if (role === 'admin') return true;
+    if (role === 'committee' && !bmOnlyList(it)) return true;
     // A list that only points to a shared building page (works, reports, quotes): allowed for any role
     // that can open that page. Requests and A/C pages show residents only their own items, so not those.
     const page = (it.links || [])[0]?.page;
@@ -434,7 +443,7 @@ async function renderIntent(it, part, L) {
     return;
   }
   if (!roleAllowed(it) && it.mode !== 'refuse') {
-    addHTML('ar-a', `<p>${esc(t.notForRole)}</p>`);
+    addHTML('ar-a', `<p>${esc(bmOnlyList(it) ? t.notForRoleBM : t.notForRole)}</p>`);
     return;
   }
   switch (it.mode) {
@@ -743,7 +752,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211o');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211p');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
