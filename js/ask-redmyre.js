@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211n';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211o';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -743,7 +743,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211n');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211o');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
