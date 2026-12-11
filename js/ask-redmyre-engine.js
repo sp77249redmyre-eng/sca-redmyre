@@ -111,7 +111,7 @@ export function detectSensitive(text) {
 
 /* ── Emergency rules (asymmetric: showing the card too often is acceptable). ── */
 const EMG_RULES = [
-  { type: 'fire',          re: /\bfire\b(?!\s*(door|exit|extinguisher|warden|safety|statement|inspection|brigade|department|service|services|station|drill|test|assembly|contractors?|technicians?|company|maintenance|reports?|equipment))|\bflames?\b|\bon fire\b|\bburning\b(?! smell)|불\s?났|불이\s?났|화재|불길|불꽃이 보|타고\s?있/ },
+  { type: 'fire',          re: /\bfire\b(?!\s*(door|exit|extinguisher|warden|safety|statement|inspection|brigade|department|service|services|station|drill|test|assembly|contractors?|technicians?|company|maintenance))|\bflames?\b|\bon fire\b|\bburning\b(?! smell)|불\s?났|불이\s?났|화재|불길|불꽃이 보|타고\s?있/ },
   { type: 'fire_alarm',    re: /fire\s*alarm\s*(is\s*)?(going|ringing|sounding|went)|alarm\s*(is\s*)?(going off|ringing|sounding)|화재\s?경보\s?(가\s?)?(울|울려)|경보\s?(가\s?)?울/ },
   { type: 'smoke',         re: /\bsmoke\b|\bsmoky\b|burning smell|smell of burning|something.{0,10}burning|연기|타는\s?냄새|탄\s?냄새/ },
   { type: 'gas',           re: /\bgas\b|가스/ },
