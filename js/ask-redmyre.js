@@ -14,7 +14,7 @@
    - Chats are not saved. Only the last 2 questions are kept in memory.
    ============================================================ */
 import { initLayout } from '/js/layout.js';
-import * as E from '/js/ask-redmyre-engine.js?v=20261211j';
+import * as E from '/js/ask-redmyre-engine.js?v=20261211k';
 
 const ctx = await initLayout();
 if (!ctx) {
@@ -46,6 +46,7 @@ const T = {
       praise: 'Thank you. I am glad it helped. Anything else about the building?',
       sorry: 'Sorry, I did not get that right. Please ask again in a short question, for example "When does the A/C run?", or tap a topic below.' },
     sorryLine: 'Sorry about that. Let me try again.',
+    special: 'I do not have separate hours for public holidays or different seasons. Please send a Request to check.',
     notFound: 'I do not have an answer for that yet. Try one of these topics, or send a Request and Building Management will reply.',
     related: 'Related notices:',
     why: 'The current building guidance does not allow this. I do not have a more specific reason recorded. Please contact Building Management if you need more detail.',
@@ -99,6 +100,7 @@ const T = {
       praise: '감사합니다. 도움이 됐다니 다행이에요. 건물 관련해서 더 궁금한 것이 있으세요?',
       sorry: '제대로 답하지 못해 죄송합니다. 짧은 질문으로 다시 물어봐 주세요. 예: "에어컨 몇 시까지 나와요?" 아래 주제를 눌러도 됩니다.' },
     sorryLine: '죄송합니다. 다시 답해 드릴게요.',
+    special: '공휴일이나 계절별로 다른 운영시간 정보는 없습니다. Request로 확인해 주세요.',
     notFound: '아직 이 질문에 대한 답이 없습니다. 아래 주제 중에서 골라 보시거나, Request를 보내 주시면 건물관리팀이 답변해 드립니다.',
     related: '관련 공지:',
     why: '현재 건물 안내에 따르면 허용되지 않습니다. 더 구체적인 이유는 기록되어 있지 않습니다. 자세한 내용은 건물관리팀에 문의해 주세요.',
@@ -531,9 +533,11 @@ async function ask(raw) {
 
     // Greetings, thanks and "what can you do": a friendly reply with topic buttons.
     // "No, I mean ...": drop the lead-in and answer the real question.
+    const whole = E.smallTalkCombo(text);
     const fr = E.stripFrustration(text);
-    const q = fr.text.replace(/^[\s,.!?~]+/, '') || '';
-    const st = !em ? (q ? E.smallTalk(q) : 'sorry') : null;
+    const ld = E.stripLead(fr.text);
+    const q = ld.text.replace(/^[\s,.!?~]+/, '') || '';
+    const st = !em ? (whole || (q ? E.smallTalkCombo(q) : (fr.frustrated ? 'sorry' : 'greet'))) : null;
     if (st) {
       if (st === 'what') addHTML('ar-a', `<p>${esc(T[L].helpIntro)}</p><ul>${T[L].help.map(h => `<li>${esc(h)}</li>`).join('')}</ul>`);
       else if (st === 'human') addHTML('ar-a', `<p>${esc(T[L].st.human)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }, { page: 'emergency', en: 'Emergency Contacts', ko: '비상 연락처' }], L));
@@ -544,7 +548,7 @@ async function ask(raw) {
     if (fr.frustrated && !shown.size) addHTML('ar-a', `<p>${esc(T[L].sorryLine)}</p>`);
 
     // 2. Split and answer (max 3).
-    const { parts, extra } = E.splitQuestions(q);
+    const { parts, extra } = E.planParts(index, q);
     let last = null, keep = null;
     for (const part of parts) {
       const r = E.resolveTurn(index, part, history);
@@ -556,6 +560,11 @@ async function ask(raw) {
         continue;
       }
       if (r.clarify) { if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].whichOne)}</p>`); continue; }
+      if (r.special) {
+        if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].special)}</p>` + linkButtons([{ page: 'complaints', en: T.en.writeReq, ko: T.ko.writeReq }], L));
+        last = r.it.id; keep = history.slice(-1)[0]?.q || part;
+        continue;
+      }
       if (r.sameDays) {
         if (!shown.size) addHTML('ar-a', `<p>${esc(T[L].sameDays)}</p>`);
         last = r.it.id; keep = history.slice(-1)[0]?.q || part;
@@ -566,6 +575,8 @@ async function ask(raw) {
       let b = top ? E.band(top.score) : 'low';
       // Two different answers almost tied: ask instead of guessing.
       if (b === 'high' && res[1] && top.score - res[1].score < 0.04 && !sameAnswer(top.id, res[1].id)) b = 'mid';
+      // "Hi, I own suite 304": a greeting with a statement and no clear question.
+      if (b !== 'high' && !shown.size && ld.greeted && parts.length === 1 && !/[?？]/.test(text)) { addHTML('ar-a', `<p>${esc(T[L].st.greet)}</p>`); renderTopics(L, false); continue; }
       if (b === 'low') {
         if (shown.size) continue;
         // A weak match is still offered as "did you mean" buttons instead of a dead end.
@@ -640,7 +651,7 @@ if (navAsk) {
 }
 applyLang();
 try {
-  const res = await fetch('/data/ask-redmyre.json?v=20261211j');
+  const res = await fetch('/data/ask-redmyre.json?v=20261211k');
   kb = await res.json();
   kb.intents = kb.intents.filter(i => i.mode !== 'skip');
   index = E.buildIndex(kb);
