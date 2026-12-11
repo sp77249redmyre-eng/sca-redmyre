@@ -74,6 +74,8 @@ const T = {
     annEmpty: 'There are no current notices.',
     reqNone: 'You have not submitted any requests yet.',
     reqList: n => `You have ${n} request${n === 1 ? '' : 's'}. The latest:`,
+    reqKindList: k => `Your ${k} requests:`,
+    reqKindNone: k => `I could not find any ${k} request in your latest requests. Please check all your requests on the My Requests page.`,
     status: { open: 'Open', inprog: 'In Progress', resolved: 'Resolved' },
     sensitive: 'For your safety, I did not read that message. Please do not type passwords, card numbers or other private details here.',
     more: n => `I answered the first 3 questions. Please ask the other ${n} separately.`,
@@ -128,6 +130,8 @@ const T = {
     annEmpty: '현재 게시된 공지가 없습니다.',
     reqNone: '아직 제출한 요청이 없습니다.',
     reqList: n => `요청이 ${n}건 있습니다. 최근 요청:`,
+    reqKindList: k => `${k} 관련 요청:`,
+    reqKindNone: k => `최근 요청 중에 ${k} 관련 요청을 찾지 못했습니다. 내 요청 페이지에서 전체 요청을 확인해 주세요.`,
     status: { open: 'Open', inprog: 'In Progress', resolved: 'Resolved' },
     sensitive: '안전을 위해 이 메시지는 읽지 않았습니다. 비밀번호, 카드번호 같은 개인정보는 여기에 입력하지 마세요.',
     more: n => `앞의 3개 질문에만 답했습니다. 나머지 ${n}개는 따로 질문해 주세요.`,
@@ -442,6 +446,13 @@ async function addRelatedNotices(box, it, part, L) {
   } catch (e) { /* notices are optional here */ }
 }
 
+const REQ_KINDS = [
+  { en: 'A/C', ko: '에어컨', q: /\b(a\/?c|ac|aircon|air ?con\w*|hvac|heating|cooling|temperature)\b|에어컨|냉난방|온도/i, r: /hvac|a\/?c\b|\bac\b|air ?con|aircon|temperature|heating|cooling|에어컨|냉난방|온도/i },
+  { en: 'lift', ko: '리프트', q: /\b(lifts?|elevators?)\b|리프트|엘리베이터|승강기/i, r: /lift|elevator|리프트|엘리베이터|승강기/i },
+  { en: 'leak or plumbing', ko: '누수·배관', q: /\b(leak\w*|plumb\w*|pipes?|water)\b|누수|배관|물이/i, r: /leak|plumb|pipe|water|누수|배관/i },
+  { en: 'access card', ko: '출입카드', q: /\b(fob|access card|swipe card|card|access)\b|출입카드|카드|리모컨/i, r: /access|security|fob|card|출입|카드|리모컨/i },
+];
+
 async function renderLive(it, part, L) {
   const t = T[L];
   const wait = addHTML('ar-typing', esc(t.loading));
@@ -451,8 +462,16 @@ async function renderLive(it, part, L) {
       wait.remove();
       const links = [{ page: 'complaints', en: 'Open My Requests', ko: '내 요청 보기' }];
       if (!rows.length) { addHTML('ar-a', `<p>${esc(t.reqNone)}</p>` + linkButtons(links, L)); return; }
-      const list = rows.map(r => `<li><span class="ar-date">${esc(fmtDate(r.created_at))}</span> · ${esc(r.title || '-')} · <b>${esc(t.status[r.status] || r.status || '')}</b></li>`).join('');
-      addHTML('ar-a', `<p>${esc(t.reqList(count))}</p><ul>${list}</ul>` + linkButtons(links, L) + srcLine('Resident Requests', L, true));
+      // Asked about one kind of request (A/C, lift, leak, access): show only those, never another kind.
+      const kind = REQ_KINDS.find(k => k.q.test(part));
+      let shownRows = rows, head = t.reqList(count);
+      if (kind) {
+        shownRows = rows.filter(r => kind.r.test(`${r.category || ''} ${r.title || ''}`));
+        if (!shownRows.length) { addHTML('ar-a', `<p>${esc(t.reqKindNone(kind[L]))}</p>` + linkButtons(links, L) + srcLine('Resident Requests', L, true)); return; }
+        head = t.reqKindList(kind[L]);
+      }
+      const list = shownRows.map(r => `<li><span class="ar-date">${esc(fmtDate(r.created_at))}</span> · ${esc(r.title || '-')} · <b>${esc(t.status[r.status] || r.status || '')}</b></li>`).join('');
+      addHTML('ar-a', `<p>${esc(head)}</p><ul>${list}</ul>` + linkButtons(links, L) + srcLine('Resident Requests', L, true));
       return;
     }
     if (!permFailed && !allowedPages.has('announcements')) { wait.remove(); addHTML('ar-a', `<p>${esc(t.pageNo('Announcements'))}</p>`); return; }

@@ -245,8 +245,9 @@ export function relevantSuggestions(index, text, results) {
   return (results || []).filter(r => {
     const it = index.byId.get(r.id);
     if (!it) return false;
-    const ex = new Set(); (it.examples || []).forEach(x => tokens(x).forEach(k => ex.add(k)));
-    return q.some(k => ex.has(k));
+    // One shared word is not enough for a longer question: one example must share two topic words.
+    const need = q.length >= 3 ? 2 : 1;
+    return (it.examples || []).some(x => { const t = tokens(x); return q.filter(k => t.has(k)).length >= need; });
   });
 }
 
