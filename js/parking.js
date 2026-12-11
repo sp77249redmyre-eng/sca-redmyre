@@ -280,6 +280,7 @@ document.getElementById('submitReportBtn').addEventListener('click', async () =>
         // 모든 매칭 유닛 한 번에 전달 - Edge Function이 이메일 중복 제거 후 1통만 발송
         supabase.functions.invoke('email-parking-notice', {
           body: {
+            report_id: prInserted?.id,
             units: matchedUnits,
             plate: plate,
             violation: selectedVio || 'Parking violation',
