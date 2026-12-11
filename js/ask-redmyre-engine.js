@@ -241,7 +241,8 @@ export function resolveTurn(index, part, history) {
   // but the button goes to the A/C Temperature page, where that request is.
   const acRequest = ['HVC-01', 'HVC-02', 'HVC-03', 'HVC-06', 'HVC-15'];
   const t2 = r.res && r.res[0];
-  if (t2 && t2.id === 'REQ-08' && lastIt && acRequest.includes(lastIt.id) && (fu.pron || fu.marker || fu.short))
+  if (t2 && t2.id === 'REQ-08' && lastIt && acRequest.includes(lastIt.id) && fu.pron &&
+      !/\b(management|manager|bm|reply|replies|respond\w*|answer)\b|관리팀|답변/i.test(part))
     r.links = [{ page: 'hvac', en: 'Open A/C Temperature', ko: 'A/C 온도 페이지로 이동' }];
   return r;
 }
@@ -453,8 +454,16 @@ export function hasDate(text) {
     /\d{1,2}\s*월\s*\d{1,2}\s*일|[월화수목금토일]요일|오늘|내일|이번 ?주|다음 ?주/.test(s);
 }
 
-/* A finish date, not just a start date: a date plus "until / completed by / back in service"... */
+/* A finish date, not just a visit or start date: a completion / restore word right next to a date.
+   "Expected to be completed by 15 December" yes; "expected to attend on Monday" no. */
 export function hasFinishDate(text) {
-  const s = String(text || '');
-  return hasDate(s) && /\b(finish\w*|complet\w*|until|till|by|restor\w*|back (on|in service|to normal)|resum\w*|expected|end\w*)\b|완료|까지|재개|정상화/i.test(s);
+  const s = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const FIN = /\b(complet\w*|finish\w*|restor\w*|back (on|in service|to normal|in operation)|return\w* to (service|normal)|resum\w*|reopen\w*|out of (service|order) until|(closed|off|shut ?down|unavailable) until)\b|완료|정상화|재개|복구/gi;
+  let m;
+  while ((m = FIN.exec(s))) {
+    const after = s.slice(m.index, m.index + m[0].length + 45);
+    const before = s.slice(Math.max(0, m.index - 30), m.index + m[0].length);
+    if (hasDate(after) || (/완료|정상화|재개|복구/.test(m[0]) && hasDate(before))) return true;
+  }
+  return false;
 }
