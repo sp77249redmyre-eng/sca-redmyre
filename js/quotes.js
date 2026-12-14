@@ -422,6 +422,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     projectMap[key].push(q);
   });
 
+  // In Current Voting, list contractor quotations from lowest to highest amount.
+  if (containerId === 'currentVotingList') {
+    Object.values(projectMap).forEach(group => {
+      group.sort((a, b) => Number(a.amount || 0) - Number(b.amount || 0));
+    });
+  }
+
   container.innerHTML = '';
   const useProjectAccordion = containerId === 'currentVotingList';
   let projectIndex = 0;
