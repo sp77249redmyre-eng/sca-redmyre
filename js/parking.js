@@ -341,12 +341,37 @@ window.deleteReport = async (id) => {
   await loadReports();
 };
 
+window.reopenParkingReport = async function(id) {
+  if (role !== 'admin') { showToast('Admin access required', true); return; }
+  if (!confirm('Reopen this report and move it back to Active Incidents?')) return;
+  const { data, error } = await supabase.from('parking_reports')
+    .update({ status:'active', resolved_at:null })
+    .eq('id', id)
+    .eq('status', 'resolved')
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(error);
+    showToast('Failed to reopen report', true);
+    return;
+  }
+  if (!data) {
+    showToast('This report is no longer resolved', true);
+    await loadReports();
+    return;
+  }
+  const modal = document.getElementById('editReportModal');
+  if (modal) modal.remove();
+  showToast('Report moved back to Active Incidents ✓');
+  await loadReports();
+};
+
 window._editReportState = { id:null, urls:[], newFiles:[] };
 
 window.openEditReport = async function(id) {
   let existing = document.getElementById('editReportModal');
   if (existing) existing.remove();
-  const { data: rep } = await supabase.from('parking_reports').select('location,image_urls,image_url,plate,violation,comment,admin_reply').eq('id', id).single();
+  const { data: rep } = await supabase.from('parking_reports').select('status,location,image_urls,image_url,plate,violation,comment,admin_reply').eq('id', id).single();
   let urls = (rep && rep.image_urls && rep.image_urls.length) ? rep.image_urls.slice() : (rep && rep.image_url ? [rep.image_url] : []);
   window._editReportState = { id:id, urls:urls, newFiles:[] };
 
@@ -373,7 +398,8 @@ window.openEditReport = async function(id) {
     +'<div id="editPhotoGrid" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>'
     +'<button onclick="document.getElementById(\'editAddPhotoInput\').click()" style="width:100%;padding:10px;border:1.5px dashed #cbd5e1;border-radius:10px;background:#f8fafc;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif;margin-bottom:18px"><i class="ti ti-camera"></i> Add Photo</button>'
     +'<input type="file" id="editAddPhotoInput" accept="image/*" multiple style="display:none">'
-    +'<div style="display:flex;gap:10px;justify-content:flex-end">'
+    +'<div style="display:flex;gap:10px;align-items:center;justify-content:flex-end">'
+    +(rep && rep.status === 'resolved' ? '<button data-id="'+id+'" onclick="reopenParkingReport(this.dataset.id)" style="margin-right:auto;padding:9px 14px;border-radius:9px;border:1px solid #16a34a;background:#ecfdf5;color:#166534;font-size:13px;font-weight:600;cursor:pointer;font-family:Arial,sans-serif"><i class="ti ti-refresh"></i> Set Active</button>' : '')
     +'<button onclick="document.getElementById(\'editReportModal\').remove()" style="padding:9px 18px;border-radius:9px;border:1px solid #e2e8f0;background:#f8fafc;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif">Cancel</button>'
     +'<button id="editSaveBtn" onclick="saveEditReport()" style="padding:9px 18px;border-radius:9px;border:1px solid #16a34a;background:#16a34a;color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:\'DM Sans\',sans-serif">Save</button>'
     +'</div></div>';
