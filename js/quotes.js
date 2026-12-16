@@ -1606,8 +1606,8 @@ function renderOnHoldQuotes(quotes) {
       const reviewBtn = document.createElement('button');
       reviewBtn.type = 'button';
       reviewBtn.className = 'send-btn';
-      reviewBtn.textContent = '👁 Review & Send';
-      reviewBtn.title = 'Check everything first — Send to Committee is inside the review screen';
+      reviewBtn.textContent = '👁 Preview & Start Voting';
+      reviewBtn.title = 'Open the preview first. You can start voting with or without an email from the preview.';
       reviewBtn.onclick = (e) => {
         e.stopPropagation();
         openVotingPreview(group, projectName, category, priority, projectKey);
@@ -2042,7 +2042,7 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   previewBar.style.cssText = 'position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;width:100%;max-width:1600px;box-sizing:border-box;margin:0 auto 12px;padding:13px 16px;background:#fff8e7;border:1px solid #f2d28b;border-radius:12px;box-shadow:0 4px 18px rgba(15,27,51,.16)';
   const previewText = document.createElement('div');
   previewText.style.cssText = 'display:flex;flex-direction:column;gap:3px;min-width:220px;flex:1';
-  previewText.innerHTML = '<strong style="font-size:13px;font-weight:900;letter-spacing:.04em;color:#805500">COMMITTEE VOTING PREVIEW</strong><span style="font-size:12px;color:#765f35">This is how the committee will see the project after it is sent. Nothing has been sent yet.</span>';
+  previewText.innerHTML = '<strong style="font-size:13px;font-weight:900;letter-spacing:.04em;color:#805500">COMMITTEE VOTING PREVIEW</strong><span style="font-size:12px;color:#765f35">Review the quotes first. No email is sent from this preview unless you choose the email option.</span>';
   previewBar.appendChild(previewText);
 
   const previewActions = document.createElement('div');
@@ -2053,10 +2053,25 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
   cancelBtn.style.cssText = 'padding:10px 17px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155;font-size:13px;font-weight:800;cursor:pointer';
   cancelBtn.onclick = () => overlay.remove();
 
+  const isOnHoldPreview = group.every(q => q.status === 'onhold');
+
+  if (isOnHoldPreview) {
+    const startWithoutEmailBtn = document.createElement('button');
+    startWithoutEmailBtn.type = 'button';
+    startWithoutEmailBtn.textContent = 'Start Voting (No Email)';
+    startWithoutEmailBtn.style.cssText = 'padding:10px 17px;border:1px solid #2563eb;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:800;cursor:pointer;min-height:39px';
+    startWithoutEmailBtn.title = 'Start the voting round without sending an email notification.';
+    startWithoutEmailBtn.onclick = async () => {
+      const ok = await startOnHoldVotingWithoutEmail(group, startWithoutEmailBtn, projectKey);
+      if (ok) overlay.remove();
+    };
+    previewActions.appendChild(startWithoutEmailBtn);
+  }
+
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
   sendBtn.className = 'send-btn';
-  sendBtn.textContent = 'Send to Committee';
+  sendBtn.textContent = 'Start Voting & Email Committee';
   sendBtn.style.cssText = 'padding:10px 18px;min-height:39px';
   sendBtn.onclick = async () => {
     const ok = await sendToCommittee(group, sendBtn, projectKey);
@@ -2422,6 +2437,49 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
 // Send Draft or On Hold project → Committee voting
 // Returns true on a successful send, false otherwise (cancelled, blocked, or failed) —
 // callers (e.g. the review screen) use this to know whether to close themselves.
+async function startOnHoldVotingWithoutEmail(group, triggerBtn, projectKey) {
+  if (!requireAdmin('start voting')) return false;
+  if (!Array.isArray(group) || !group.length || !group.every(q => q.status === 'onhold')) {
+    showToast('Only On Hold projects can be restarted this way', true);
+    return false;
+  }
+
+  const projectName = group[0].project || group[0].project_title || 'this project';
+  if (!confirm('Start a new voting round for "' + projectName + '" without sending an email? Previous votes for this project will be cleared.')) return false;
+
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = 'Starting…';
+  }
+
+  try {
+    const ids = group.map(q => q.id).filter(Boolean);
+    if (!ids.length || !projectKey) throw new Error('No valid project or quote IDs');
+
+    const { error: voteError } = await supabase.from('votes').delete().eq('project_id', projectKey);
+    if (voteError) throw voteError;
+
+    const { error } = await supabase.from('quotes').update({
+      status: 'voting',
+      status_changed_at: new Date().toISOString()
+    }).in('id', ids);
+    if (error) throw error;
+
+    showToast('Voting started without sending an email');
+    await loadData();
+    renderQuotes();
+    return true;
+  } catch (e) {
+    console.error('startOnHoldVotingWithoutEmail error:', e);
+    showToast('Failed to start voting', true);
+    if (triggerBtn) {
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = 'Start Voting (No Email)';
+    }
+    return false;
+  }
+}
+
 async function sendToCommittee(group, btn, projectKey) {
   if (!requireAdmin('send projects to Committee')) return false;
   if (!Array.isArray(group) || !group.length) return false;
