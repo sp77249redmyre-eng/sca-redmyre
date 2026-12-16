@@ -2077,7 +2077,8 @@ function openVotingPreview(group, projectName, category, priority, projectKey) {
     const ok = await sendToCommittee(group, sendBtn, projectKey);
     if (ok) overlay.remove();
   };
-  previewActions.appendChild(cancelBtn);
+  if (isOnHoldPreview) previewActions.insertBefore(cancelBtn, previewActions.firstChild);
+  else previewActions.appendChild(cancelBtn);
   previewActions.appendChild(sendBtn);
   previewBar.appendChild(previewActions);
 
