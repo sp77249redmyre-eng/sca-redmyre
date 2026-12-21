@@ -3233,12 +3233,8 @@ function getEmailFailureMessage(error) {
     : 'Unknown email delivery error.';
 }
 function showToast(message, isError = false) {
-  const el = document.getElementById('toast');
-  if (!el) return;
-  el.textContent = message;
-  el.style.background = isError ? '#991b1b' : '#0f172a';
-  el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 2800);
+  const notify = window.__scaShowToast || window.showToast;
+  if (typeof notify === 'function') notify(message, isError);
 }
 
 let _viewerCurrentUrl = '';
