@@ -524,32 +524,83 @@ const CAT_EMOJI = { urgent:'🚨',maintenance:'🔧',meeting:'📅',reminder:'�
 let allAnns = [];
 let currentFilter = 'all';
 let allProfilesList = [];
-let viewedMap = {}; // { annId: Set of emails }
+let viewedMap = {}; // { annId: Set of normalized emails }
+let viewedDataLoaded = false;
 let currentViewedAnnId = null;
 let currentViewedTab = 'notread';
 
+// The IKF mailbox is a management test account, not a resident read-status target.
+const ANNOUNCEMENT_TEST_EMAILS = new Set(['ikf.jacob@gmail.com']);
+
+function normalizeAnnouncementEmail(value) {
+return String(value || '').trim().toLowerCase();
+}
+
+async function refreshViewedData() {
+const [profilesResult, logsResult] = await Promise.all([
+supabase.from('profiles')
+.select('email, full_name, role')
+.neq('role', 'admin'),
+supabase.from('audit_logs')
+.select('user_email, record_id')
+.eq('action', 'ANNOUNCEMENT_VIEWED')
+.not('record_id', 'is', null)
+]);
+
+if (profilesResult.error) throw profilesResult.error;
+if (logsResult.error) throw logsResult.error;
+
+const seenEmails = new Set();
+const profiles = (profilesResult.data || []).filter(profile => {
+const email = normalizeAnnouncementEmail(profile.email);
+if (!email || ANNOUNCEMENT_TEST_EMAILS.has(email) || seenEmails.has(email)) return false;
+seenEmails.add(email);
+return true;
+});
+
+const validProfileEmails = new Set(
+profiles.map(profile => normalizeAnnouncementEmail(profile.email))
+);
+const nextViewedMap = {};
+
+(logsResult.data || []).forEach(log => {
+const email = normalizeAnnouncementEmail(log.user_email);
+if (!log.record_id || !email || ANNOUNCEMENT_TEST_EMAILS.has(email)) return;
+if (!validProfileEmails.has(email)) return;
+
+if (!nextViewedMap[log.record_id]) nextViewedMap[log.record_id] = new Set();
+nextViewedMap[log.record_id].add(email);
+});
+
+allProfilesList = profiles;
+viewedMap = nextViewedMap;
+viewedDataLoaded = true;
+}
+
 async function loadAnnouncements() {
-const { data } = await supabase.from('announcements').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false});
+const { data, error } = await supabase.from('announcements').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false});
+if (error) throw error;
 allAnns = data || [];
 
 if (role === 'admin') {
-const { data: profiles } = await supabase.from('profiles').select('email, full_name, role').neq('role', 'admin');
-allProfilesList = profiles || [];
-
-const { data: logs } = await supabase.from('audit_logs').select('user_email, record_id').eq('action', 'ANNOUNCEMENT_VIEWED').not('record_id', 'is', null);
-viewedMap = {};
-(logs || []).forEach(l => {
-if (!l.record_id) return;
-if (!viewedMap[l.record_id]) viewedMap[l.record_id] = new Set();
-viewedMap[l.record_id].add(l.user_email);
-});
+try {
+await refreshViewedData();
+} catch (refreshError) {
+viewedDataLoaded = false;
+console.error('Failed to load announcement read status:', refreshError);
+showToast('Could not load announcement read status. Please refresh the page.', true);
+}
 }
 
 renderAnns();
 
 // Record the announcements currently visible to the occupant.
-// Admin users are excluded because their activity must not affect read counts.
-if (role !== 'admin' && allAnns.length) {
+// Admin users and the IKF test account are excluded from read counts.
+if (
+role !== 'admin' &&
+!ANNOUNCEMENT_TEST_EMAILS.has(normalizeAnnouncementEmail(user?.email)) &&
+allAnns.length
+) {
 // Only record announcements that are actually published to occupants.
 // A scheduled announcement must not count as read until it has been sent.
 const visibleAnnouncements = allAnns.filter(a => {
@@ -736,7 +787,7 @@ return `<div class="ann-side-card">
 <div class="ann-admin-title">⚙️ Management</div>
 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px">
 <span style="font-size:14px;color:#475569;font-weight:800">Read status</span>
-<button class="btn-secondary" style="min-height:40px !important;font-size:14px !important;font-weight:700 !important;padding:8px 11px !important" onclick="openViewedModal('${a.id}');event.stopPropagation();">👀 ${viewedMap[a.id] ? viewedMap[a.id].size : 0}/${allProfilesList.length} Read</button>
+<button class="btn-secondary" style="min-height:40px !important;font-size:14px !important;font-weight:700 !important;padding:8px 11px !important" onclick="openViewedModal('${a.id}');event.stopPropagation();">👀 ${viewedDataLoaded ? (viewedMap[a.id]?.size || 0) : '—'}/${viewedDataLoaded ? allProfilesList.length : '—'} Read</button>
 </div>
 <div class="ann-admin-actions">
 ${sentBadge}
@@ -1316,16 +1367,28 @@ await window.confirmDeleteAnn(id);
 closeModal('annModal');
 });
 
-// Viewed status modal
-window.openViewedModal = function(annId) {
+// Viewed status modal.
+// Refresh from Supabase each time it opens so counts do not rely on a stale page-load snapshot.
+window.openViewedModal = async function(annId) {
 currentViewedAnnId = annId;
 currentViewedTab = 'notread';
 const a = allAnns.find(x => x.id === annId);
 document.getElementById('viewedAnnTitle').textContent = a ? '📢 ' + a.title : '';
 document.getElementById('viewedTabNotRead').className = 'btn-pill btn-pill-active';
 document.getElementById('viewedTabRead').className = 'btn-pill';
-renderViewedList();
+document.getElementById('viewedList').innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Refreshing read status…</div>';
+document.getElementById('viewedReminderWrap').style.display = 'none';
 document.getElementById('viewedModal').classList.add('open');
+
+try {
+await refreshViewedData();
+renderAnns();
+renderViewedList();
+} catch (error) {
+console.error('Failed to refresh announcement read status:', error);
+document.getElementById('viewedList').innerHTML = '<div style="padding:20px;text-align:center;color:#b91c1c;font-size:13px">Could not refresh read status. Please close and try again.</div>';
+showToast('Could not refresh announcement read status.', true);
+}
 };
 
 window.switchViewedTab = function(tab) {
@@ -1338,9 +1401,14 @@ renderViewedList();
 function renderViewedList() {
 const list = document.getElementById('viewedList');
 const reminderWrap = document.getElementById('viewedReminderWrap');
+if (!viewedDataLoaded) {
+list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">Read status is not available until the data can be refreshed.</div>';
+reminderWrap.style.display = 'none';
+return;
+}
 const viewed = viewedMap[currentViewedAnnId] || new Set();
-const readUsers = allProfilesList.filter(p => viewed.has(p.email));
-const notReadUsers = allProfilesList.filter(p => !viewed.has(p.email));
+const readUsers = allProfilesList.filter(p => viewed.has(normalizeAnnouncementEmail(p.email)));
+const notReadUsers = allProfilesList.filter(p => !viewed.has(normalizeAnnouncementEmail(p.email)));
 const items = currentViewedTab === 'read' ? readUsers : notReadUsers;
 
 if (!items.length) {
