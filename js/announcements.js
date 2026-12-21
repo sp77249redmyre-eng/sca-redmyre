@@ -1262,47 +1262,157 @@ finally { btn.disabled=false; btn.textContent='Save →'; }
 window.sendAnnouncementToAll = async (id) => {
 const a = allAnns.find(x => x.id === id);
 if (!a) return;
-if (!confirm(`Send this announcement to all occupants?\n\nThis will send the email and push notification.\n\n"${a.title}"`)) return;
+
+const isResend = a.push_sent === true;
+const confirmMessage = isResend
+  ? `Resend this announcement to all occupants?\\n\\nResend includes email and Push notifications.\\n\\n"${a.title}"`
+  : `Send this announcement to all occupants?\\n\\nThis will send the email and Push notification.\\n\\n"${a.title}"`;
+if (!confirm(confirmMessage)) return;
 
 try {
 const { data:{ session: pushSession } } = await supabase.auth.getSession();
-if (!pushSession) { showToast('Session expired. Please sign in again.', true); return; }
+if (!pushSession) {
+  showToast('Session expired. Please sign in again.', true);
+  return;
+}
 
-let emailOk = false;
+// Keep the same idempotency key after an uncertain response so a retry
+// cannot create duplicate messages at Resend.
+const dispatchStorageKey = 'bms-announcement-dispatch-' + id;
+let idempotencyKey = '';
 try {
-const emailRes = await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-announcement', {
-method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ title:a.title, content:a.content, created_at:a.created_at, attachments:a.attachments ?? [] })
-});
-const emailJson = await emailRes.json();
-console.log('email-announcement response:', emailRes.status, emailJson);
-emailOk = emailRes.ok;
-if (!emailOk) throw new Error('Email send failed');
+  idempotencyKey = sessionStorage.getItem(dispatchStorageKey) || '';
+  if (!idempotencyKey) {
+    const randomId = window.crypto?.randomUUID
+      ? window.crypto.randomUUID()
+      : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    idempotencyKey = 'manual-announcement-' + id + '-' + randomId;
+    sessionStorage.setItem(dispatchStorageKey, idempotencyKey);
+  }
+} catch (storageError) {
+  idempotencyKey = 'manual-announcement-' + id + '-' + Date.now().toString(36);
+}
+
+let emailJson = null;
+let emailRes = null;
+try {
+  emailRes = await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-announcement', {
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'Authorization':`Bearer ${pushSession.access_token}`
+    },
+    body: JSON.stringify({
+      announcement_id: id,
+      idempotency_key: idempotencyKey,
+      title: a.title,
+      content: a.content,
+      created_at: a.created_at,
+      attachments: a.attachments ?? []
+    })
+  });
+
+  emailJson = await emailRes.json().catch(() => null);
+  console.log('email-announcement response:', emailRes.status, emailJson);
+
+  const accepted = Number(emailJson?.acceptedRecipients || 0);
+  const total = Number(emailJson?.totalRecipients || 0);
+  const emailAccepted = emailRes.ok &&
+    emailJson?.success === true &&
+    total > 0 &&
+    accepted === total;
+
+  if (!emailAccepted) {
+    if (emailJson?.retryWithSameIdempotencyKey !== true) {
+      try { sessionStorage.removeItem(dispatchStorageKey); } catch {}
+    }
+
+    const detail = emailJson?.error || emailJson?.message || 'Resend did not confirm all email requests.';
+    const progress = total > 0
+      ? ` Resend accepted ${accepted} of ${total} recipient emails.`
+      : '';
+    showToast('Email was not fully confirmed.' + progress + ' ' + detail, true);
+    return;
+  }
 } catch(emailErr) {
-console.error('email-announcement failed:', emailErr);
-showToast('Email send failed — announcement was not marked as sent.', true);
-return;
+  console.error('email-announcement failed:', emailErr);
+  showToast('Email result is uncertain. Retry the same operation; do not start a new resend.', true);
+  return;
 }
+
+const acceptedRecipients = Number(emailJson.acceptedRecipients);
+let pushSent = 0;
+let pushFailed = 0;
+let pushError = '';
 
 try {
-const pushRes = await fetch('/api/send-push', {
-method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ title:`📢 Redmyre House — ${a.title}`, message:a.content.length>100?a.content.substring(0,100)+'…':a.content, url:'/pages/announcements.html' })
-});
-if (!pushRes.ok) console.warn('send-push failed:', pushRes.status);
-} catch(pushErr) { console.error('send-push failed:', pushErr); }
+  const pushRes = await fetch('/api/send-push', {
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'Authorization':`Bearer ${pushSession.access_token}`
+    },
+    body: JSON.stringify({
+      title:`📢 Redmyre House — ${a.title}`,
+      message:String(a.content || '').length > 100
+        ? String(a.content).substring(0,100) + '…'
+        : String(a.content || ''),
+      url:'/pages/announcements.html'
+    })
+  });
 
-if (emailOk) {
-await supabase.from('announcements').update({ push_sent:true }).eq('id', id);
+  const pushJson = await pushRes.json().catch(() => null);
+  console.log('send-push response:', pushRes.status, pushJson);
+
+  if (!pushRes.ok || pushJson?.success !== true) {
+    pushError = pushJson?.error || `Push request failed (HTTP ${pushRes.status}).`;
+  } else {
+    pushSent = Number(pushJson.sent || 0);
+    pushFailed = Number(pushJson.failed || 0);
+  }
+} catch(pushErr) {
+  console.error('send-push failed:', pushErr);
+  pushError = pushErr?.message || 'Push request failed.';
 }
 
+// Email acceptance is the publication result. Residents with Push disabled
+// are not treated as email failures.
+const { error: statusUpdateError } = await supabase
+  .from('announcements')
+  .update({ push_sent:true })
+  .eq('id', id);
+
+if (statusUpdateError) {
+  console.error('Could not update announcement sent status:', statusUpdateError);
+  showToast(
+    `Resend accepted ${acceptedRecipients} email(s), but BMS could not save the sent status. Check Resend before trying again.`,
+    true
+  );
+  return;
+}
+
+try { sessionStorage.removeItem(dispatchStorageKey); } catch {}
 await loadAnnouncements();
-showToast('Announcement sent to all occupants ✓');
+
+let resultMessage = `Resend accepted ${acceptedRecipients} email(s).`;
+let resultIsError = false;
+
+if (pushError) {
+  resultMessage += ' Push result: ' + pushError;
+  resultIsError = true;
+} else if (pushFailed > 0) {
+  resultMessage += ` Push: ${pushSent} sent, ${pushFailed} failed.`;
+  resultIsError = true;
+} else if (pushSent === 0) {
+  resultMessage += ' No active Push subscriptions were available.';
+} else {
+  resultMessage += ` Push: ${pushSent} sent successfully.`;
+}
+
+showToast(resultMessage, resultIsError);
 } catch(e) {
 console.error('sendAnnouncementToAll failed:', e);
-showToast('Failed to send announcement', true);
+showToast(e.message || 'Failed to send announcement.', true);
 }
 };
 
@@ -1320,16 +1430,47 @@ const input = document.getElementById('testEmail_' + id);
 const testEmail = (input && input.value.trim()) ? input.value.trim() : 'sp77249.redmyre@gmail.com';
 try {
 const { data:{ session: pushSession } } = await supabase.auth.getSession();
+if (!pushSession) {
+  showToast('Session expired. Please sign in again.', true);
+  return;
+}
+
+const testKey = 'announcement-test-' + (
+  window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36)
+);
+
 const emailRes = await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-announcement', {
 method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ title: a.title, content: a.content, created_at: a.created_at, attachments: a.attachments ?? [], testEmail: testEmail })
+headers:{
+  'Content-Type':'application/json',
+  'Authorization':`Bearer ${pushSession.access_token}`
+},
+body: JSON.stringify({
+  title: a.title,
+  content: a.content,
+  created_at: a.created_at,
+  attachments: a.attachments ?? [],
+  testEmail,
+  idempotency_key: testKey
+})
 });
-const emailJson = await emailRes.json();
+
+const emailJson = await emailRes.json().catch(() => null);
 console.log('test-announcement response:', emailRes.status, emailJson);
-if (emailRes.ok) showToast('Test sent to ' + testEmail + ' ✓');
-else showToast('Test failed — check console', true);
-} catch(e) { console.error('test failed:', e); showToast('Test failed', true); }
+
+if (
+  emailRes.ok &&
+  emailJson?.success === true &&
+  Number(emailJson.acceptedRecipients) === 1
+) {
+  showToast('Test email accepted by Resend for ' + testEmail + '.');
+} else {
+  showToast(emailJson?.error || 'Test email was not accepted by Resend.', true);
+}
+} catch(e) {
+console.error('test failed:', e);
+showToast(e.message || 'Test email failed.', true);
+}
 };
 
 window.resendAnnouncement = async (id) => {
