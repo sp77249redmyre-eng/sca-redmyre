@@ -25,12 +25,9 @@ function tablerIcon(emoji, extraClass) {
 }
 
 // ─── HELPERS ─────────────────────────────────────────────────
-function showToast(msg, type='ok') {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.style.background = type === 'err' ? '#991b1b' : '#0f172a';
-  t.style.display = 'block';
-  setTimeout(() => { t.style.display = 'none'; }, 3000);
+function showToast(msg, type = 'ok') {
+  const notify = window.__scaShowToast || window.showToast;
+  if (typeof notify === 'function') notify(msg, type === 'err' || type === true);
 }
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
