@@ -844,11 +844,8 @@ function formatSize(bytes) {
 }
 
 function showToast(msg, isError = false) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.style.background = isError ? '#991b1b' : '#0f172a';
-  t.style.display = 'block';
-  setTimeout(() => t.style.display = 'none', 3000);
+  const notify = window.__scaShowToast || window.showToast;
+  if (typeof notify === 'function') notify(msg, isError);
 }
 
 function openModal(id) { document.getElementById(id).classList.add('open'); }
