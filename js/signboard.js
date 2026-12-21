@@ -826,13 +826,9 @@ window.downloadAllPNG = async () => {
   showToast('All 8 PNG cards downloaded');
 };
 
-function showToast(msg, isError=false) {
-  const t = document.getElementById('toast');
-  if (!t) return;
-  t.textContent=msg;
-  t.style.background=isError?'#991b1b':'#0f172a';
-  t.style.display='block';
-  setTimeout(()=>{t.style.display='none';},3000);
+function showToast(msg, isError = false) {
+  const notify = window.__scaShowToast || window.showToast;
+  if (typeof notify === 'function') notify(msg, isError);
 }
 
 await loadEntries();
