@@ -1341,6 +1341,26 @@ try {
 }
 
 const acceptedRecipients = Number(emailJson.acceptedRecipients);
+
+// A resend resets old read records only after Resend confirms the email batch.
+// If the database delete fails, keep the old read status and report that clearly.
+if (isResend) {
+  const { error: resetReadError } = await supabase
+    .from('audit_logs')
+    .delete()
+    .eq('action', 'ANNOUNCEMENT_VIEWED')
+    .eq('record_id', id);
+
+  if (resetReadError) {
+    console.error('Could not reset announcement read history after resend:', resetReadError);
+    showToast(
+      `Email was accepted by Resend for ${acceptedRecipients} recipient(s), but the old read history could not be reset.`,
+      true
+    );
+    return;
+  }
+}
+
 let pushSent = 0;
 let pushFailed = 0;
 let pushError = '';
@@ -1395,6 +1415,7 @@ try { sessionStorage.removeItem(dispatchStorageKey); } catch {}
 await loadAnnouncements();
 
 let resultMessage = `Resend accepted ${acceptedRecipients} email(s).`;
+if (isResend) resultMessage += ' Previous read status was reset.';
 let resultIsError = false;
 
 if (pushError) {
@@ -1474,31 +1495,9 @@ showToast(e.message || 'Test email failed.', true);
 };
 
 window.resendAnnouncement = async (id) => {
-const a = allAnns.find(x => x.id === id);
-if (!a) return;
-if (!confirm(`Resend this announcement to all residents?\n\nRead status will be reset.\n\n"${a.title}"`)) return;
-try {
-await supabase.from('audit_logs').delete().eq('action', 'ANNOUNCEMENT_VIEWED').eq('record_id', id);
-const { data:{ session: pushSession } } = await supabase.auth.getSession();
-try {
-const emailRes = await fetch('https://wunsexdnqathluplkkvo.supabase.co/functions/v1/email-announcement', {
-method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ title: a.title, content: a.content, created_at: a.created_at, attachments: a.attachments ?? [] })
-});
-const emailJson = await emailRes.json();
-console.log('email-announcement response:', emailRes.status, emailJson);
-} catch(emailErr){ console.error('email-announcement failed:', emailErr); }
-try {
-await fetch('/api/send-push', {
-method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ title:`📢 Redmyre House — ${a.title}`, message:a.content.length>100?a.content.substring(0,100)+'…':a.content, url:'/pages/announcements.html' })
-});
-} catch(pushErr){}
-await loadAnnouncements();
-showToast('Announcement resent — read status reset ✓');
-} catch(e) { showToast('Failed to resend', true); }
+  // Use the same verified send flow as the visible Send/Resend button.
+  // Read history is reset only after Resend accepts the email batch.
+  return window.sendAnnouncementToAll(id);
 };
 
 document.getElementById('deleteAnnBtn').addEventListener('click', async () => {
@@ -1578,28 +1577,110 @@ reminderWrap.style.display = currentViewedTab==='notread' && notReadUsers.length
 window.sendReminder = async function() {
 const a = allAnns.find(x => x.id === currentViewedAnnId);
 if (!a) return;
-const viewed = viewedMap[currentViewedAnnId] || new Set();
-const notReadUsers = allProfilesList.filter(p => !viewed.has(p.email));
-if (!notReadUsers.length) { showToast('Everyone has read this!'); return; }
-if (!confirm(`Send reminder push to ${notReadUsers.length} user(s) who haven't read this?`)) return;
+
 const btn = document.getElementById('sendReminderBtn');
-btn.disabled = true; btn.textContent = 'Sending…';
+btn.disabled = true;
+btn.textContent = 'Refreshing…';
+
 try {
-const { data: notReadProfiles } = await supabase.from('profiles').select('id').in('email', notReadUsers.map(u=>u.email));
-const ids = (notReadProfiles||[]).map(p=>p.id);
-if (ids.length) {
-const { data:{ session: pushSession } } = await supabase.auth.getSession();
-for (const uid of ids) {
-await fetch('/api/send-push', {
-method:'POST',
-headers:{ 'Content-Type':'application/json','Authorization':`Bearer ${pushSession.access_token}` },
-body: JSON.stringify({ user_id: uid, title:'📢 Reminder: ' + a.title, message:'Please check the latest announcement', url:'/pages/announcements.html' })
-});
+  // Refresh read history immediately before selecting reminder recipients.
+  await refreshViewedData();
+  renderAnns();
+  renderViewedList();
+
+  const viewed = viewedMap[currentViewedAnnId] || new Set();
+  const notReadUsers = allProfilesList.filter(p =>
+    !viewed.has(normalizeAnnouncementEmail(p.email))
+  );
+
+  if (!notReadUsers.length) {
+    showToast('Everyone has read this announcement.');
+    return;
+  }
+
+  if (!confirm(`Send a Push reminder to ${notReadUsers.length} residents who have not read this announcement?`)) {
+    return;
+  }
+
+  btn.textContent = 'Sending…';
+
+  const { data: { session: pushSession } } = await supabase.auth.getSession();
+  if (!pushSession) throw new Error('Session expired. Please sign in again.');
+
+  const { data: targetProfiles, error: profilesError } = await supabase
+    .from('profiles')
+    .select('id, email')
+    .neq('role', 'admin')
+    .in('email', notReadUsers.map(p => p.email));
+
+  if (profilesError) throw profilesError;
+
+  const targetIds = (targetProfiles || []).map(profile => profile.id);
+  if (!targetIds.length) {
+    showToast('No eligible resident accounts were found for the reminder.', true);
+    return;
+  }
+
+  let sentCount = 0;
+  let failedCount = 0;
+  let unavailableCount = 0;
+  const requestErrors = [];
+
+  // Keep the existing one-user-per-request pattern. The API reports whether
+  // that user's active Push subscriptions actually accepted the notification.
+  for (const uid of targetIds) {
+    try {
+      const response = await fetch('/api/send-push', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${pushSession.access_token}`
+        },
+        body: JSON.stringify({
+          user_id: uid,
+          title: '📢 Reminder: ' + a.title,
+          message: 'Please check the latest announcement',
+          url: '/pages/announcements.html'
+        })
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || result?.success !== true) {
+        failedCount++;
+        requestErrors.push(result?.error || `HTTP ${response.status}`);
+        continue;
+      }
+
+      const sent = Number(result.sent || 0);
+      const failed = Number(result.failed || 0);
+      sentCount += sent;
+      failedCount += failed;
+
+      if (sent === 0 && failed === 0) unavailableCount++;
+    } catch (error) {
+      failedCount++;
+      requestErrors.push(error?.message || 'Network error');
+    }
+  }
+
+  const summary = `Reminder results: ${sentCount} Push notification(s) sent, ${failedCount} failed, ${unavailableCount} user(s) had no active Push subscription or had Push disabled.`;
+
+  if (failedCount > 0) {
+    console.error('Announcement reminder delivery errors:', requestErrors);
+    showToast(summary, true);
+  } else if (sentCount === 0) {
+    showToast(summary, true);
+  } else {
+    showToast(summary);
+  }
+} catch (error) {
+  console.error('sendReminder failed:', error);
+  showToast(error?.message || 'Failed to send reminder.', true);
+} finally {
+  btn.disabled = false;
+  btn.textContent = '🔔 Send Reminder to Unread Users';
 }
-}
-showToast(`Reminder sent to ${notReadUsers.length} user(s) ✓`);
-} catch(e) { showToast('Failed to send reminder', true); }
-finally { btn.disabled = false; btn.textContent = '🔔 Send Reminder to Unread Users'; }
 };
 
 // Push Notifications
