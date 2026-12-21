@@ -353,22 +353,420 @@ function initCommonUtils() {
     }
   };
 
-  window.showToast = (msg, isError = false, durationMs = 3000) => {
-    const t = document.getElementById('toast');
+  // Shared BMS notification centre. Success messages briefly appear and remain
+  // in session history; errors stay visible until the user dismisses them.
+  (() => {
+    const storageKey = 'redmyre_bms_notification_history_v1';
+    let history = [];
 
-    if (!t) return;
+    try {
+      const stored = sessionStorage.getItem(storageKey);
+      const parsed = stored ? JSON.parse(stored) : [];
+      history = Array.isArray(parsed)
+        ? parsed.filter(item => item && typeof item.message === 'string').slice(0, 100)
+        : [];
+    } catch (e) {
+      history = [];
+    }
 
-    t.textContent = msg;
-    t.style.background =
-      isError ? '#991b1b' : '#0f172a';
+    let root = null;
+    let toastStack = null;
+    let historyPanel = null;
+    let historyButton = null;
+    let panelOpen = false;
 
-    t.style.display = 'block';
+    const saveHistory = () => {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(history.slice(0, 100)));
+      } catch (e) {
+        console.warn('[BMS notifications] Could not save notification history:', e);
+      }
+    };
 
-    clearTimeout(t._scaHideTimer);
-    t._scaHideTimer = setTimeout(() => {
-      t.style.display = 'none';
-    }, durationMs);
-  };
+    const unreadCount = () => history.filter(item => !item.read).length;
+
+    const addStyles = () => {
+      if (document.getElementById('bmsNotificationStyles')) return;
+
+      const style = document.createElement('style');
+      style.id = 'bmsNotificationStyles';
+      style.textContent = `
+        #bmsNotificationRoot {
+          position: fixed;
+          right: 18px;
+          bottom: 18px;
+          z-index: 100000;
+          width: min(390px, calc(100vw - 32px));
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          pointer-events: none;
+          font-family: inherit;
+        }
+        #bmsNotificationStack {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          max-height: 55vh;
+          overflow-y: auto;
+          pointer-events: none;
+        }
+        .bms-notification-card {
+          display: grid;
+          grid-template-columns: 28px minmax(0, 1fr) 28px;
+          align-items: start;
+          gap: 9px;
+          padding: 13px 12px;
+          border: 1px solid #e2e8f0;
+          border-left: 4px solid #16a34a;
+          border-radius: 11px;
+          background: #fff;
+          color: #0f172a;
+          box-shadow: 0 8px 26px rgba(15,23,42,.18);
+          pointer-events: auto;
+        }
+        .bms-notification-card.is-error { border-left-color: #dc2626; }
+        .bms-notification-icon {
+          width: 25px;
+          height: 25px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          background: #dcfce7;
+          color: #166534;
+          font-size: 14px;
+          font-weight: 800;
+        }
+        .bms-notification-card.is-error .bms-notification-icon {
+          background: #fee2e2;
+          color: #991b1b;
+        }
+        .bms-notification-content { min-width: 0; }
+        .bms-notification-title {
+          margin: 0 0 4px;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: .06em;
+          color: #475569;
+        }
+        .bms-notification-message {
+          font-size: 13px;
+          line-height: 1.45;
+          overflow-wrap: anywhere;
+        }
+        .bms-notification-close {
+          width: 26px;
+          height: 26px;
+          padding: 0;
+          border: 0;
+          border-radius: 6px;
+          background: transparent;
+          color: #64748b;
+          font-size: 20px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        .bms-notification-close:hover { background: #f1f5f9; color: #0f172a; }
+        #bmsNotificationButton {
+          align-self: flex-end;
+          display: none;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 14px;
+          border: 1px solid #334155;
+          border-radius: 999px;
+          background: #0f172a;
+          color: #fff;
+          font-size: 12px;
+          font-weight: 700;
+          box-shadow: 0 5px 18px rgba(15,23,42,.22);
+          cursor: pointer;
+          pointer-events: auto;
+        }
+        #bmsNotificationBadge {
+          min-width: 19px;
+          height: 19px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0 5px;
+          border-radius: 999px;
+          background: #dc2626;
+          color: #fff;
+          font-size: 11px;
+        }
+        #bmsNotificationPanel {
+          display: none;
+          flex-direction: column;
+          max-height: 58vh;
+          overflow: hidden;
+          border: 1px solid #cbd5e1;
+          border-radius: 13px;
+          background: #fff;
+          box-shadow: 0 12px 36px rgba(15,23,42,.22);
+          pointer-events: auto;
+        }
+        .bms-notification-panel-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 12px 14px;
+          border-bottom: 1px solid #e2e8f0;
+          color: #0f172a;
+          font-size: 13px;
+          font-weight: 800;
+        }
+        .bms-notification-panel-actions { display: flex; gap: 6px; }
+        .bms-notification-panel-actions button {
+          border: 0;
+          border-radius: 6px;
+          padding: 5px 7px;
+          background: #f1f5f9;
+          color: #334155;
+          font-size: 11px;
+          cursor: pointer;
+        }
+        #bmsNotificationList { overflow-y: auto; padding: 6px 12px 10px; }
+        .bms-notification-history-item {
+          padding: 10px 2px;
+          border-bottom: 1px solid #f1f5f9;
+          color: #0f172a;
+        }
+        .bms-notification-history-item:last-child { border-bottom: 0; }
+        .bms-notification-history-meta {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 4px;
+          color: #64748b;
+          font-size: 10px;
+        }
+        .bms-notification-history-type { font-weight: 800; letter-spacing: .04em; }
+        .bms-notification-history-type.is-error { color: #b91c1c; }
+        .bms-notification-history-type.is-success { color: #15803d; }
+        .bms-notification-history-message { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+        .bms-notification-history-page { margin-top: 3px; color: #94a3b8; font-size: 10px; }
+        .bms-notification-empty { padding: 22px 12px; color: #64748b; text-align: center; font-size: 12px; }
+        @media (max-width: 600px) {
+          #bmsNotificationRoot {
+            right: 12px;
+            bottom: calc(12px + env(safe-area-inset-bottom));
+            width: calc(100vw - 24px);
+          }
+          #bmsNotificationPanel { max-height: 52vh; }
+        }
+      `;
+      document.head.appendChild(style);
+    };
+
+    const renderHistory = () => {
+      if (!historyPanel || !historyButton) return;
+
+      const count = unreadCount();
+      historyButton.style.display = history.length ? 'inline-flex' : 'none';
+      const badge = historyButton.querySelector('#bmsNotificationBadge');
+      if (badge) {
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.style.display = count ? 'inline-flex' : 'none';
+      }
+
+      const list = historyPanel.querySelector('#bmsNotificationList');
+      if (!list) return;
+      list.replaceChildren();
+
+      if (!history.length) {
+        const empty = document.createElement('div');
+        empty.className = 'bms-notification-empty';
+        empty.textContent = 'No notifications in this session.';
+        list.appendChild(empty);
+        return;
+      }
+
+      history.slice(0, 50).forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'bms-notification-history-item';
+
+        const meta = document.createElement('div');
+        meta.className = 'bms-notification-history-meta';
+
+        const type = document.createElement('span');
+        type.className = 'bms-notification-history-type ' + (item.isError ? 'is-error' : 'is-success');
+        type.textContent = item.isError ? 'ERROR' : 'SUCCESS';
+
+        const time = document.createElement('span');
+        const date = new Date(item.createdAt);
+        time.textContent = Number.isNaN(date.getTime())
+          ? ''
+          : date.toLocaleString('en-AU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+        meta.append(type, time);
+
+        const message = document.createElement('div');
+        message.className = 'bms-notification-history-message';
+        message.textContent = item.message;
+
+        row.append(meta, message);
+
+        if (item.page) {
+          const page = document.createElement('div');
+          page.className = 'bms-notification-history-page';
+          page.textContent = item.page;
+          row.appendChild(page);
+        }
+
+        list.appendChild(row);
+      });
+    };
+
+    const ensureUi = () => {
+      if (root && root.isConnected) return;
+
+      addStyles();
+
+      root = document.createElement('div');
+      root.id = 'bmsNotificationRoot';
+
+      historyPanel = document.createElement('section');
+      historyPanel.id = 'bmsNotificationPanel';
+      historyPanel.setAttribute('aria-label', 'Notification history');
+
+      const panelHead = document.createElement('div');
+      panelHead.className = 'bms-notification-panel-head';
+
+      const panelTitle = document.createElement('span');
+      panelTitle.textContent = 'Notification history';
+
+      const panelActions = document.createElement('div');
+      panelActions.className = 'bms-notification-panel-actions';
+
+      const markReadButton = document.createElement('button');
+      markReadButton.type = 'button';
+      markReadButton.textContent = 'Mark all read';
+      markReadButton.addEventListener('click', () => {
+        history.forEach(item => { item.read = true; });
+        saveHistory();
+        renderHistory();
+      });
+
+      const closePanelButton = document.createElement('button');
+      closePanelButton.type = 'button';
+      closePanelButton.textContent = 'Close';
+      closePanelButton.addEventListener('click', () => {
+        panelOpen = false;
+        historyPanel.style.display = 'none';
+      });
+
+      panelActions.append(markReadButton, closePanelButton);
+      panelHead.append(panelTitle, panelActions);
+
+      const list = document.createElement('div');
+      list.id = 'bmsNotificationList';
+      historyPanel.append(panelHead, list);
+
+      toastStack = document.createElement('div');
+      toastStack.id = 'bmsNotificationStack';
+
+      historyButton = document.createElement('button');
+      historyButton.id = 'bmsNotificationButton';
+      historyButton.type = 'button';
+      historyButton.setAttribute('aria-expanded', 'false');
+
+      const buttonLabel = document.createElement('span');
+      buttonLabel.textContent = 'Notifications';
+
+      const badge = document.createElement('span');
+      badge.id = 'bmsNotificationBadge';
+
+      historyButton.append(buttonLabel, badge);
+      historyButton.addEventListener('click', () => {
+        panelOpen = !panelOpen;
+        historyPanel.style.display = panelOpen ? 'flex' : 'none';
+        historyButton.setAttribute('aria-expanded', panelOpen ? 'true' : 'false');
+
+        if (panelOpen) {
+          history.forEach(item => { item.read = true; });
+          saveHistory();
+        }
+
+        renderHistory();
+      });
+
+      root.append(historyPanel, toastStack, historyButton);
+      document.body.appendChild(root);
+      renderHistory();
+      historyPanel.style.display = panelOpen ? 'flex' : 'none';
+    };
+
+    const notify = (message, isError = false, durationMs = 7000) => {
+      const text = String(message ?? '').trim();
+      if (!text) return;
+
+      ensureUi();
+
+      const error = isError === true || isError === 'err';
+      const item = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        message: text,
+        isError: error,
+        createdAt: new Date().toISOString(),
+        page: window.location.pathname,
+        read: false
+      };
+
+      history.unshift(item);
+      history = history.slice(0, 100);
+      saveHistory();
+      renderHistory();
+
+      const card = document.createElement('div');
+      card.className = 'bms-notification-card' + (error ? ' is-error' : '');
+      card.setAttribute('role', error ? 'alert' : 'status');
+
+      const icon = document.createElement('span');
+      icon.className = 'bms-notification-icon';
+      icon.textContent = error ? '!' : '✓';
+
+      const content = document.createElement('div');
+      content.className = 'bms-notification-content';
+
+      const title = document.createElement('div');
+      title.className = 'bms-notification-title';
+      title.textContent = error ? 'ACTION REQUIRED' : 'SUCCESS';
+
+      const body = document.createElement('div');
+      body.className = 'bms-notification-message';
+      body.textContent = text;
+
+      content.append(title, body);
+
+      const close = document.createElement('button');
+      close.className = 'bms-notification-close';
+      close.type = 'button';
+      close.setAttribute('aria-label', 'Dismiss notification');
+      close.textContent = '×';
+      close.addEventListener('click', () => {
+        item.read = true;
+        saveHistory();
+        card.remove();
+        renderHistory();
+      });
+
+      card.append(icon, content, close);
+      toastStack.prepend(card);
+
+      if (!error && Number.isFinite(Number(durationMs)) && Number(durationMs) > 0) {
+        window.setTimeout(() => card.remove(), Number(durationMs));
+      }
+
+      return item.id;
+    };
+
+    window.__scaShowToast = notify;
+    window.showToast = notify;
+    ensureUi();
+  })();
 }
 
 function initNotification(supabase) {
