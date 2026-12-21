@@ -1279,18 +1279,28 @@ if (!pushSession) {
 // Keep the same idempotency key after an uncertain response so a retry
 // cannot create duplicate messages at Resend.
 const dispatchStorageKey = 'bms-announcement-dispatch-' + id;
+const dispatchStartedAtKey = dispatchStorageKey + '-started-at';
 let idempotencyKey = '';
+let dispatchStartedAt = '';
 try {
   idempotencyKey = sessionStorage.getItem(dispatchStorageKey) || '';
+  dispatchStartedAt = sessionStorage.getItem(dispatchStartedAtKey) || '';
+
   if (!idempotencyKey) {
     const randomId = window.crypto?.randomUUID
       ? window.crypto.randomUUID()
       : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     idempotencyKey = 'manual-announcement-' + id + '-' + randomId;
+    dispatchStartedAt = new Date().toISOString();
     sessionStorage.setItem(dispatchStorageKey, idempotencyKey);
+    sessionStorage.setItem(dispatchStartedAtKey, dispatchStartedAt);
+  } else if (!dispatchStartedAt) {
+    dispatchStartedAt = new Date().toISOString();
+    sessionStorage.setItem(dispatchStartedAtKey, dispatchStartedAt);
   }
 } catch (storageError) {
   idempotencyKey = 'manual-announcement-' + id + '-' + Date.now().toString(36);
+  dispatchStartedAt = new Date().toISOString();
 }
 
 let emailJson = null;
@@ -1324,7 +1334,10 @@ try {
 
   if (!emailAccepted) {
     if (emailJson?.retryWithSameIdempotencyKey !== true) {
-      try { sessionStorage.removeItem(dispatchStorageKey); } catch {}
+      try {
+  sessionStorage.removeItem(dispatchStorageKey);
+  sessionStorage.removeItem(dispatchStartedAtKey);
+} catch {}
     }
 
     const detail = emailJson?.error || emailJson?.message || 'Resend did not confirm all email requests.';
@@ -1349,7 +1362,8 @@ if (isResend) {
     .from('audit_logs')
     .delete()
     .eq('action', 'ANNOUNCEMENT_VIEWED')
-    .eq('record_id', id);
+    .eq('record_id', id)
+    .lt('created_at', dispatchStartedAt);
 
   if (resetReadError) {
     console.error('Could not reset announcement read history after resend:', resetReadError);
@@ -1411,7 +1425,10 @@ if (statusUpdateError) {
   return;
 }
 
-try { sessionStorage.removeItem(dispatchStorageKey); } catch {}
+try {
+  sessionStorage.removeItem(dispatchStorageKey);
+  sessionStorage.removeItem(dispatchStartedAtKey);
+} catch {}
 await loadAnnouncements();
 
 let resultMessage = `Resend accepted ${acceptedRecipients} email(s).`;
