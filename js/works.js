@@ -35,12 +35,10 @@ window.dwoRteCmd   = (id, cmd)   => { document.getElementById(id).focus(); docum
 window.dwoRteColor = (id, color) => { document.getElementById(id).focus(); document.execCommand('defaultParagraphSeparator', false, 'br'); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, color); document.execCommand('styleWithCSS', false, false); };
 window.dwoRteClear = (id)        => { document.getElementById(id).focus(); document.execCommand('removeFormat', false, null); };
 
-window.showToast = (msg, isError=false) => {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.style.background = isError ? '#991b1b' : '#0f172a';
-  t.style.display = 'block';
-  setTimeout(()=>t.style.display='none', 3000);
+window.showToast = (msg, isError = false, durationMs) => {
+  if (typeof window.__scaShowToast === 'function') {
+    return window.__scaShowToast(msg, isError, durationMs);
+  }
 };
 
 window.formatAmount = (input) => {
