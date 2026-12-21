@@ -118,12 +118,10 @@ alert('삭제 실패: ' + e.message);
 }
 };
 
-window.showToast = (msg, isError=false) => {
-const t = document.getElementById('toast');
-t.textContent = msg;
-t.style.background = isError ? '#991b1b' : '#0f172a';
-t.style.display = 'block';
-setTimeout(()=>t.style.display='none', 3000);
+window.showToast = (msg, isError = false, durationMs) => {
+  if (typeof window.__scaShowToast === 'function') {
+    return window.__scaShowToast(msg, isError, durationMs);
+  }
 };
 
 window.toggleReportAccordion = function(quoteId) {
