@@ -847,16 +847,25 @@ async function loadReports() {
     vehicleLookupReady = false;
   }
 
-  const { data: allPlatesData } = await supabase.from('parking_reports').select('id,plate,created_at').order('created_at', {ascending: true});
-  const offenderMap = {};      // plate -> total count
-  const occurrenceMap = {};    // report id -> which occurrence number (1st, 2nd, 3rd...) this report was
+  // Use the offence number saved on each report. The parking_reports SELECT policy
+  // intentionally hides Resolved rows from non-admin users, so counting only the
+  // rows returned to the browser would reset repeat offences after a report is resolved.
+  const { data: allPlatesData } = await supabase.from('parking_reports')
+    .select('id,plate,created_at,offence_number')
+    .order('created_at', {ascending: true});
+  const offenderMap = {};      // plate -> highest recorded offence number
+  const occurrenceMap = {};    // report id -> persisted offence number
   const runningCount = {};
   (allPlatesData || []).forEach(r => {
     if (!r.plate) return;
     const key = r.plate.replace(/\s/g,'').toUpperCase();
     runningCount[key] = (runningCount[key] || 0) + 1;
-    occurrenceMap[r.id] = runningCount[key];
-    offenderMap[key] = runningCount[key];
+    const savedNumber = Number(r.offence_number);
+    const occurrence = Number.isInteger(savedNumber) && savedNumber > 0
+      ? savedNumber
+      : runningCount[key];
+    occurrenceMap[r.id] = occurrence;
+    offenderMap[key] = Math.max(offenderMap[key] || 0, occurrence);
   });
 
   const searchResultBox = document.getElementById('plateSearchResult');
@@ -905,7 +914,10 @@ async function loadReports() {
     const isInternal = !!vehicle;
     const isUnknownVisitor = vehicleLookupReady && !isInternal;
     const suite = vehicle?.unit || '';
-    const occurrenceN = occurrenceMap[r.id] || 1;
+    const savedOccurrence = Number(r.offence_number);
+    const occurrenceN = Number.isInteger(savedOccurrence) && savedOccurrence > 0
+      ? savedOccurrence
+      : (occurrenceMap[r.id] || 1);
     const isRepeat = occurrenceN >= 2;
     const isVisitorRepeat = isUnknownVisitor && isRepeat;
     const isVisitorEscalation = isUnknownVisitor && occurrenceN >= 3;
