@@ -869,32 +869,62 @@ function initNotification(supabase) {
     }
   };
 
-  // 2026-12-08: 토글이 localStorage(로컬 기억)만 보고 ON/OFF를 표시해서, 서버 상태
-  // (profiles.push_enabled / 실제 구독 기록 존재 여부)랑 어긋나면 화면이 실제와 다르게
-  // 보이는 문제가 있었음 — 페이지 열릴 때 서버 값으로 한 번 보정.
+  // Device-level push cleanup. A browser PushSubscription belongs to the
+  // device/browser, not to the account currently signed in. When an account is
+  // OFF, remove this browser endpoint from every account mapping as well.
+  async function disableCurrentPushDevice(user, endpoint = null) {
+    if (!user) throw new Error('No signed-in user');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Session expired');
+
+    const response = await fetch('/api/disable-push', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + session.access_token
+      },
+      body: JSON.stringify({ endpoint })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.error || 'Failed to disable push notifications');
+    }
+    return result;
+  }
+
+  async function getCurrentBrowserPushSubscription() {
+    if (!('serviceWorker' in navigator)) return null;
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    if (!registration?.pushManager) return null;
+    return await registration.pushManager.getSubscription();
+  }
+
+  // Reconcile server preference on every page. If OFF, also unsubscribe this
+  // browser endpoint and remove any stale mapping to a different account.
   (async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('push_enabled')
         .eq('id', user.id)
         .maybeSingle();
+      if (profileError) throw profileError;
 
-      const serverEnabled = !!profile?.push_enabled;
+      const serverEnabled = profile?.push_enabled === true;
+      notifEnabled = serverEnabled;
+      localStorage.setItem('notifEnabled', serverEnabled ? 'true' : 'false');
+      updateNotifUI();
 
-      if (serverEnabled !== notifEnabled) {
-        notifEnabled = serverEnabled;
-        localStorage.setItem(
-          'notifEnabled',
-          serverEnabled ? 'true' : 'false'
-        );
-        updateNotifUI();
+      if (!serverEnabled) {
+        const sub = await getCurrentBrowserPushSubscription();
+        await disableCurrentPushDevice(user, sub?.endpoint || null);
+        if (sub) await sub.unsubscribe();
       }
     } catch (e) {
-      // 서버 확인 실패 시 로컬 기억값 그대로 사용
+      console.warn('[Push] Could not reconcile device subscription:', e);
     }
   })();
 
@@ -942,14 +972,16 @@ function initNotification(supabase) {
         const reg =
           await navigator.serviceWorker.register('/sw.js');
 
-        const sub =
-          await reg.pushManager.subscribe({
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey:
               urlBase64ToUint8Array(
                 'BNyzSuyh9RRzRLNiPq1mngiuEH35QX3smFJoYQGWdOSdu_4koNy4s65I8WUpI1gxanRgJLNU0gDJfhW1PUdxQrI'
               )
           });
+        }
 
         const {
           data: { user }
@@ -962,10 +994,11 @@ function initNotification(supabase) {
 
         const { error: insErr } = await supabase
           .from('push_subscriptions')
-          .insert({
+          .upsert({
             user_id: user.id,
-            subscription: sub
-          });
+            email: user.email || null,
+            subscription: sub.toJSON ? sub.toJSON() : sub
+          }, { onConflict: 'user_id' });
         if (insErr) throw insErr;
 
         const { error: updErr } = await supabase
@@ -1011,35 +1044,21 @@ function initNotification(supabase) {
           data: { user }
         } = await supabase.auth.getUser();
 
-        if (user) {
-          const { error: delErr } = await supabase
-            .from('push_subscriptions')
-            .delete()
-            .eq('user_id', user.id);
-          if (delErr) throw delErr;
+        if (!user) throw new Error('No signed-in user');
 
-          const { error: updErr } = await supabase
-            .from('profiles')
-            .update({
-              push_enabled: false
-            })
-            .eq('id', user.id);
-          if (updErr) throw updErr;
-        } else {
-          // 로그인 세션을 못 가져온 경우 — 서버에 반영 못 했으니 실패로 처리
-          offSucceeded = false;
+        const sub = await getCurrentBrowserPushSubscription();
+        await disableCurrentPushDevice(user, sub?.endpoint || null);
+
+        if (sub) {
+          const unsubscribed = await sub.unsubscribe();
+          if (!unsubscribed) {
+            const remaining = await getCurrentBrowserPushSubscription();
+            if (remaining) throw new Error('This browser could not unsubscribe from Push');
+          }
         }
       } catch (e) {
-        // 2026-12-10: 기존엔 여기서 에러가 나도(또는 supabase가 에러 객체만 반환하고
-        // throw를 안 해도) 아래에서 무조건 notifEnabled=false로 UI만 "OFF"로 바꿔버려서,
-        // 실제로는 서버의 push_enabled가 true로 남아있는데 화면은 꺼진 것처럼 보이는
-        // 불일치가 생길 수 있었음(Jacob 지적: 꺼놨는데 알림이 계속 온다). 이제 실패하면
-        // UI도 "OFF"로 바꾸지 않고, 명확히 실패했다고 알림 — 거짓으로 꺼진 척 안 함.
         offSucceeded = false;
-        console.warn(
-          'Failed to clean push subscription:',
-          e
-        );
+        console.warn('Failed to disable this device push subscription:', e);
       }
 
       if (!offSucceeded) {
