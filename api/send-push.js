@@ -187,6 +187,42 @@ module.exports = async (req, res) => {
       });
     }
 
+    // Record the recipient account(s) for every push dispatch so future
+    // notifications can be traced to the exact BMS user(s).
+    try {
+      const recipientIds = [...new Set((subscriptions || []).map(row => row.user_id).filter(Boolean))];
+      let recipientProfiles = [];
+      if (recipientIds.length) {
+        const { data: profileRows } = await supabase
+          .from('profiles')
+          .select('id,email,role,push_enabled')
+          .in('id', recipientIds);
+        recipientProfiles = profileRows || [];
+      }
+
+      await supabase.from('audit_logs').insert({
+        action: 'push_dispatch',
+        user_email: 'system',
+        user_role: 'system',
+        details: {
+          title: title || '',
+          target_role: target_role || null,
+          target_roles: Array.isArray(target_roles) ? target_roles : null,
+          requested_user_id: user_id || null,
+          sent,
+          failed: failedCount,
+          recipients: recipientProfiles.map(profile => ({
+            user_id: profile.id,
+            email: profile.email,
+            role: profile.role,
+            push_enabled: profile.push_enabled
+          }))
+        }
+      });
+    } catch (auditError) {
+      console.warn('[send-push] Dispatch audit failed:', auditError);
+    }
+
     return res.status(200).json({ success: true, sent, failed: failedCount });
   } catch (e) {
     // 전체 처리 실패
