@@ -347,7 +347,7 @@ annContentQuill.root.addEventListener('click', event => {
   }
 });
 
-annImagePurposeSelect.addEventListener('mousedown', event => event.preventDefault());
+annImagePurposeSelect.style.cssText = 'height:26px;max-width:140px;padding:2px 6px;border:1px solid #bfdbfe;border-radius:5px;background:#fff;color:#183763;font:11px DM Sans,sans-serif;cursor:pointer;';
 annImagePurposeSelect.addEventListener('change', () => {
   if (annSelectedImageIndex === null) return;
 
