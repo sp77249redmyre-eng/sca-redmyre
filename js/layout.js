@@ -356,18 +356,26 @@ function initCommonUtils() {
   // Shared BMS notification centre. Success messages briefly appear and remain
   // in session history; errors stay visible until the user dismisses them.
   (() => {
-    const storageKey = 'redmyre_bms_notification_history_v1';
+    let storageKey = null;
+    let notificationRole = null;
     let history = [];
 
-    try {
-      const stored = sessionStorage.getItem(storageKey);
-      const parsed = stored ? JSON.parse(stored) : [];
-      history = Array.isArray(parsed)
-        ? parsed.filter(item => item && typeof item.message === 'string').slice(0, 100)
-        : [];
-    } catch (e) {
+    const loadHistory = userId => {
+      storageKey = userId
+        ? 'redmyre_bms_notification_history_v1_' + String(userId)
+        : null;
       history = [];
-    }
+
+      try {
+        const stored = storageKey ? sessionStorage.getItem(storageKey) : null;
+        const parsed = stored ? JSON.parse(stored) : [];
+        history = Array.isArray(parsed)
+          ? parsed.filter(item => item && typeof item.message === 'string').slice(0, 100)
+          : [];
+      } catch (e) {
+        history = [];
+      }
+    };
 
     let root = null;
     let toastStack = null;
@@ -376,6 +384,7 @@ function initCommonUtils() {
     let panelOpen = false;
 
     const saveHistory = () => {
+      if (!storageKey) return;
       try {
         sessionStorage.setItem(storageKey, JSON.stringify(history.slice(0, 100)));
       } catch (e) {
@@ -564,8 +573,16 @@ function initCommonUtils() {
     const renderHistory = () => {
       if (!historyPanel || !historyButton) return;
 
+      const canViewHistory = notificationRole === 'admin';
+      if (!canViewHistory) {
+        panelOpen = false;
+        historyPanel.style.display = 'none';
+        historyButton.style.display = 'none';
+        historyButton.setAttribute('aria-expanded', 'false');
+      }
+
       const count = unreadCount();
-      historyButton.style.display = history.length ? 'inline-flex' : 'none';
+      historyButton.style.display = canViewHistory && history.length ? 'inline-flex' : 'none';
       const badge = historyButton.querySelector('#bmsNotificationBadge');
       if (badge) {
         badge.textContent = count > 99 ? '99+' : String(count);
@@ -681,6 +698,7 @@ function initCommonUtils() {
 
       historyButton.append(buttonLabel, badge);
       historyButton.addEventListener('click', () => {
+        if (notificationRole !== 'admin') return;
         panelOpen = !panelOpen;
         historyPanel.style.display = panelOpen ? 'flex' : 'none';
         historyButton.setAttribute('aria-expanded', panelOpen ? 'true' : 'false');
@@ -761,6 +779,12 @@ function initCommonUtils() {
       }
 
       return item.id;
+    };
+
+    window.__scaSetNotificationIdentity = (userId, role) => {
+      notificationRole = role || null;
+      loadHistory(userId);
+      renderHistory();
     };
 
     window.__scaShowToast = notify;
@@ -1126,6 +1150,10 @@ export async function initLayout() {
 
     const role =
       profile?.role || 'observer';
+
+    if (window.__scaSetNotificationIdentity) {
+      window.__scaSetNotificationIdentity(user.id, role);
+    }
 
     let isUnitAssignedObserver = false;
     if (role === 'observer') {
