@@ -324,7 +324,12 @@ function annSelectBodyImage(image) {
   annImageSizeSlider.max = String(availableWidth);
   annImageSizeSlider.value = String(currentWidth);
   annImageSizeValue.textContent = currentWidth + ' px';
-  const savedPurpose = image.getAttribute('data-ann-image-purpose') || '';
+  // Quill stores inline image formats on the wrapping span, not always on the IMG node.
+  const imagePurposeWrapper = image.closest('[data-ann-image-purpose]');
+  const savedPurpose =
+    imagePurposeWrapper?.getAttribute('data-ann-image-purpose') ||
+    image.getAttribute('data-ann-image-purpose') ||
+    '';
   annImagePurposeSelect.value = ['notice', 'regular'].includes(savedPurpose)
     ? savedPurpose
     : '';
@@ -371,7 +376,11 @@ annImagePurposeSelect.addEventListener('change', () => {
     );
   } else if (purpose === 'regular') {
     const image = annGetImageAtIndex(annSelectedImageIndex);
-    const originalWidth = Number(image?.getAttribute('data-ann-original-width') || 0);
+    const originalWidth = Number(
+      image?.closest('[data-ann-original-width]')?.getAttribute('data-ann-original-width') ||
+      image?.getAttribute('data-ann-original-width') ||
+      0
+    );
     if (originalWidth > 0) {
       annContentQuill.formatText(
         annSelectedImageIndex,
