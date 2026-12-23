@@ -671,7 +671,7 @@ annContentQuill.root.parentElement.insertAdjacentElement('afterend', annHtmlPrev
 const annHtmlPreviewFrame = document.createElement('iframe');
 annHtmlPreviewFrame.className = 'ann-html-preview-frame';
 annHtmlPreviewFrame.title = 'Rendered announcement preview';
-annHtmlPreviewFrame.setAttribute('sandbox', '');
+annHtmlPreviewFrame.setAttribute('sandbox', 'allow-same-origin');
 annHtmlPreview.appendChild(annHtmlPreviewFrame);
 
 // Keep the HTML source in a separate panel below the rendered Content preview.
@@ -734,7 +734,16 @@ table{max-width:100%;}
 }
 
 function annRenderHtmlPreview(html) {
-  annHtmlPreviewFrame.srcdoc = annBuildHtmlPreviewDocument(html);
+  const previewDocument = annHtmlPreviewFrame.contentDocument;
+  const previewHtml = annBuildHtmlPreviewDocument(html);
+
+  if (previewDocument) {
+    previewDocument.open();
+    previewDocument.write(previewHtml);
+    previewDocument.close();
+  } else {
+    annHtmlPreviewFrame.srcdoc = previewHtml;
+  }
 }
 
 annHtmlPreviewEdit.addEventListener('click', () => {
@@ -764,8 +773,8 @@ function enterRawHtmlMode(html) {
   annToolbar.style.display = 'none';
   annHtmlSourcePanel.style.display = 'none';
   annHtmlPreviewEdit.textContent = 'Edit HTML Source';
-  annRenderHtmlPreview(annRawHtml);
   annHtmlPreview.style.display = 'block';
+  annRenderHtmlPreview(annRawHtml);
 }
 function exitRawHtmlMode() {
   annRawHtml = null;
