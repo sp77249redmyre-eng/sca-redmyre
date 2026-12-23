@@ -1055,6 +1055,7 @@ document.getElementById('annModal').classList.add('open');
 });
 
 window.openEditAnn = (a) => {
+document.getElementById('annDetailModal').classList.remove('open');
 document.getElementById('annModalTitle').textContent = 'Edit Announcement';
 document.getElementById('annEditId').value = a.id;
 document.getElementById('annTitle').value = a.title;
