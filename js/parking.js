@@ -323,7 +323,7 @@ document.getElementById('submitReportBtn').addEventListener('click', async () =>
       }
     } catch(pushErr) {}
 
-    showToast('Report submitted! All residents have been notified 🚨');
+    showToast('Report submitted. Building Management has been notified.');
     await loadReports();
   } catch(e) { showToast(e.message||'Failed to submit', true); btn.disabled=false; btn.innerHTML='<i class="ti ti-alert-triangle"></i> Report Now'; }
 });
