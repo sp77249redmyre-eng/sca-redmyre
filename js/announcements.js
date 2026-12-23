@@ -159,19 +159,37 @@ annImagePurposeOverlay.innerHTML = `
 document.body.appendChild(annImagePurposeOverlay);
 
 let annImagePurposeResolver = null;
+let annImagePurposeAction = null;
 let annPendingImagePurpose = null;
 
 function annChooseImagePurpose() {
   return new Promise(resolve => {
     annImagePurposeResolver = resolve;
+    annImagePurposeAction = 'paste';
     annImagePurposeOverlay.classList.add('open');
   });
 }
 
+function annShowImagePurposeForFile() {
+  annImagePurposeResolver = null;
+  annImagePurposeAction = 'file';
+  annImagePurposeOverlay.classList.add('open');
+}
+
 function annResolveImagePurpose(purpose) {
+  const action = annImagePurposeAction;
   const resolve = annImagePurposeResolver;
+  annImagePurposeAction = null;
   annImagePurposeResolver = null;
   annImagePurposeOverlay.classList.remove('open');
+
+  if (action === 'file') {
+    if (!purpose) return;
+    annPendingImagePurpose = purpose;
+    annImageInput.click();
+    return;
+  }
+
   if (resolve) resolve(purpose);
 }
 
@@ -403,17 +421,12 @@ async function annUploadBodyImage(file, purpose = 'regular') {
 }
 
 const annToolbarModule = annContentQuill.getModule('toolbar');
-annToolbarModule.addHandler('image', async () => {
+annToolbarModule.addHandler('image', () => {
   const selection = annContentQuill.getSelection();
   if (selection) {
     annLastRange = { index: selection.index, length: selection.length };
   }
-
-  const purpose = await annChooseImagePurpose();
-  if (!purpose) return;
-
-  annPendingImagePurpose = purpose;
-  annImageInput.click();
+  annShowImagePurposeForFile();
 });
 
 const annImageToolbarButton = annToolbar.querySelector('.ql-image');
