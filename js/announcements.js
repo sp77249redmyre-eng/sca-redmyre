@@ -9,6 +9,21 @@ const AnnSizeStyle = Quill.import('attributors/style/size');
 AnnSizeStyle.whitelist = ['12px', '14px', '16px', '20px', '24px', '30px'];
 Quill.register(AnnSizeStyle, true);
 
+// Persist image purpose and original pixel width inside the announcement HTML.
+const AnnParchment = Quill.import('parchment');
+const AnnImagePurposeFormat = new AnnParchment.Attributor.Attribute(
+  'annImagePurpose',
+  'data-ann-image-purpose',
+  { scope: AnnParchment.Scope.INLINE, whitelist: ['notice', 'regular'] }
+);
+const AnnImageOriginalWidthFormat = new AnnParchment.Attributor.Attribute(
+  'annImageOriginalWidth',
+  'data-ann-original-width',
+  { scope: AnnParchment.Scope.INLINE }
+);
+Quill.register(AnnImagePurposeFormat, true);
+Quill.register(AnnImageOriginalWidthFormat, true);
+
 const annContentQuill = new Quill('#annContentEditor', {
   theme: 'snow',
   modules: {
@@ -219,7 +234,22 @@ annImageSizeControl.className = 'ann-image-size-control';
 
 const annImageSizeLabel = document.createElement('span');
 annImageSizeLabel.className = 'ann-image-size-label';
-annImageSizeLabel.textContent = 'Image width';
+annImageSizeLabel.textContent = 'Width';
+
+const annImagePurposeSelect = document.createElement('select');
+annImagePurposeSelect.className = 'ann-image-purpose-select';
+annImagePurposeSelect.setAttribute('aria-label', 'Selected image type');
+annImagePurposeSelect.title = 'Image type';
+[
+  ['', 'Unclassified'],
+  ['notice', 'Notice Image'],
+  ['regular', 'Regular Image']
+].forEach(([value, label]) => {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  annImagePurposeSelect.appendChild(option);
+});
 
 const annImageSizeSlider = document.createElement('input');
 annImageSizeSlider.type = 'range';
@@ -241,6 +271,7 @@ annImageSizeReset.textContent = 'Reset';
 annImageSizeReset.title = 'Restore the original image size';
 
 annImageSizeControl.appendChild(annImageSizeLabel);
+annImageSizeControl.appendChild(annImagePurposeSelect);
 annImageSizeControl.appendChild(annImageSizeSlider);
 annImageSizeControl.appendChild(annImageSizeValue);
 annImageSizeControl.appendChild(annImageSizeReset);
@@ -252,6 +283,20 @@ function annGetImageAtIndex(index) {
   return blot && blot.domNode && blot.domNode.tagName === 'IMG'
     ? blot.domNode
     : null;
+}
+
+function annGetActiveNoticeWidth() {
+  const activeNoticeBody = document.querySelector('.ann-main-card .ann-body');
+  const activeNoticeWidth = activeNoticeBody?.clientWidth || 0;
+  if (activeNoticeWidth > 0) return Math.round(activeNoticeWidth);
+
+  const editorStyle = window.getComputedStyle(annContentQuill.root);
+  const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+  const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+  return Math.max(
+    80,
+    Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
+  );
 }
 
 function annSelectBodyImage(image) {
@@ -279,6 +324,10 @@ function annSelectBodyImage(image) {
   annImageSizeSlider.max = String(availableWidth);
   annImageSizeSlider.value = String(currentWidth);
   annImageSizeValue.textContent = currentWidth + ' px';
+  const savedPurpose = image.getAttribute('data-ann-image-purpose') || '';
+  annImagePurposeSelect.value = ['notice', 'regular'].includes(savedPurpose)
+    ? savedPurpose
+    : '';
   annImageSizeControl.classList.add('active');
 }
 
@@ -296,6 +345,46 @@ annContentQuill.root.addEventListener('click', event => {
   } else {
     annHideImageSizeControl();
   }
+});
+
+annImagePurposeSelect.addEventListener('mousedown', event => event.preventDefault());
+annImagePurposeSelect.addEventListener('change', () => {
+  if (annSelectedImageIndex === null) return;
+
+  const purpose = annImagePurposeSelect.value;
+  annContentQuill.formatText(
+    annSelectedImageIndex,
+    1,
+    'annImagePurpose',
+    purpose || false,
+    'user'
+  );
+
+  if (purpose === 'notice') {
+    const noticeWidth = annGetActiveNoticeWidth();
+    annContentQuill.formatText(
+      annSelectedImageIndex,
+      1,
+      'width',
+      String(noticeWidth),
+      'user'
+    );
+  } else if (purpose === 'regular') {
+    const image = annGetImageAtIndex(annSelectedImageIndex);
+    const originalWidth = Number(image?.getAttribute('data-ann-original-width') || 0);
+    if (originalWidth > 0) {
+      annContentQuill.formatText(
+        annSelectedImageIndex,
+        1,
+        'width',
+        String(originalWidth),
+        'user'
+      );
+    }
+  }
+
+  const updatedImage = annGetImageAtIndex(annSelectedImageIndex);
+  if (updatedImage) annSelectBodyImage(updatedImage);
 });
 
 annImageSizeSlider.addEventListener('input', () => {
@@ -408,27 +497,29 @@ async function annUploadBodyImage(file, purpose = 'regular') {
 
     annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
 
-    let insertedWidth = null;
-    if (purpose === 'notice') {
-      const activeNoticeBody = document.querySelector('.ann-main-card .ann-body');
-      const activeNoticeWidth = activeNoticeBody?.clientWidth || 0;
+    annContentQuill.formatText(
+      insertIndex,
+      1,
+      'annImagePurpose',
+      purpose,
+      'user'
+    );
 
-      if (activeNoticeWidth > 0) {
-        insertedWidth = Math.round(activeNoticeWidth);
-      } else {
-        const editorStyle = window.getComputedStyle(annContentQuill.root);
-        const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
-        const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
-        insertedWidth = Math.max(
-          80,
-          Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
-        );
-      }
-    } else if (originalImageWidth > 0) {
-      insertedWidth = originalImageWidth;
+    if (originalImageWidth > 0) {
+      annContentQuill.formatText(
+        insertIndex,
+        1,
+        'annImageOriginalWidth',
+        String(originalImageWidth),
+        'user'
+      );
     }
 
-    if (insertedWidth) {
+    const insertedWidth = purpose === 'notice'
+      ? annGetActiveNoticeWidth()
+      : originalImageWidth;
+
+    if (insertedWidth > 0) {
       annContentQuill.formatText(insertIndex, 1, 'width', String(insertedWidth), 'user');
     }
 
