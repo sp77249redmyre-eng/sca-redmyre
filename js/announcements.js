@@ -410,13 +410,20 @@ async function annUploadBodyImage(file, purpose = 'regular') {
 
     let insertedWidth = null;
     if (purpose === 'notice') {
-      const editorStyle = window.getComputedStyle(annContentQuill.root);
-      const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
-      const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
-      insertedWidth = Math.max(
-        80,
-        Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
-      );
+      const activeNoticeBody = document.querySelector('.ann-main-card .ann-body');
+      const activeNoticeWidth = activeNoticeBody?.clientWidth || 0;
+
+      if (activeNoticeWidth > 0) {
+        insertedWidth = Math.round(activeNoticeWidth);
+      } else {
+        const editorStyle = window.getComputedStyle(annContentQuill.root);
+        const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+        const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+        insertedWidth = Math.max(
+          80,
+          Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
+        );
+      }
     } else if (originalImageWidth > 0) {
       insertedWidth = originalImageWidth;
     }
