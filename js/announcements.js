@@ -11,12 +11,12 @@ Quill.register(AnnSizeStyle, true);
 
 // Persist image purpose and original pixel width inside the announcement HTML.
 const AnnParchment = Quill.import('parchment');
-const AnnImagePurposeFormat = new AnnParchment.Attributor.Attribute(
+const AnnImagePurposeFormat = new AnnParchment.Attributor(
   'annImagePurpose',
   'data-ann-image-purpose',
   { scope: AnnParchment.Scope.INLINE, whitelist: ['notice', 'regular'] }
 );
-const AnnImageOriginalWidthFormat = new AnnParchment.Attributor.Attribute(
+const AnnImageOriginalWidthFormat = new AnnParchment.Attributor(
   'annImageOriginalWidth',
   'data-ann-original-width',
   { scope: AnnParchment.Scope.INLINE }
