@@ -134,6 +134,65 @@ const annImageExtensions = {
   'image/gif': 'gif'
 };
 const ANN_INLINE_IMAGE_MAX_SIZE = 10 * 1024 * 1024;
+
+const annImagePurposeOverlay = document.createElement('div');
+annImagePurposeOverlay.className = 'ann-html-overlay';
+annImagePurposeOverlay.innerHTML = `
+  <div class="ann-html-overlay-card" role="dialog" aria-modal="true" aria-labelledby="annImagePurposeTitle" style="width:480px;max-width:92vw;">
+    <div class="ann-html-overlay-title" id="annImagePurposeTitle">Choose Image Type</div>
+    <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.5;">Choose how this image should be displayed in the announcement.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" data-ann-image-purpose="notice" style="flex:1;min-width:170px;padding:13px 12px;border:1px solid #93c5fd;border-radius:8px;background:#eff6ff;color:#1d4ed8;cursor:pointer;text-align:left;">
+        <strong style="display:block;font-size:13px;">Notice Image</strong>
+        <span style="display:block;margin-top:4px;font-size:11px;font-weight:500;">Fit to announcement width</span>
+      </button>
+      <button type="button" data-ann-image-purpose="regular" style="flex:1;min-width:170px;padding:13px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#334155;cursor:pointer;text-align:left;">
+        <strong style="display:block;font-size:13px;">Regular Image</strong>
+        <span style="display:block;margin-top:4px;font-size:11px;font-weight:500;">Keep original size</span>
+      </button>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+      <button type="button" data-ann-image-cancel style="padding:7px 13px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#475569;cursor:pointer;">Cancel</button>
+    </div>
+  </div>
+`;
+document.body.appendChild(annImagePurposeOverlay);
+
+let annImagePurposeResolver = null;
+let annPendingImagePurpose = null;
+
+function annChooseImagePurpose() {
+  return new Promise(resolve => {
+    annImagePurposeResolver = resolve;
+    annImagePurposeOverlay.classList.add('open');
+  });
+}
+
+function annResolveImagePurpose(purpose) {
+  const resolve = annImagePurposeResolver;
+  annImagePurposeResolver = null;
+  annImagePurposeOverlay.classList.remove('open');
+  if (resolve) resolve(purpose);
+}
+
+annImagePurposeOverlay.querySelectorAll('[data-ann-image-purpose]').forEach(button => {
+  button.addEventListener('mousedown', event => event.preventDefault());
+  button.addEventListener('click', () => {
+    annResolveImagePurpose(button.dataset.annImagePurpose);
+  });
+});
+annImagePurposeOverlay.querySelector('[data-ann-image-cancel]').addEventListener('click', () => {
+  annResolveImagePurpose(null);
+});
+annImagePurposeOverlay.addEventListener('click', event => {
+  if (event.target === annImagePurposeOverlay) annResolveImagePurpose(null);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && annImagePurposeOverlay.classList.contains('open')) {
+    annResolveImagePurpose(null);
+  }
+});
+
 let annImageUploadBusy = false;
 let annSelectedImageIndex = null;
 
@@ -259,7 +318,7 @@ annImageSizeReset.addEventListener('click', () => {
   }
 });
 
-async function annUploadBodyImage(file) {
+async function annUploadBodyImage(file, purpose = 'regular') {
   const extension = annImageExtensions[file.type];
   if (!extension) {
     showToast('Please use a JPG, PNG or GIF image.', true);
@@ -315,6 +374,18 @@ async function annUploadBodyImage(file) {
     }
 
     annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
+
+    if (purpose === 'notice') {
+      const editorStyle = window.getComputedStyle(annContentQuill.root);
+      const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
+      const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
+      const announcementWidth = Math.max(
+        80,
+        Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
+      );
+      annContentQuill.formatText(insertIndex, 1, 'width', String(announcementWidth), 'user');
+    }
+
     const insertedImage = annGetImageAtIndex(insertIndex);
     if (insertedImage) annSelectBodyImage(insertedImage);
     annContentQuill.setSelection(insertIndex + 1, 0, 'silent');
@@ -332,11 +403,16 @@ async function annUploadBodyImage(file) {
 }
 
 const annToolbarModule = annContentQuill.getModule('toolbar');
-annToolbarModule.addHandler('image', () => {
+annToolbarModule.addHandler('image', async () => {
   const selection = annContentQuill.getSelection();
   if (selection) {
     annLastRange = { index: selection.index, length: selection.length };
   }
+
+  const purpose = await annChooseImagePurpose();
+  if (!purpose) return;
+
+  annPendingImagePurpose = purpose;
   annImageInput.click();
 });
 
@@ -348,10 +424,12 @@ if (annImageToolbarButton) {
 
 annImageInput.addEventListener('change', async () => {
   const file = annImageInput.files && annImageInput.files[0];
-  if (file) await annUploadBodyImage(file);
+  const purpose = annPendingImagePurpose || 'regular';
+  annPendingImagePurpose = null;
+  if (file) await annUploadBodyImage(file, purpose);
 });
 
-annContentQuill.root.addEventListener('paste', event => {
+annContentQuill.root.addEventListener('paste', async event => {
   const items = Array.from(event.clipboardData?.items || []);
   const imageItem = items.find(item =>
     item.kind === 'file' && Object.prototype.hasOwnProperty.call(annImageExtensions, item.type)
@@ -368,7 +446,8 @@ annContentQuill.root.addEventListener('paste', event => {
   if (selection) {
     annLastRange = { index: selection.index, length: selection.length };
   }
-  annUploadBodyImage(file);
+  const purpose = await annChooseImagePurpose();
+  if (purpose) await annUploadBodyImage(file, purpose);
 }, true);
 
 
