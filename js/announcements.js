@@ -336,6 +336,20 @@ annImageSizeReset.addEventListener('click', () => {
   }
 });
 
+function annGetImageNaturalWidth(file) {
+  return new Promise(resolve => {
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    const finish = width => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(Number(width) || 0);
+    };
+    image.onload = () => finish(image.naturalWidth);
+    image.onerror = () => finish(0);
+    image.src = objectUrl;
+  });
+}
+
 async function annUploadBodyImage(file, purpose = 'regular') {
   const extension = annImageExtensions[file.type];
   if (!extension) {
@@ -352,6 +366,7 @@ async function annUploadBodyImage(file, purpose = 'regular') {
   }
 
   annImageUploadBusy = true;
+  const originalImageWidth = await annGetImageNaturalWidth(file);
   const imageButton = annToolbar.querySelector('.ql-image');
   if (imageButton) imageButton.disabled = true;
 
@@ -393,15 +408,21 @@ async function annUploadBodyImage(file, purpose = 'regular') {
 
     annContentQuill.insertEmbed(insertIndex, 'image', imageUrlData.publicUrl, 'user');
 
+    let insertedWidth = null;
     if (purpose === 'notice') {
       const editorStyle = window.getComputedStyle(annContentQuill.root);
       const paddingLeft = parseFloat(editorStyle.paddingLeft) || 0;
       const paddingRight = parseFloat(editorStyle.paddingRight) || 0;
-      const announcementWidth = Math.max(
+      insertedWidth = Math.max(
         80,
         Math.floor(annContentQuill.root.clientWidth - paddingLeft - paddingRight)
       );
-      annContentQuill.formatText(insertIndex, 1, 'width', String(announcementWidth), 'user');
+    } else if (originalImageWidth > 0) {
+      insertedWidth = originalImageWidth;
+    }
+
+    if (insertedWidth) {
+      annContentQuill.formatText(insertIndex, 1, 'width', String(insertedWidth), 'user');
     }
 
     const insertedImage = annGetImageAtIndex(insertIndex);
