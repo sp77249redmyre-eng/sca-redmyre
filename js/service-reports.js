@@ -1670,35 +1670,63 @@ function cleanNoteHtml(html) {
     const t = el.textContent.trim();
     if (t && t.length <= 28 && !/[.:;,]/.test(t) && !el.querySelector('div, p, b, strong, br') && el.nextElementSibling) el.innerHTML = '<b>' + el.innerHTML + '</b>';
   });
-  let out = doc.body.innerHTML;
-  for (let i = 0; i < 3; i++) out = out.replace(/<(div|p|span|b|strong|i|em|u)>(\s|<br>)*<\/\1>/gi, '');
-  out = out.replace(/<(b|strong)>\s+/gi, '<$1>').replace(/<br\s*\/?>\s*(?=<(p|div|ul|ol)\b)/gi, '').replace(/(<\/(p|div|ul|ol)>)\s*<br\s*\/?>/gi, '$1').replace(/(<(div|li)>)\s*(<br\s*\/?>\s*)+/gi, '$1');
-  return out.replace(/(<br\s*\/?>\s*){2,}/gi, '<br>').replace(/^(\s*<br>)+|(<br>\s*)+$/gi, '').trim();
+  // Keep repeated <br> elements and empty lines. They represent intentional spacing.
+  return doc.body.innerHTML.trim();
 }
 function setNoteEditor(val) {
   const ed = document.getElementById('upSummaryEd');
   if (!ed) return;
   const v = val || '';
   ed.innerHTML = /<[a-z][\s\S]*>/i.test(v) ? cleanNoteHtml(v) : escHtml(v).replace(/\n/g, '<br>');
+  try {
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand('defaultParagraphSeparator', false, 'br');
+  } catch (e) {}
 }
 function syncNote() {
   const ed = document.getElementById('upSummaryEd');
-  const html = cleanNoteHtml(ed.innerHTML);
-  const formatted = /<(b|strong|i|em|u|span)[\s>]/i.test(html);
-  upSummaryEl.value = formatted ? html.replace(/<div>/gi, '<br>').replace(/<\/div>/gi, '') : ed.innerText.replace(/\u00a0/g, ' ').trim();
+  let html = cleanNoteHtml(ed.innerHTML);
+  // Convert legacy block wrappers to line breaks without collapsing blank lines.
+  html = html.replace(/<(div|p)\b[^>]*>/gi, '').replace(/<\/(div|p)>/gi, '<br>');
+  upSummaryEl.value = ed.textContent.replace(/\u00a0/g, ' ').trim() ? html : '';
 }
 (function wireNoteEditor() {
   const ed = document.getElementById('upSummaryEd'), bar = document.getElementById('upRtBar');
   if (!ed || !bar) return;
+  const setLineBreakMode = () => {
+    try {
+      document.execCommand('styleWithCSS', false, false);
+      document.execCommand('defaultParagraphSeparator', false, 'br');
+    } catch (e) {}
+  };
+
+  ed.addEventListener('focus', setLineBreakMode);
+  ed.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    setLineBreakMode();
+    document.execCommand('insertLineBreak', false, null);
+    syncNote();
+  });
   ed.addEventListener('input', syncNote);
-  ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+  ed.addEventListener('paste', e => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\r\n?/g, '\n');
+    const html = text.split('\n').map(escHtml).join('<br>');
+    document.execCommand('insertHTML', false, html);
+    syncNote();
+  });
   bar.addEventListener('mousedown', e => e.preventDefault());
   bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     ed.focus();
-    try { document.execCommand('styleWithCSS', false, !!b.dataset.col); } catch (x) {}
-    if (b.dataset.col) document.execCommand('foreColor', false, b.dataset.col);
-    else document.execCommand(b.dataset.cmd, false, null);
+    try {
+      document.execCommand('styleWithCSS', false, !!b.dataset.col);
+      if (b.dataset.col) document.execCommand('foreColor', false, b.dataset.col);
+      else document.execCommand(b.dataset.cmd, false, null);
+    } finally {
+      setLineBreakMode();
+    }
     syncNote();
   });
 })();
@@ -2639,4 +2667,3 @@ function renderHero() {
 }
 
 init();
-
