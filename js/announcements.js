@@ -404,13 +404,18 @@ document.body.appendChild(htmlOverlay);
 const htmlOverlayTextarea = htmlOverlay.querySelector('.ann-html-overlay-textarea');
 const htmlOverlayCancel = htmlOverlay.querySelector('.ann-html-overlay-cancel');
 const htmlOverlayInsert = htmlOverlay.querySelector('.ann-html-overlay-insert');
+const htmlOverlayTitle = htmlOverlay.querySelector('.ann-html-overlay-title');
 
-htmlButton.addEventListener('mousedown', event => event.preventDefault());
-htmlButton.addEventListener('click', () => {
-  htmlOverlayTextarea.value = '';
+function openHtmlSourceEditor(editExisting = false) {
+  htmlOverlayTitle.textContent = editExisting ? 'Edit HTML source' : 'Paste HTML source';
+  htmlOverlayInsert.textContent = editExisting ? 'Apply changes' : 'Insert';
+  htmlOverlayTextarea.value = editExisting && annRawHtml !== null ? annRawHtml : '';
   htmlOverlay.classList.add('open');
   htmlOverlayTextarea.focus();
-});
+}
+
+htmlButton.addEventListener('mousedown', event => event.preventDefault());
+htmlButton.addEventListener('click', () => openHtmlSourceEditor(false));
 htmlOverlayCancel.addEventListener('click', () => {
   htmlOverlay.classList.remove('open');
 });
@@ -448,11 +453,23 @@ annHtmlPreviewFrame.className = 'ann-html-preview-frame';
 annHtmlPreviewFrame.setAttribute('sandbox', '');
 annHtmlPreview.appendChild(annHtmlPreviewFrame);
 
+const annHtmlPreviewActions = document.createElement('div');
+annHtmlPreviewActions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
+
+const annHtmlPreviewEdit = document.createElement('button');
+annHtmlPreviewEdit.type = 'button';
+annHtmlPreviewEdit.className = 'ann-html-preview-edit';
+annHtmlPreviewEdit.textContent = 'Edit HTML Source';
+annHtmlPreviewEdit.style.cssText = 'padding:8px 14px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;cursor:pointer;font-size:13px;font-weight:700;';
+annHtmlPreviewEdit.addEventListener('click', () => openHtmlSourceEditor(true));
+
 const annHtmlPreviewExit = document.createElement('button');
 annHtmlPreviewExit.type = 'button';
 annHtmlPreviewExit.className = 'ann-html-preview-exit';
-annHtmlPreviewExit.textContent = '일반 텍스트 편집으로 전환 (HTML 내용 삭제됨)';
-annHtmlPreview.appendChild(annHtmlPreviewExit);
+annHtmlPreviewExit.textContent = 'Switch to Rich Text (HTML content will be removed)';
+
+annHtmlPreviewActions.append(annHtmlPreviewEdit, annHtmlPreviewExit);
+annHtmlPreview.appendChild(annHtmlPreviewActions);
 
 function enterRawHtmlMode(html) {
   annRawHtml = html;
