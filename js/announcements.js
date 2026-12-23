@@ -670,8 +670,31 @@ annContentQuill.root.parentElement.insertAdjacentElement('afterend', annHtmlPrev
 
 const annHtmlPreviewFrame = document.createElement('iframe');
 annHtmlPreviewFrame.className = 'ann-html-preview-frame';
+annHtmlPreviewFrame.title = 'Rendered announcement preview';
 annHtmlPreviewFrame.setAttribute('sandbox', '');
 annHtmlPreview.appendChild(annHtmlPreviewFrame);
+
+// Keep the HTML source in a separate panel below the rendered Content preview.
+const annHtmlSourcePanel = document.createElement('div');
+annHtmlSourcePanel.className = 'ann-html-source-panel';
+annHtmlSourcePanel.style.cssText = 'display:none;margin-top:10px;padding:12px;border:1px solid #bfdbfe;border-radius:8px;background:#f8fbff;';
+
+const annHtmlSourceHeading = document.createElement('div');
+annHtmlSourceHeading.textContent = 'HTML Source';
+annHtmlSourceHeading.style.cssText = 'font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;';
+
+const annHtmlSourceTextarea = document.createElement('textarea');
+annHtmlSourceTextarea.className = 'ann-html-source-textarea';
+annHtmlSourceTextarea.setAttribute('aria-label', 'Edit announcement HTML source');
+annHtmlSourceTextarea.spellcheck = false;
+annHtmlSourceTextarea.style.cssText = 'display:block;width:100%;min-height:280px;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;font:12px/1.5 Consolas,Monaco,monospace;resize:vertical;white-space:pre;tab-size:2;';
+
+const annHtmlSourceHint = document.createElement('div');
+annHtmlSourceHint.textContent = 'Live preview: changes appear in the Content area above.';
+annHtmlSourceHint.style.cssText = 'margin-top:7px;font-size:11px;color:#64748b;';
+
+annHtmlSourcePanel.append(annHtmlSourceHeading, annHtmlSourceTextarea, annHtmlSourceHint);
+annHtmlPreview.appendChild(annHtmlSourcePanel);
 
 const annHtmlPreviewActions = document.createElement('div');
 annHtmlPreviewActions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
@@ -681,7 +704,6 @@ annHtmlPreviewEdit.type = 'button';
 annHtmlPreviewEdit.className = 'ann-html-preview-edit';
 annHtmlPreviewEdit.textContent = 'Edit HTML Source';
 annHtmlPreviewEdit.style.cssText = 'padding:8px 14px;border:1px solid #2563eb;border-radius:6px;background:#eff6ff;color:#1d4ed8;cursor:pointer;font-size:13px;font-weight:700;';
-annHtmlPreviewEdit.addEventListener('click', () => openHtmlSourceEditor(true));
 
 const annHtmlPreviewExit = document.createElement('button');
 annHtmlPreviewExit.type = 'button';
@@ -691,12 +713,58 @@ annHtmlPreviewExit.textContent = 'Switch to Rich Text (HTML content will be remo
 annHtmlPreviewActions.append(annHtmlPreviewEdit, annHtmlPreviewExit);
 annHtmlPreview.appendChild(annHtmlPreviewActions);
 
+function annBuildHtmlPreviewDocument(html) {
+  const source = String(html ?? '');
+  if (/<html[\s>]/i.test(source)) return source;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+html,body{margin:0;padding:0;width:100%;min-height:100%;background:#fff;}
+body{box-sizing:border-box;padding:12px;font-family:Arial,Helvetica,sans-serif;color:#1f2937;overflow-wrap:anywhere;}
+img{max-width:100%;height:auto;}
+table{max-width:100%;}
+</style>
+</head>
+<body>${source}</body>
+</html>`;
+}
+
+function annRenderHtmlPreview(html) {
+  annHtmlPreviewFrame.srcdoc = annBuildHtmlPreviewDocument(html);
+}
+
+annHtmlPreviewEdit.addEventListener('click', () => {
+  const isOpen = annHtmlSourcePanel.style.display !== 'none';
+  if (isOpen) {
+    annHtmlSourcePanel.style.display = 'none';
+    annHtmlPreviewEdit.textContent = 'Edit HTML Source';
+    return;
+  }
+
+  annHtmlSourceTextarea.value = annRawHtml ?? '';
+  annHtmlSourcePanel.style.display = 'block';
+  annHtmlPreviewEdit.textContent = 'Hide HTML Source';
+  annHtmlSourceTextarea.focus();
+});
+
+annHtmlSourceTextarea.addEventListener('input', () => {
+  annRawHtml = annHtmlSourceTextarea.value;
+  annContentField.value = annRawHtml;
+  annRenderHtmlPreview(annRawHtml);
+});
+
 function enterRawHtmlMode(html) {
-  annRawHtml = html;
-  annContentField.value = html;
+  annRawHtml = String(html ?? '');
+  annContentField.value = annRawHtml;
   annContentQuill.root.parentElement.style.display = 'none';
   annToolbar.style.display = 'none';
-  annHtmlPreviewFrame.srcdoc = html;
+  annHtmlSourcePanel.style.display = 'none';
+  annHtmlPreviewEdit.textContent = 'Edit HTML Source';
+  annRenderHtmlPreview(annRawHtml);
   annHtmlPreview.style.display = 'block';
 }
 function exitRawHtmlMode() {
@@ -705,6 +773,8 @@ function exitRawHtmlMode() {
   annToolbar.style.display = '';
   annHtmlPreview.style.display = 'none';
   annHtmlPreviewFrame.srcdoc = '';
+  annHtmlSourcePanel.style.display = 'none';
+  annHtmlSourceTextarea.value = '';
   setAnnouncementContent('');
 }
 annHtmlPreviewExit.addEventListener('click', exitRawHtmlMode);
