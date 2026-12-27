@@ -4,25 +4,60 @@ const ctx = await initLayout();
 if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role } = ctx;
 
-// Manager card (time-aware) — unchanged logic, only the surrounding CSS changed.
+// Manager card availability is always calculated in Sydney local time.
+function getSydneyDateTime(date) {
+  const parts = new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'Australia/Sydney',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+
+  const values = Object.fromEntries(
+    parts.filter(p => p.type !== 'literal').map(p => [p.type, p.value])
+  );
+  const weekdayNumbers = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 };
+
+  return {
+    year: values.year,
+    date: `${values.year}-${values.month}-${values.day}`,
+    day: weekdayNumbers[values.weekday],
+    timeNum: Number(values.hour) * 60 + Number(values.minute)
+  };
+}
+
 async function isNSWPublicHoliday(date) {
   try {
-    const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${date.getFullYear()}/AU`);
+    const sydney = getSydneyDateTime(date);
+    const res = await fetch(`https://date.nager.at/api/v3/PublicHolidays/${sydney.year}/AU`);
+    if (!res.ok) throw new Error(`Holiday API returned HTTP ${res.status}`);
+
     const holidays = await res.json();
-    const today = date.toISOString().split('T')[0];
-    return holidays.some(h=>h.date===today&&(!h.counties||h.counties.includes('AU-NSW')));
-  } catch { return false; }
+    if (!Array.isArray(holidays)) throw new Error('Holiday API returned an invalid response');
+
+    return holidays.some(h =>
+      h.date === sydney.date &&
+      (!Array.isArray(h.counties) || h.counties.includes('AU-NSW'))
+    );
+  } catch (error) {
+    // Unknown holiday status must never be treated as a confirmed working day.
+    console.warn('[emergency] NSW public holiday check failed; showing unavailable.', error);
+    return null;
+  }
 }
 
 async function renderManagerCard() {
   const now = new Date();
-  const day = now.getDay();
-  const timeNum = now.getHours()*60+now.getMinutes();
+  const sydney = getSydneyDateTime(now);
   const sched = getSchedule();
-  const isWorkDay = sched.days.includes(day);
-  const isWorkHours = timeNum>=sched.start*60 && timeNum<sched.end*60;
+  const isWorkDay = sched.days.includes(sydney.day);
+  const isWorkHours = sydney.timeNum>=sched.start*60 && sydney.timeNum<sched.end*60;
   const isHoliday = await isNSWPublicHoliday(now);
-  const available = isWorkDay && isWorkHours && !isHoliday;
+  const available = isWorkDay && isWorkHours && isHoliday === false;
 
   const card=document.getElementById('mgrCard');
   const av=document.getElementById('mgrAv');
