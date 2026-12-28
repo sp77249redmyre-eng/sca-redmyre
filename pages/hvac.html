@@ -67,6 +67,7 @@
 .limits-bar label{font-size:16px;color:#1e293b;font-weight:700}
 .limits-input{width:84px;height:48px;padding:0 10px;border:2px solid var(--border);border-radius:8px;font-size:20px;font-weight:700;font-family:'DM Sans',sans-serif;text-align:center;color:#0f172a}
 .limits-save{padding:12px 22px;border-radius:8px;background:var(--blue-600);color:#fff;border:none;font-size:16px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif}
+.limits-save:disabled{opacity:.55;cursor:not-allowed}
 .my-req-row{display:flex;align-items:start;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border-light)}
 .my-req-row:last-child{border-bottom:none}
 #myList .my-req-row,#activeReqSection .my-req-row{flex-direction:column;align-items:stretch;padding:0}
@@ -798,6 +799,7 @@ body.observer-readonly #saveLimitsBtn{
   cursor:not-allowed;
   background:#f1f5f9;
 }
+body.observer-readonly #scanNowBtn{display:none !important;}
 body.observer-readonly #floorField,
 body.observer-readonly #suiteField{
   display:block !important;
@@ -1815,6 +1817,7 @@ body.observer-readonly .option-box{
           <label>°C &nbsp;&nbsp; Max</label><input type="number" class="limits-input" id="tempMax" value="26" min="20" max="35">
           <label>°C</label>
           <button class="limits-save" id="saveLimitsBtn">Save</button>
+          <button class="limits-save" id="scanNowBtn" type="button">지금 새로 읽기</button>
           <span style="font-size:13px;color:#475569;margin-left:4px;font-weight:500">Applied to all adjustments</span>
         </div>
         <div class="limits-bar" style="margin-top:-6px">
@@ -3536,6 +3539,76 @@ document.getElementById('saveLimitsBtn').addEventListener('click', async () => {
     showToast(`Limits saved: ${min}°C – ${max}°C ✓`);
   } catch(e) { showToast('Failed to save limits', true); }
 });
+
+// Manual daemon scan request. Only Admin can use this control.
+// The cooldown is stored locally so a page refresh does not re-enable it early.
+const SCAN_NOW_COOLDOWN_KEY = 'redmyre_hvac_scan_now_cooldown_until';
+const SCAN_NOW_COOLDOWN_MS = 3 * 60 * 1000;
+const scanNowBtn = document.getElementById('scanNowBtn');
+
+if (role === 'admin' && scanNowBtn) {
+  let scanNowCooldownTimer = null;
+
+  const applyScanNowCooldown = (until) => {
+    const remaining = until - Date.now();
+    if (remaining <= 0) {
+      scanNowBtn.disabled = false;
+      if (scanNowCooldownTimer) clearTimeout(scanNowCooldownTimer);
+      scanNowCooldownTimer = null;
+      try { localStorage.removeItem(SCAN_NOW_COOLDOWN_KEY); } catch (e) {}
+      return;
+    }
+
+    scanNowBtn.disabled = true;
+    if (scanNowCooldownTimer) clearTimeout(scanNowCooldownTimer);
+    scanNowCooldownTimer = setTimeout(() => {
+      scanNowBtn.disabled = false;
+      scanNowCooldownTimer = null;
+      try { localStorage.removeItem(SCAN_NOW_COOLDOWN_KEY); } catch (e) {}
+    }, remaining);
+  };
+
+  let savedScanCooldownUntil = 0;
+  try {
+    savedScanCooldownUntil = Number(localStorage.getItem(SCAN_NOW_COOLDOWN_KEY)) || 0;
+  } catch (e) {}
+
+  if (savedScanCooldownUntil > Date.now()) {
+    applyScanNowCooldown(savedScanCooldownUntil);
+  } else if (savedScanCooldownUntil) {
+    try { localStorage.removeItem(SCAN_NOW_COOLDOWN_KEY); } catch (e) {}
+  }
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SCAN_NOW_COOLDOWN_KEY) return;
+    const until = Number(event.newValue) || 0;
+    applyScanNowCooldown(until);
+  });
+
+  scanNowBtn.addEventListener('click', async () => {
+    if (scanNowBtn.disabled) return;
+    scanNowBtn.disabled = true;
+
+    try {
+      const { error } = await supabase.from('settings').upsert(
+        { key: 'scan_now', value: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+      if (error) throw error;
+
+      const cooldownUntil = Date.now() + SCAN_NOW_COOLDOWN_MS;
+      try {
+        localStorage.setItem(SCAN_NOW_COOLDOWN_KEY, String(cooldownUntil));
+      } catch (storageError) {}
+      applyScanNowCooldown(cooldownUntil);
+      showToast('전층 읽기를 요청했습니다. 약 3~4분 뒤 새로고침하세요.');
+    } catch (error) {
+      scanNowBtn.disabled = false;
+      showToast('전층 읽기 요청을 저장하지 못했습니다. 다시 시도하세요.', true);
+      console.error('Failed to request HVAC scan:', error);
+    }
+  });
+}
 
 window.approveReq = async (id, type, level, tenancy) => {
   let reqTarget = null;
