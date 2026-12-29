@@ -1875,6 +1875,73 @@ body.observer-readonly .option-box{
 }
 </style>
 
+
+<style id="hvac-icontrol-access-card">
+/* Admin-only iControl shortcut — matched to the A/C Request glass-panel UI. */
+.hvac-icontrol-card{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  width:100%;
+  min-width:0;
+  margin:0 0 16px;
+  padding:14px 16px 15px;
+  border:1px solid rgba(255,255,255,.96);
+  border-radius:16px;
+  background:rgba(255,255,255,.54);
+  box-shadow:0 7px 20px rgba(43,104,160,.10),inset 0 1px 0 rgba(255,255,255,.98);
+  backdrop-filter:blur(20px) saturate(155%);
+  -webkit-backdrop-filter:blur(20px) saturate(155%);
+  box-sizing:border-box;
+}
+.hvac-icontrol-head{display:flex;align-items:center;gap:12px;min-width:0}
+.hvac-icontrol-icon{
+  display:flex;align-items:center;justify-content:center;
+  flex:0 0 48px;width:48px;height:48px;
+  border:1px solid rgba(174,207,244,.78);border-radius:12px;
+  background:rgba(255,255,255,.62);
+  color:#0875ee;font-size:32px;line-height:1;
+  box-shadow:0 3px 10px rgba(43,104,160,.08),inset 0 1px 0 #fff;
+}
+.hvac-icontrol-heading{min-width:0}
+.hvac-icontrol-title{color:#102653;font-size:19px;font-weight:900;line-height:1.2;letter-spacing:-.02em}
+.hvac-icontrol-host{margin-top:3px;color:#3b5579;font-size:14px;font-weight:700;line-height:1.25}
+.hvac-icontrol-actions{display:grid;grid-template-columns:1fr 1fr 1.28fr;gap:9px;width:100%;min-width:0}
+.hvac-icontrol-btn{
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  min-width:0;min-height:46px;padding:9px 12px;
+  border:1px solid rgba(139,177,225,.78);border-radius:11px;
+  background:rgba(255,255,255,.64);color:#163763;
+  box-shadow:0 2px 7px rgba(43,104,160,.06),inset 0 1px 0 rgba(255,255,255,.98);
+  font:800 14px 'DM Sans',sans-serif;white-space:nowrap;cursor:pointer;
+  transition:background .15s,border-color .15s,transform .12s;
+}
+.hvac-icontrol-btn:hover{background:rgba(255,255,255,.88);border-color:#6aa7ed}
+.hvac-icontrol-btn:active{transform:translateY(1px)}
+.hvac-icontrol-btn:disabled{opacity:.65;cursor:wait}
+.hvac-icontrol-open{
+  border-color:#1674ef;
+  background:linear-gradient(135deg,#168cf4,#075de8);
+  color:#fff;
+  box-shadow:0 5px 13px rgba(13,105,226,.20),inset 0 1px 0 rgba(255,255,255,.25);
+  font-size:15px;
+}
+.hvac-icontrol-open:hover{background:linear-gradient(135deg,#087cf0,#064fca);border-color:#075de8}
+@media(max-width:600px){
+  .hvac-icontrol-card{padding:12px;gap:10px;margin-bottom:13px}
+  .hvac-icontrol-icon{flex-basis:42px;width:42px;height:42px;font-size:28px}
+  .hvac-icontrol-title{font-size:17px}
+  .hvac-icontrol-host{font-size:12px}
+  .hvac-icontrol-actions{gap:6px;grid-template-columns:1fr 1fr 1.22fr}
+  .hvac-icontrol-btn{min-height:44px;padding:8px 5px;font-size:12px}
+  .hvac-icontrol-open{font-size:12px}
+}
+@media(prefers-reduced-transparency:reduce){
+  .hvac-icontrol-card{background:rgba(255,255,255,.96);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .hvac-icontrol-btn{background:#fff}
+}
+</style>
+
 </head>
 <body>
 <div id="sidebarPlaceholder"></div>
@@ -2043,6 +2110,21 @@ body.observer-readonly .option-box{
     <div id="rightPanel">
       <!-- Admin panel -->
       <div id="adminPanel" style="display:none">
+      <!-- Admin-only iControl HVAC access card -->
+      <section class="hvac-icontrol-card" aria-label="iControl HVAC access">
+        <div class="hvac-icontrol-head">
+          <div class="hvac-icontrol-icon" aria-hidden="true">❄</div>
+          <div class="hvac-icontrol-heading">
+            <div class="hvac-icontrol-title">iControl HVAC</div>
+            <div class="hvac-icontrol-host">redmyre.dyndns.biz</div>
+          </div>
+        </div>
+        <div class="hvac-icontrol-actions">
+          <button type="button" class="hvac-icontrol-btn" onclick="copyHvacAcCredential(this,'id')" aria-label="Copy iControl HVAC ID">▤ &nbsp;ID</button>
+          <button type="button" class="hvac-icontrol-btn" onclick="copyHvacAcCredential(this,'pw')" aria-label="Copy iControl HVAC password">▤ &nbsp;PW</button>
+          <button type="button" class="hvac-icontrol-btn hvac-icontrol-open" onclick="window.open('http://redmyre.dyndns.biz/login','_blank','noopener,noreferrer')">OPEN AC <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
         <div class="section-hdr" style="margin-top:4px">
           <div class="section-title">Pending Requests</div>
           <span id="pendingCount" style="font-size:12px;color:var(--red-text);font-weight:600"></span>
@@ -2152,6 +2234,49 @@ if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role, name, profile } = ctx;
 const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
 const isUnitObserver = ctx.isUnitAssignedObserver === true;
+
+async function copyHvacAcCredential(button, field) {
+  if (!button || button.dataset.busy) return;
+  button.dataset.busy = '1';
+  button.disabled = true;
+  const originalLabel = field === 'id' ? '▤  ID' : '▤  PW';
+  button.textContent = 'Copying…';
+  let copied = false;
+  try {
+    const { data, error } = await supabase.functions.invoke('get-ac-credential', { body: { field } });
+    if (error || !data || typeof data.value !== 'string' || !data.value) {
+      throw error || new Error('Credential unavailable');
+    }
+    try {
+      await navigator.clipboard.writeText(data.value);
+      copied = true;
+    } catch (clipboardError) {
+      const fieldEl = document.createElement('textarea');
+      fieldEl.value = data.value;
+      fieldEl.setAttribute('readonly', '');
+      fieldEl.style.position = 'fixed';
+      fieldEl.style.opacity = '0';
+      document.body.appendChild(fieldEl);
+      fieldEl.select();
+      copied = document.execCommand('copy');
+      document.body.removeChild(fieldEl);
+    }
+    if (!copied) throw new Error('Clipboard copy failed');
+    button.textContent = '✓ Copied';
+    if (typeof window.showToast === 'function') window.showToast(field === 'id' ? 'iControl ID copied.' : 'iControl password copied.');
+  } catch (error) {
+    console.error('[HVAC iControl] Credential copy failed:', error);
+    button.textContent = '✕ Failed';
+    if (typeof window.showToast === 'function') window.showToast('Could not copy the iControl credential. Please try again.', true);
+  } finally {
+    window.setTimeout(() => {
+      button.textContent = originalLabel;
+      button.disabled = false;
+      delete button.dataset.busy;
+    }, 1500);
+  }
+}
+window.copyHvacAcCredential = copyHvacAcCredential;
 
 const HVAC_HISTORY_VISIBILITY_KEY = 'hvac_history_visibility';
 let hvacHistoryVisibility = { version: 1, archivedMonths: [], hiddenPeriods: [], hiddenRequestIds: [], removedCompletedIds: [] };
