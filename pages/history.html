@@ -351,7 +351,7 @@
       <select class="filter-select" id="filterLevel"><option value="all">All Floors</option><option>Level 1</option><option>Level 2</option><option>Level 3</option><option>Level 4</option><option>Level 5</option><option>Level 6</option></select>
       <select class="filter-select" id="filterType"><option value="all">All Types</option><option value="hot">Too Hot</option><option value="cold">Too Cold</option></select>
       <button class="btn-secondary" id="refreshBtn">↻ Refresh</button>
-      <button class="btn-danger" id="clearAllBtn">🗑 Clear All</button>
+      <button class="btn-secondary" id="clearFiltersBtn">↺ Clear Filters</button>
     </div>
     <div class="card">
       <div class="table-head">
@@ -652,11 +652,12 @@ document.getElementById('filterType').addEventListener('change', loadHistory);
 document.getElementById('refreshBtn').addEventListener('click', loadHistory);
 
 if (role === 'admin') {
-  document.getElementById('clearAllBtn').addEventListener('click', async () => {
-    if (!confirm('Clear ALL temperature history?\nThis cannot be undone.')) return;
-    await supabase.from('hvac_requests').delete().neq('id','00000000-0000-0000-0000-000000000000');
-    showToast('History cleared');
-    await loadHistory();
+  document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+    document.getElementById('filterStatus').value = 'all';
+    document.getElementById('filterLevel').value = 'all';
+    document.getElementById('filterType').value = 'all';
+    loadHistory();
+    showToast('Filters cleared. All original history records are retained.');
   });
 }
 
