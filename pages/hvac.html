@@ -2146,7 +2146,7 @@ function normaliseHvacHistoryVisibility(value) {
   if (!parsed || typeof parsed !== 'object') parsed = {};
   return {
     version: 1,
-    archivedMonths: Array.isArray(parsed.archivedMonths) ? parsed.archivedMonths.filter(v => /^\\d{4}-\\d{2}$/.test(String(v))) : [],
+    archivedMonths: Array.isArray(parsed.archivedMonths) ? parsed.archivedMonths.filter(v => /^\d{4}-\d{2}$/.test(String(v))) : [],
     hiddenPeriods: Array.isArray(parsed.hiddenPeriods) ? parsed.hiddenPeriods.filter(v => v && v.from && v.to) : [],
     hiddenRequestIds: Array.isArray(parsed.hiddenRequestIds) ? parsed.hiddenRequestIds.map(String) : []
   };
@@ -2263,7 +2263,13 @@ function refreshAdminRecentMonthOptions() {
   const options = Array.from(months).sort((a,b) => b.localeCompare(a));
   select.innerHTML = '<option value="">All Months</option>' +
     options.map(key => `<option value="${key}">${escapeAttr(hvacMonthLabel(key))}</option>`).join('');
-  if (options.includes(selected)) select.value = selected;
+  if (options.includes(selected)) {
+    select.value = selected;
+  } else {
+    const currentMonth = sydneyDateKey(new Date()).slice(0, 7);
+    if (options.includes(currentMonth)) select.value = currentMonth;
+    else if (options.length) select.value = options[0];
+  }
   refreshAdminRecentArchiveButton();
 }
 
@@ -3827,7 +3833,7 @@ async function loadAdminData() {
     .select('*')
     .in('status', ['completed', 'failed', 'rejected'])
     .order('created_at', {ascending: false})
-    .limit(250);
+    .limit(500);
   const cList = document.getElementById('completedList');
   window._adminCompleted = completed || [];
   refreshAdminRecentMonthOptions();
