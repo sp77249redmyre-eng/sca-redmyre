@@ -1817,13 +1817,18 @@ body.observer-readonly .option-box{
 
 <style id="hvac-history-management-ui">
 .hvac-admin-history-filters{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 8px;align-items:center}
-.hvac-admin-history-filters .form-select{flex:1 1 120px;min-width:110px;max-width:190px}
+.hvac-admin-history-filters .form-select{flex:1 1 130px;min-width:120px;max-width:190px}
+.hvac-admin-history-filters .hvac-history-tool-btn{min-height:36px}
+#adminRecentArchiveView{background:#f8fbff;color:#24548b}
+#adminRecentArchiveBtn{background:#fff;color:#24548b}
+#openHvacVisibilityBtn{background:#176cf2;color:#fff}
 .hvac-history-tool-btn{min-height:34px;padding:7px 11px;border:1px solid #cbdcf2;border-radius:8px;background:#fff;color:#21416f;font:700 12px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
 .hvac-history-tool-btn:hover:not(:disabled){background:#eff6ff;border-color:#8db8f4}
 .hvac-history-tool-btn:disabled{opacity:.45;cursor:not-allowed}
 .hvac-history-tool-primary{background:#176cf2;border-color:#176cf2;color:#fff}
 .hvac-history-tool-primary:hover:not(:disabled){background:#0f5bd1;color:#fff}
 .hvac-history-retention-note{margin:-1px 0 8px;padding:8px 10px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#24548b;font-size:11px;font-weight:700;line-height:1.4}
+.hvac-history-retention-note strong{color:#173e70}
 .hvac-admin-history-row{display:grid;grid-template-columns:1fr .8fr 1fr 1.2fr .7fr 1fr;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #e2eaf4}
 .hvac-admin-history-action{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .hvac-admin-visibility-btn{border:1px solid #bfdbfe;background:#eff6ff;color:#174c91;border-radius:7px;padding:6px 8px;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
@@ -2044,12 +2049,12 @@ body.observer-readonly .option-box{
         <div class="hvac-admin-history-filters">
           <select class="form-select" id="adminFilterTenancy" style="height:34px;font-size:12px"><option value="">All Tenancies</option><option>Tenancy A</option><option>Tenancy B</option><option>Tenancy C</option><option>Tenancy D</option><option>Tenancy E</option><option>Tenancy F</option><option>Tenancy G</option><option>Tenancy H</option></select>
           <select class="form-select" id="adminFilterLevel" style="height:34px;font-size:12px"><option value="">All Levels</option><option>Level 1</option><option>Level 2</option><option>Level 3</option><option>Level 4</option><option>Level 5</option><option>Level 6</option></select>
-          <select class="form-select" id="adminRecentMonthFilter" style="height:34px;font-size:12px"><option value="">All Months</option></select>
-          <select class="form-select" id="adminRecentArchiveView" style="height:34px;font-size:12px"><option value="active">Active Months</option><option value="archived">Archived Months</option><option value="all">All Months</option></select>
-          <button type="button" class="hvac-history-tool-btn" id="adminRecentArchiveBtn" disabled>Archive Month</button>
-          <button type="button" class="hvac-history-tool-btn hvac-history-tool-primary" id="openHvacVisibilityBtn">Manage Resident Visibility</button>
+          <select class="form-select" id="adminRecentMonthFilter" style="height:36px;font-size:12px"><option value="">All Months</option></select>
+          <button type="button" class="hvac-history-tool-btn" id="adminRecentArchiveView">View Archived Months</button>
+          <button type="button" class="hvac-history-tool-btn" id="adminRecentArchiveBtn" disabled>Archive Selected Month</button>
+          <button type="button" class="hvac-history-tool-btn hvac-history-tool-primary" id="openHvacVisibilityBtn">Resident History Settings</button>
         </div>
-        <div class="hvac-history-retention-note">Original request records are retained. Hiding or archiving only changes what appears in this panel or in resident My Requests.</div>
+        <div class="hvac-history-retention-note"><strong>Two separate controls:</strong> Archive Month tidies this list only. Resident History Settings hides selected history from residents. Admin Temperature History always keeps every original record.</div>
         <div class="request-history-table-wrap">
           <div class="request-history-head" id="adminCompletedHead" style="grid-template-columns:1fr .8fr 1fr 1.2fr .7fr 1fr"><span>Date &amp; Time</span><span>Unit</span><span>Request</span><span>Temperature Change</span><span>Status</span><span>Resident View</span></div>
           <div class="card" id="completedList"><div class="empty-state">No completed requests yet</div></div>
@@ -2137,6 +2142,8 @@ const isUnitObserver = ctx.isUnitAssignedObserver === true;
 const HVAC_HISTORY_VISIBILITY_KEY = 'hvac_history_visibility';
 let hvacHistoryVisibility = { version: 1, archivedMonths: [], hiddenPeriods: [], hiddenRequestIds: [] };
 let myHistoryHiddenCount = 0;
+let adminRecentArchiveMode = 'active';
+let adminRecentMonthOptionsInitialised = false;
 
 function normaliseHvacHistoryVisibility(value) {
   let parsed = value;
@@ -2262,19 +2269,27 @@ function refreshAdminRecentMonthOptions() {
   ].filter(Boolean));
   const options = Array.from(months).sort((a,b) => b.localeCompare(a));
   select.innerHTML = '<option value="">All Months</option>' +
-    options.map(key => `<option value="${key}">${escapeAttr(hvacMonthLabel(key))}</option>`).join('');
+    options.map(key => {
+      const archived = hvacHistoryVisibility.archivedMonths.includes(key);
+      return `<option value="${key}">${escapeAttr(hvacMonthLabel(key))}${archived ? ' (Archived)' : ''}</option>`;
+    }).join('');
+
   if (options.includes(selected)) {
     select.value = selected;
-  } else {
+  } else if (!adminRecentMonthOptionsInitialised) {
     const currentMonth = sydneyDateKey(new Date()).slice(0, 7);
     if (options.includes(currentMonth)) select.value = currentMonth;
     else if (options.length) select.value = options[0];
+  } else {
+    select.value = '';
   }
+  adminRecentMonthOptionsInitialised = true;
+
   if (select.value) {
-    document.getElementById('adminRecentArchiveView').value =
-      hvacHistoryVisibility.archivedMonths.includes(select.value) ? 'archived' : 'active';
+    adminRecentArchiveMode = hvacHistoryVisibility.archivedMonths.includes(select.value) ? 'archived' : 'active';
   }
   refreshAdminRecentArchiveButton();
+  refreshAdminRecentArchiveViewButton();
 }
 
 function refreshAdminRecentArchiveButton() {
@@ -2284,7 +2299,19 @@ function refreshAdminRecentArchiveButton() {
   const month = select.value;
   const isArchived = month && hvacHistoryVisibility.archivedMonths.includes(month);
   btn.disabled = !month;
-  btn.textContent = isArchived ? 'Restore Month' : 'Archive Month';
+  btn.textContent = !month
+    ? 'Select a Month to Archive'
+    : isArchived ? 'Restore Selected Month' : 'Archive Selected Month';
+}
+
+function refreshAdminRecentArchiveViewButton() {
+  const btn = document.getElementById('adminRecentArchiveView');
+  if (!btn) return;
+  const archivedCount = hvacHistoryVisibility.archivedMonths.length;
+  btn.textContent = adminRecentArchiveMode === 'archived'
+    ? '← Back to Current Months'
+    : `View Archived Months (${archivedCount})`;
+  btn.setAttribute('aria-pressed', adminRecentArchiveMode === 'archived' ? 'true' : 'false');
 }
 
 function renderHvacVisibilityLists() {
@@ -2373,12 +2400,15 @@ function setupAdminHvacHistoryControls() {
     else hvacHistoryVisibility.archivedMonths.push(month);
     try {
       await saveHvacHistoryVisibility();
-      const view = document.getElementById('adminRecentArchiveView');
-      view.value = hvacHistoryVisibility.archivedMonths.includes(month) ? 'archived' : 'active';
+      adminRecentArchiveMode = index >= 0 ? 'active' : 'archived';
+      document.getElementById('adminRecentMonthFilter').value = '';
       refreshAdminRecentMonthOptions();
-      refreshAdminRecentArchiveButton();
       if (window._renderAdminCompleted) window._renderAdminCompleted();
-      showToast(index >= 0 ? 'Month restored to Recently Completed.' : 'Month archived. Original records remain in Temperature History.');
+      refreshAdminRecentArchiveButton();
+      refreshAdminRecentArchiveViewButton();
+      showToast(index >= 0
+        ? 'Month restored. You are now viewing current months.'
+        : 'Month archived. Use View Archived Months to see it. Admin Temperature History remains unchanged.');
     } catch (error) {
       showToast('Unable to save month archive setting.', true);
       console.error(error);
@@ -3846,14 +3876,14 @@ async function loadAdminData() {
     const t = document.getElementById('adminFilterTenancy').value;
     const l = document.getElementById('adminFilterLevel').value;
     const month = document.getElementById('adminRecentMonthFilter').value;
-    const archiveView = document.getElementById('adminRecentArchiveView').value;
+    const archiveView = adminRecentArchiveMode;
     const filtered = window._adminCompleted.filter(r => {
       const key = hvacRequestMonthKey(r);
       const isArchived = hvacHistoryVisibility.archivedMonths.includes(key);
       return (!t || r.tenancy === t) &&
         (!l || r.level === l) &&
         (!month || key === month) &&
-        (archiveView === 'all' || (archiveView === 'archived' ? isArchived : !isArchived));
+        (archiveView === 'archived' ? isArchived : !isArchived);
     });
     if (!filtered.length) {
       cList.innerHTML = '<div class="empty-state">No requests in this view. Check the month/archive filter.</div>';
@@ -3902,13 +3932,22 @@ async function loadAdminData() {
   document.getElementById('adminFilterLevel').onchange = renderAdminCompleted;
   document.getElementById('adminRecentMonthFilter').onchange = () => {
     const selectedMonth = document.getElementById('adminRecentMonthFilter').value;
-    const isArchived = hvacHistoryVisibility.archivedMonths.includes(selectedMonth);
-    if (selectedMonth) document.getElementById('adminRecentArchiveView').value = isArchived ? 'archived' : 'active';
+    if (selectedMonth) {
+      adminRecentArchiveMode = hvacHistoryVisibility.archivedMonths.includes(selectedMonth) ? 'archived' : 'active';
+    }
     refreshAdminRecentArchiveButton();
+    refreshAdminRecentArchiveViewButton();
     renderAdminCompleted();
   };
-  document.getElementById('adminRecentArchiveView').onchange = renderAdminCompleted;
+  document.getElementById('adminRecentArchiveView').addEventListener('click', () => {
+    adminRecentArchiveMode = adminRecentArchiveMode === 'active' ? 'archived' : 'active';
+    document.getElementById('adminRecentMonthFilter').value = '';
+    refreshAdminRecentArchiveButton();
+    refreshAdminRecentArchiveViewButton();
+    renderAdminCompleted();
+  });
   refreshAdminRecentArchiveButton();
+  refreshAdminRecentArchiveViewButton();
 }
 
 async function loadObserverData() {
