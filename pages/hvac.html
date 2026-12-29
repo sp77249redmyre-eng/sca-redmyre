@@ -1813,7 +1813,7 @@ body.observer-readonly .option-box{
       <div id="tempLimitsBar" style="display:none">
         <div class="section-hdr"><div class="section-title">Temperature Limits</div></div>
         <div class="limits-bar">
-          <label>Min</label><input type="number" class="limits-input" id="tempMin" value="20" min="15" max="30">
+          <label>Min</label><input type="number" class="limits-input" id="tempMin" value="20" min="10" max="30">
           <label>°C &nbsp;&nbsp; Max</label><input type="number" class="limits-input" id="tempMax" value="26" min="20" max="35">
           <label>°C</label>
           <button class="limits-save" id="saveLimitsBtn">Save</button>
@@ -1907,7 +1907,7 @@ body.observer-readonly .option-box{
         <span class="dynamic-hand" id="dynamicHand" aria-hidden="true">👇</span>
         <div class="dynamic-slider-area">
           <div class="dynamic-bubble" id="dynamicBubble">—</div>
-          <input class="dynamic-slider" id="dynamicSlider" type="range" min="18" max="25" step=".5" value="21.5" disabled>
+          <input class="dynamic-slider" id="dynamicSlider" type="range" min="10" max="30" step=".5" value="21.5" disabled>
         </div>
         <div class="dynamic-endpoints">
           <div class="dynamic-cold" id="dynamicMinLabel">—</div>
@@ -2051,7 +2051,7 @@ function updateDynamicRange(current) {
   if (!Number.isFinite(c)) return;
   dynamicCurrentSetpoint = c;
   const dynLim = tempLimits || {};
-  const dynLo = dynLim.min != null && Number.isFinite(Number(dynLim.min)) ? Number(dynLim.min) : 18;
+  const dynLo = dynLim.min != null && Number.isFinite(Number(dynLim.min)) ? Number(dynLim.min) : 10;
   const dynHi = dynLim.max != null && Number.isFinite(Number(dynLim.max)) ? Number(dynLim.max) : 25;
   // If the suite is already outside Admin's Min/Max (e.g. 25°C with Max 24°C), keep the current
   // temperature selectable so the slider can still step back toward the limit in 0.5°C steps.
@@ -2213,7 +2213,7 @@ dynamicRequestBtn.addEventListener('click', async () => {
   }
   const current = Number(data.current_setpoint);
   const subLim = await ensureTempLimits();
-  const subLo = subLim && subLim.min != null && Number.isFinite(Number(subLim.min)) ? Number(subLim.min) : 18;
+  const subLo = subLim && subLim.min != null && Number.isFinite(Number(subLim.min)) ? Number(subLim.min) : 10;
   const subHi = subLim && subLim.max != null && Number.isFinite(Number(subLim.max)) ? Number(subLim.max) : 25;
   const min = Math.max(Math.min(subLo, current), Number((current-2).toFixed(1)));
   const max = Math.min(Math.max(subHi, current), Number((current+2).toFixed(1)));
@@ -3528,6 +3528,7 @@ document.getElementById('saveLimitsBtn').addEventListener('click', async () => {
   const min = parseInt(document.getElementById('tempMin').value);
   const max = parseInt(document.getElementById('tempMax').value);
   if (isNaN(min) || isNaN(max)) { showToast('Please enter both Min and Max', true); return; }
+  if (min < 10) { showToast('Minimum temperature cannot be lower than 10°C', true); return; }
   if (min >= max) { showToast('Min must be less than Max', true); return; }
   try {
     const r1 = await supabase.from('settings').upsert({key: 'temp_min', value: String(min)}, {onConflict: 'key'});
