@@ -1787,6 +1787,33 @@ body.observer-readonly .option-box{
 }
 </style>
 
+
+<style id="hvac-three-degree-range-ui">
+/* Keep the selected target bubble fully inside the temperature card at both ends. */
+.dynamic-bubble{max-width:calc(100% - 12px);white-space:nowrap;box-sizing:border-box;}
+.dynamic-slider::-webkit-slider-thumb{border-color:var(--dynamic-thumb-color,#176cf2);}
+.dynamic-slider::-moz-range-thumb{border-color:var(--dynamic-thumb-color,#176cf2);}
+@media(max-width:600px){
+  /* Show the full -3 to +3 scale without forcing horizontal scrolling. */
+  .dynamic-ticks{
+    overflow:visible!important;
+    grid-auto-columns:minmax(0,1fr)!important;
+  }
+  .dynamic-tick{
+    position:relative;
+    overflow:visible!important;
+  }
+  .dynamic-tick-temp,.dynamic-tick-delta{
+    position:relative;
+    left:50%;
+    width:max-content;
+    transform:translateX(-50%);
+  }
+  .dynamic-tick-temp{font-size:13px!important;}
+  .dynamic-tick-delta{font-size:10px!important;}
+}
+</style>
+
 </head>
 <body>
 <div id="sidebarPlaceholder"></div>
@@ -1918,7 +1945,7 @@ body.observer-readonly .option-box{
         <div class="dynamic-controls">
           <button class="dynamic-step" id="dynamicMinus" type="button">−</button>
           <div class="dynamic-step-info">
-            <strong>0.5°C per step</strong>
+            <strong>0.5°C per step · up to ±3.0°C</strong>
             <span id="dynamicRangeText">Select a unit</span>
           </div>
           <button class="dynamic-step plus" id="dynamicPlus" type="button">+</button>
@@ -2032,6 +2059,7 @@ let dynamicMaxTemp = null;
 let dynamicLevel = null;
 let dynamicTenancy = null;
 let dynamicInteracted = false;
+const HVAC_REQUEST_MAX_DELTA = 3;
 
 const DYNAMIC_COLD_IMAGE = "/img/hvac-cold.webp";
 const DYNAMIC_HOT_IMAGE = "/img/hvac-hot.webp";
@@ -2057,8 +2085,8 @@ function updateDynamicRange(current) {
   // temperature selectable so the slider can still step back toward the limit in 0.5°C steps.
   const effLo = Math.min(dynLo, c);
   const effHi = Math.max(dynHi, c);
-  dynamicMinTemp = Math.max(effLo, Number((c - 2).toFixed(1)));
-  dynamicMaxTemp = Math.min(effHi, Number((c + 2).toFixed(1)));
+  dynamicMinTemp = Math.max(effLo, Number((c - HVAC_REQUEST_MAX_DELTA).toFixed(1)));
+  dynamicMaxTemp = Math.min(effHi, Number((c + HVAC_REQUEST_MAX_DELTA).toFixed(1)));
   if (dynamicMinTemp > dynamicMaxTemp) {
     dynamicSlider.disabled = true;
     return;
@@ -2090,8 +2118,8 @@ function renderDynamicTicks() {
     const value = Number(v.toFixed(1));
     const delta = Number((value - current).toFixed(1));
     const deltaText = delta === 0 ? 'Current' : (delta > 0 ? '+' : '') + delta.toFixed(1) + '°C';
-    // Declutter: only label ticks that are a whole degree away from the current setpoint
-    // (-2, -1, current, +1, +2). Half-degree ticks keep their grid slot but stay blank, so the
+    // Declutter: label whole-degree intervals from -3 to +3 around the current setpoint.
+    // Half-degree ticks keep their grid slot but stay blank, so the
     // text stays large and never overlaps. Slider, +/- buttons and the bubble still use 0.5 steps.
     const isMinor = Math.round(delta * 2) % 2 !== 0;
     items.push('<div class="dynamic-tick'+(delta === 0 ? ' is-current' : '')+(isMinor ? ' tick-minor' : '')+'"><span class="dynamic-tick-temp">'+dynamicFmt(value)+'°C</span><span class="dynamic-tick-delta">'+deltaText+'</span></div>');
@@ -2103,13 +2131,19 @@ function renderDynamicTemperature() {
   if (dynamicCurrentSetpoint == null) return;
   const target = Number(dynamicSlider.value);
   const delta = Number((target-dynamicCurrentSetpoint).toFixed(1));
-  const ratio = Math.min(1, Math.abs(delta)/2);
+  const ratio = Math.min(1, Math.abs(delta)/HVAC_REQUEST_MAX_DELTA);
   const pct = ((target-dynamicMinTemp)/(dynamicMaxTemp-dynamicMinTemp || 1))*100;
   const bubble = document.getElementById('dynamicBubble');
   const card = document.getElementById('dynamicTempCard');
-  bubble.style.left = pct+'%';
   bubble.style.display = delta === 0 ? 'none' : 'block';
   bubble.textContent = dynamicFmt(target)+'°C';
+  const sliderAreaWidth = bubble.parentElement?.clientWidth || 0;
+  if (delta !== 0 && sliderAreaWidth > 0) {
+    const edgeInset = Math.min(50, ((bubble.offsetWidth / 2) + 6) / sliderAreaWidth * 100);
+    bubble.style.left = Math.max(edgeInset, Math.min(100 - edgeInset, pct)) + '%';
+  } else {
+    bubble.style.left = pct + '%';
+  }
 
   const cold = document.getElementById('dynamicColdArt');
   const hot = document.getElementById('dynamicHotArt');
@@ -2204,7 +2238,7 @@ dynamicRequestBtn.addEventListener('click', async () => {
   if (selectedTargetTemp == null || !dynamicLevel || !dynamicTenancy) return;
   const target = Number(selectedTargetTemp);
   const level = dynamicLevel, tenancy = dynamicTenancy;
-  // Re-read live setpoint immediately before submitting so ±2°C is never based on stale UI data.
+  // Re-read live setpoint immediately before submitting so the ±3°C limit is never based on stale UI data.
   const { data, error } = await supabase.from('hvac_setpoints')
     .select('current_setpoint').eq('level', level).eq('tenancy', tenancy).maybeSingle();
   if (error || data?.current_setpoint == null) {
@@ -2215,8 +2249,8 @@ dynamicRequestBtn.addEventListener('click', async () => {
   const subLim = await ensureTempLimits();
   const subLo = subLim && subLim.min != null && Number.isFinite(Number(subLim.min)) ? Number(subLim.min) : 10;
   const subHi = subLim && subLim.max != null && Number.isFinite(Number(subLim.max)) ? Number(subLim.max) : 25;
-  const min = Math.max(Math.min(subLo, current), Number((current-2).toFixed(1)));
-  const max = Math.min(Math.max(subHi, current), Number((current+2).toFixed(1)));
+  const min = Math.max(Math.min(subLo, current), Number((current-HVAC_REQUEST_MAX_DELTA).toFixed(1)));
+  const max = Math.min(Math.max(subHi, current), Number((current+HVAC_REQUEST_MAX_DELTA).toFixed(1)));
   if (target < min || target > max || Math.round(target*2)!==target*2) {
     dynamicStatus.textContent = 'Target is outside the allowed range. Please select again.';
     updateDynamicRange(current);
@@ -2879,7 +2913,7 @@ async function ensureAdjustingSetpoint(r) {
         : (r.type === 'hot' ? current - 0.5 : current + 0.5);
       if (limits.min != null) target = Math.max(target, limits.min);
       if (limits.max != null) target = Math.min(target, limits.max);
-      target = Math.max(current - 2, Math.min(current + 2, target));
+      target = Math.max(current - HVAC_REQUEST_MAX_DELTA, Math.min(current + HVAC_REQUEST_MAX_DELTA, target));
       adjustingSetpointCache[key] = { current, target, reqId: r.id };
     }
   } catch (e) {}
