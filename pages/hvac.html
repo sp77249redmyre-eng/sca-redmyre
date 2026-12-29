@@ -1833,6 +1833,13 @@ body.observer-readonly .option-box{
 .hvac-admin-history-action{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .hvac-admin-visibility-btn{border:1px solid #bfdbfe;background:#eff6ff;color:#174c91;border-radius:7px;padding:6px 8px;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
 .hvac-admin-visibility-btn.is-hidden{border-color:#bbf7d0;background:#f0fdf4;color:#166534}
+.hvac-admin-remove-btn{flex:0 0 auto;width:30px;height:30px;border:1px solid #fecaca;border-radius:7px;background:#fff7f7;color:#b42318;font-size:15px;cursor:pointer}
+.hvac-admin-remove-btn:hover{background:#fee2e2}
+.hvac-personal-status{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.hvac-personal-delete-btn{border:1px solid #fecaca;border-radius:7px;background:#fff;color:#b42318;padding:6px 9px;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.hvac-personal-delete-btn:hover{background:#fff1f2}
+.my-history-deleted-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.my-history-deleted-notice button{flex:0 0 auto;border:1px solid #93c5fd;border-radius:7px;background:#fff;color:#174c91;padding:6px 10px;font:800 11px 'DM Sans',sans-serif;cursor:pointer}
 .my-history-visibility-notice{margin:0 0 10px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:9px;background:#eff6ff;color:#244b80;font-size:12px;font-weight:700;line-height:1.45}
 .hvac-visibility-overlay{display:none;position:fixed;inset:0;z-index:10050;background:rgba(15,35,65,.42);padding:22px;align-items:center;justify-content:center}
 .hvac-visibility-overlay.show{display:flex}
@@ -2068,6 +2075,10 @@ body.observer-readonly .option-box{
           <div class="requests-heading"><span class="requests-heading-icon">▤</span><div><div class="section-title">My Requests</div><div class="requests-subtitle">View and track your A/C temperature requests.</div></div></div>
         </div>
         <div id="myHistoryVisibilityNotice" class="my-history-visibility-notice" style="display:none" role="status"></div>
+        <div id="myDeletedHistoryNotice" class="my-history-visibility-notice my-history-deleted-notice" style="display:none" role="status">
+          <span id="myDeletedHistoryText"></span>
+          <button type="button" onclick="restoreMyDeletedHvacRequests()">Restore Removed Requests</button>
+        </div>
         <div id="activeReqSection"></div>
         <div id="historyTableWrap" class="request-history-table-wrap">
           <div class="request-history-head"><span>Date &amp; Time</span><span>Request</span><span>Temperature Change</span><span>Status</span></div>
@@ -2125,6 +2136,8 @@ body.observer-readonly .option-box{
       <div id="hvacHiddenPeriodsList"><div class="hvac-visibility-empty">No hidden periods.</div></div>
       <h4>Individually Hidden Requests</h4>
       <div id="hvacHiddenRequestsList"><div class="hvac-visibility-empty">No individually hidden requests.</div></div>
+      <h4>Removed from Recently Completed</h4>
+      <div id="hvacRemovedCompletedList"><div class="hvac-visibility-empty">No removed records.</div></div>
     </div>
   </div>
 </div>
@@ -2140,8 +2153,56 @@ const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
 const isUnitObserver = ctx.isUnitAssignedObserver === true;
 
 const HVAC_HISTORY_VISIBILITY_KEY = 'hvac_history_visibility';
-let hvacHistoryVisibility = { version: 1, archivedMonths: [], hiddenPeriods: [], hiddenRequestIds: [] };
+let hvacHistoryVisibility = { version: 1, archivedMonths: [], hiddenPeriods: [], hiddenRequestIds: [], removedCompletedIds: [] };
 let myHistoryHiddenCount = 0;
+const MY_DELETED_HISTORY_KEY = 'redmyre_hvac_my_deleted_' + String(user.id || 'unknown');
+let myDeletedRequestIds = [];
+
+function loadMyDeletedRequestIds() {
+  try {
+    const raw = localStorage.getItem(MY_DELETED_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    myDeletedRequestIds = Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch (error) {
+    myDeletedRequestIds = [];
+    console.warn('[HVAC My Requests] Local deleted history could not be read:', error);
+  }
+}
+
+function saveMyDeletedRequestIds() {
+  try {
+    localStorage.setItem(MY_DELETED_HISTORY_KEY, JSON.stringify(myDeletedRequestIds));
+    return true;
+  } catch (error) {
+    console.error('[HVAC My Requests] Local deleted history could not be saved:', error);
+    return false;
+  }
+}
+
+window.deleteMyHvacRequest = (id) => {
+  const key = String(id);
+  if (!confirm('Remove this request from your My Requests? The original record will remain in Admin Temperature History.')) return;
+  if (!myDeletedRequestIds.includes(key)) myDeletedRequestIds.push(key);
+  if (!saveMyDeletedRequestIds()) {
+    myDeletedRequestIds = myDeletedRequestIds.filter(value => value !== key);
+    showToast('Could not save this change in this browser.', true);
+    return;
+  }
+  renderMyRequests();
+  showToast('Removed from your My Requests. Admin history is unchanged.');
+};
+
+window.restoreMyDeletedHvacRequests = () => {
+  if (!myDeletedRequestIds.length) return;
+  if (!confirm('Restore all requests removed from this browser?')) return;
+  myDeletedRequestIds = [];
+  if (!saveMyDeletedRequestIds()) {
+    showToast('Could not restore requests in this browser.', true);
+    return;
+  }
+  renderMyRequests();
+  showToast('Your removed requests have been restored.');
+};
 let adminRecentArchiveMode = 'active';
 let adminRecentMonthOptionsInitialised = false;
 
@@ -2155,7 +2216,8 @@ function normaliseHvacHistoryVisibility(value) {
     version: 1,
     archivedMonths: Array.isArray(parsed.archivedMonths) ? parsed.archivedMonths.filter(v => /^\d{4}-\d{2}$/.test(String(v))) : [],
     hiddenPeriods: Array.isArray(parsed.hiddenPeriods) ? parsed.hiddenPeriods.filter(v => v && v.from && v.to) : [],
-    hiddenRequestIds: Array.isArray(parsed.hiddenRequestIds) ? parsed.hiddenRequestIds.map(String) : []
+    hiddenRequestIds: Array.isArray(parsed.hiddenRequestIds) ? parsed.hiddenRequestIds.map(String) : [],
+    removedCompletedIds: Array.isArray(parsed.removedCompletedIds) ? parsed.removedCompletedIds.map(String) : []
   };
 }
 
@@ -2177,7 +2239,8 @@ async function saveHvacHistoryVisibility() {
     version: 1,
     archivedMonths: hvacHistoryVisibility.archivedMonths,
     hiddenPeriods: hvacHistoryVisibility.hiddenPeriods,
-    hiddenRequestIds: hvacHistoryVisibility.hiddenRequestIds
+    hiddenRequestIds: hvacHistoryVisibility.hiddenRequestIds,
+    removedCompletedIds: hvacHistoryVisibility.removedCompletedIds
   };
   const { error } = await supabase.from('settings').upsert({
     key: HVAC_HISTORY_VISIBILITY_KEY,
@@ -2351,6 +2414,25 @@ function renderHvacVisibilityLists() {
       </div>`;
     }).join('');
   }
+
+  const removedList = document.getElementById('hvacRemovedCompletedList');
+  if (!hvacHistoryVisibility.removedCompletedIds.length) {
+    removedList.innerHTML = '<div class="hvac-visibility-empty">No removed records.</div>';
+  } else {
+    const lookup = new Map((window._adminCompleted || []).map(r => [String(r.id), r]));
+    removedList.innerHTML = hvacHistoryVisibility.removedCompletedIds.map(id => {
+      const row = lookup.get(String(id));
+      const label = row
+        ? `${row.level}, ${row.tenancy} · ${sydneyDateKey(row.created_at)}`
+        : 'Request record ' + String(id).slice(0, 8);
+      return `<div class="hvac-visibility-rule">
+        <div class="hvac-visibility-rule-main">${escapeAttr(label)}
+          <span class="hvac-visibility-rule-sub">Removed from Recently Completed · retained in Temperature History</span>
+        </div>
+        <button type="button" class="hvac-visibility-restore" onclick="restoreAdminRecentCompleted('${escapeAttr(String(id))}')">Restore</button>
+      </div>`;
+    }).join('');
+  }
 }
 
 function openHvacVisibilityModal() {
@@ -2440,6 +2522,37 @@ function setupAdminHvacHistoryControls() {
     }
   });
 }
+
+window.removeAdminRecentCompleted = async (id) => {
+  const key = String(id);
+  if (hvacHistoryVisibility.removedCompletedIds.includes(key)) return;
+  if (!confirm('Remove this request from Recently Completed? The original record will remain in Admin Temperature History.')) return;
+  hvacHistoryVisibility.removedCompletedIds.push(key);
+  try {
+    await saveHvacHistoryVisibility();
+    if (window._renderAdminCompleted) window._renderAdminCompleted();
+    renderHvacVisibilityLists();
+    showToast('Removed from Recently Completed. Original history is retained.');
+  } catch (error) {
+    hvacHistoryVisibility.removedCompletedIds = hvacHistoryVisibility.removedCompletedIds.filter(value => value !== key);
+    showToast('Unable to remove this request from Recently Completed.', true);
+    console.error(error);
+  }
+};
+
+window.restoreAdminRecentCompleted = async (id) => {
+  const key = String(id);
+  hvacHistoryVisibility.removedCompletedIds = hvacHistoryVisibility.removedCompletedIds.filter(value => value !== key);
+  try {
+    await saveHvacHistoryVisibility();
+    if (window._renderAdminCompleted) window._renderAdminCompleted();
+    renderHvacVisibilityLists();
+    showToast('Request restored to Recently Completed.');
+  } catch (error) {
+    showToast('Unable to restore this request.', true);
+    console.error(error);
+  }
+};
 
 window.toggleResidentRequestVisibility = async (id) => {
   const key = String(id);
@@ -3160,13 +3273,18 @@ function reqRowHtml(r, forceOpen) {
     : r.status === 'processing' && adjustingSetpointCache[`${r.level}|${r.tenancy}`]
       ? `${adjustingSetpointCache[`${r.level}|${r.tenancy}`].current}°C → ${adjustingSetpointCache[`${r.level}|${r.tenancy}`].target}°C`
       : '—';
+  const canDeletePersonalHistory = role !== 'admin' && !forceOpen &&
+    ['completed', 'rejected', 'failed'].includes(String(r.status || '').toLowerCase());
   return `
     <div class="my-req-row${isOpen ? ' my-req-open' : ''}">
       <div class="my-req-summary" data-id="${r.id}" style="${forceOpen ? '' : 'cursor:pointer;'}">
         <div class="hvac-summary-date">${dateText}<br><span>${timeText}</span></div>
         <div class="hvac-summary-request">${r.status === 'completed' ? (r.type === 'hot' ? '<span class="summary-request-image summary-request-down"><img src="/img/Temperature_Down_180x121.png" alt="Temperature will be lowered by 0.5°C"></span>' : '<span class="summary-request-image summary-request-up"><img src="/img/Temperature_Up_180x121.png" alt="Temperature will be raised by 0.5°C"></span>') : icon}<span>${r.type === 'hot' ? 'Too Hot' : 'Too Cold'}</span></div>
         <div class="hvac-summary-temp">${tempText}</div>
-        <div class="hvac-summary-status"><span class="badge ${r.status === 'pending' ? 'badge-yellow' : r.status === 'completed' ? 'badge-green' : r.status === 'approved' || r.status === 'processing' ? 'badge-blue' : 'badge-red'}">${statusLabel(r.status)}</span></div>
+        <div class="hvac-summary-status hvac-personal-status">
+          <span class="badge ${r.status === 'pending' ? 'badge-yellow' : r.status === 'completed' ? 'badge-green' : r.status === 'approved' || r.status === 'processing' ? 'badge-blue' : 'badge-red'}">${statusLabel(r.status)}</span>
+          ${canDeletePersonalHistory ? `<button type="button" class="hvac-personal-delete-btn" title="Remove only from your My Requests" onclick="event.stopPropagation();deleteMyHvacRequest('${r.id}')">Delete</button>` : ''}
+        </div>
       </div>
       ${isOpen ? `
       <div class="my-req-detail">
@@ -3516,14 +3634,25 @@ function renderMyRequests() {
 
   const active = allMyRequests.filter(r => ['pending', 'approved', 'processing'].includes(r.status));
   const historical = allMyRequests.filter(r => ['completed', 'rejected', 'failed'].includes(r.status));
-  const visible = historical.filter(r => !isResidentHistoryHidden(r));
-  myHistoryHiddenCount = historical.length - visible.length;
+  const visible = historical.filter(r =>
+    !isResidentHistoryHidden(r) && !myDeletedRequestIds.includes(String(r.id))
+  );
+  myHistoryHiddenCount = historical.filter(r => isResidentHistoryHidden(r)).length;
+  const locallyDeletedCount = historical.filter(r => myDeletedRequestIds.includes(String(r.id))).length;
   const visibilityNotice = document.getElementById('myHistoryVisibilityNotice');
   if (visibilityNotice) {
     visibilityNotice.style.display = myHistoryHiddenCount ? 'block' : 'none';
     visibilityNotice.textContent = myHistoryHiddenCount
       ? myHistoryHiddenCount + ' historical request' + (myHistoryHiddenCount === 1 ? ' is' : 's are') + ' hidden by Building Management. Original records remain available to the Admin.'
       : '';
+  }
+  const deletedNotice = document.getElementById('myDeletedHistoryNotice');
+  const deletedText = document.getElementById('myDeletedHistoryText');
+  if (deletedNotice && deletedText) {
+    deletedNotice.style.display = locallyDeletedCount ? 'flex' : 'none';
+    deletedText.textContent = locallyDeletedCount +
+      ' request' + (locallyDeletedCount === 1 ? ' is' : 's are') +
+      ' removed from this browser only. Admin Temperature History is unchanged.';
   }
 
   activeSection.innerHTML = active.length ? `
@@ -3597,6 +3726,7 @@ async function loadMyRequests() {
   }
   const { data } = await query;
   await loadHvacHistoryVisibility();
+  loadMyDeletedRequestIds();
   allMyRequests = data || [];
   renderMyRequests();
 }
@@ -3880,7 +4010,8 @@ async function loadAdminData() {
     const filtered = window._adminCompleted.filter(r => {
       const key = hvacRequestMonthKey(r);
       const isArchived = hvacHistoryVisibility.archivedMonths.includes(key);
-      return (!t || r.tenancy === t) &&
+      return !hvacHistoryVisibility.removedCompletedIds.includes(String(r.id)) &&
+        (!t || r.tenancy === t) &&
         (!l || r.level === l) &&
         (!month || key === month) &&
         (archiveView === 'archived' ? isArchived : !isArchived);
@@ -3912,6 +4043,7 @@ async function loadAdminData() {
             <button class="hvac-admin-visibility-btn${residentHidden ? ' is-hidden' : ''}" onclick="event.stopPropagation();toggleResidentRequestVisibility('${r.id}')">
               ${residentHidden ? 'Restore' : 'Hide from Resident'}
             </button>
+            <button type="button" class="hvac-admin-remove-btn" title="Remove from Recently Completed (kept in Temperature History)" aria-label="Remove from Recently Completed" onclick="event.stopPropagation();removeAdminRecentCompleted('${r.id}')">🗑</button>
           </span>
         </div>
         ${isOpen ? `
