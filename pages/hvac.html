@@ -1814,6 +1814,54 @@ body.observer-readonly .option-box{
 }
 </style>
 
+
+<style id="hvac-history-management-ui">
+.hvac-admin-history-filters{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 8px;align-items:center}
+.hvac-admin-history-filters .form-select{flex:1 1 120px;min-width:110px;max-width:190px}
+.hvac-history-tool-btn{min-height:34px;padding:7px 11px;border:1px solid #cbdcf2;border-radius:8px;background:#fff;color:#21416f;font:700 12px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.hvac-history-tool-btn:hover:not(:disabled){background:#eff6ff;border-color:#8db8f4}
+.hvac-history-tool-btn:disabled{opacity:.45;cursor:not-allowed}
+.hvac-history-tool-primary{background:#176cf2;border-color:#176cf2;color:#fff}
+.hvac-history-tool-primary:hover:not(:disabled){background:#0f5bd1;color:#fff}
+.hvac-history-retention-note{margin:-1px 0 8px;padding:8px 10px;border:1px solid #bfdbfe;border-radius:8px;background:#eff6ff;color:#24548b;font-size:11px;font-weight:700;line-height:1.4}
+.hvac-admin-history-row{display:grid;grid-template-columns:1fr .8fr 1fr 1.2fr .7fr 1fr;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #e2eaf4}
+.hvac-admin-history-action{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.hvac-admin-visibility-btn{border:1px solid #bfdbfe;background:#eff6ff;color:#174c91;border-radius:7px;padding:6px 8px;font:700 11px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap}
+.hvac-admin-visibility-btn.is-hidden{border-color:#bbf7d0;background:#f0fdf4;color:#166534}
+.my-history-visibility-notice{margin:0 0 10px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:9px;background:#eff6ff;color:#244b80;font-size:12px;font-weight:700;line-height:1.45}
+.hvac-visibility-overlay{display:none;position:fixed;inset:0;z-index:10050;background:rgba(15,35,65,.42);padding:22px;align-items:center;justify-content:center}
+.hvac-visibility-overlay.show{display:flex}
+.hvac-visibility-modal{width:min(620px,100%);max-height:88vh;overflow:auto;border:1px solid #d7e6f8;border-radius:18px;background:#fff;box-shadow:0 24px 70px rgba(15,45,85,.28);padding:22px}
+.hvac-visibility-modal-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;margin-bottom:18px}
+.hvac-visibility-kicker{font-size:10px;letter-spacing:.12em;font-weight:900;color:#2563eb;margin-bottom:5px}
+.hvac-visibility-modal h3{margin:0;color:#132b52;font-size:21px;font-weight:900}
+.hvac-visibility-modal p{margin:6px 0 0;color:#607492;font-size:12px;line-height:1.45}
+.hvac-visibility-close{border:0;background:transparent;color:#64748b;font-size:26px;line-height:1;cursor:pointer}
+.hvac-visibility-form{padding:15px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff}
+.hvac-visibility-form label{display:flex;flex-direction:column;gap:6px;color:#304b70;font-size:12px;font-weight:800}
+.hvac-visibility-form select,.hvac-visibility-form input{width:100%;min-height:39px;box-sizing:border-box}
+.hvac-visibility-date-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.hvac-visibility-info{margin-top:12px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:9px;background:#eaf4ff;color:#244b80;font-size:11px;font-weight:700;line-height:1.45}
+.hvac-visibility-save{width:100%;margin-top:12px;min-height:39px}
+.hvac-visibility-existing{margin-top:18px}
+.hvac-visibility-existing h4{margin:14px 0 8px;color:#18345d;font-size:13px;font-weight:900}
+.hvac-visibility-rule{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;margin-bottom:6px;border:1px solid #e2eaf4;border-radius:9px;background:#fff}
+.hvac-visibility-rule-main{min-width:0;color:#29466d;font-size:12px;font-weight:700;line-height:1.4}
+.hvac-visibility-rule-sub{display:block;color:#71839f;font-size:11px;font-weight:600}
+.hvac-visibility-restore{flex:0 0 auto;border:1px solid #cbdcf2;border-radius:7px;background:#fff;color:#24548b;padding:6px 9px;font-size:11px;font-weight:800;cursor:pointer}
+.hvac-visibility-empty{padding:10px;color:#8091a8;font-size:12px}
+@media(max-width:700px){
+  .hvac-admin-history-filters .form-select{max-width:none;flex-basis:calc(50% - 6px)}
+  .hvac-admin-history-filters .hvac-history-tool-btn{flex:1 1 100%}
+  .hvac-admin-history-row{grid-template-columns:1fr .8fr 1fr;gap:6px}
+  .hvac-admin-history-row>span:nth-child(4),.hvac-admin-history-row>span:nth-child(5){display:none}
+  .hvac-admin-history-action{grid-column:1/-1;justify-content:flex-start}
+  .hvac-visibility-overlay{padding:10px}
+  .hvac-visibility-modal{padding:16px;border-radius:14px}
+  .hvac-visibility-date-grid{grid-template-columns:1fr}
+}
+</style>
+
 </head>
 <body>
 <div id="sidebarPlaceholder"></div>
@@ -1993,12 +2041,17 @@ body.observer-readonly .option-box{
         </div>
         <div class="card" id="progressList"><div class="empty-state">No requests in progress</div></div>
         <div class="section-hdr" style="margin-top:16px"><div class="section-title">Recently Completed</div></div>
-        <div style="display:flex;gap:8px;margin-bottom:8px">
+        <div class="hvac-admin-history-filters">
           <select class="form-select" id="adminFilterTenancy" style="height:34px;font-size:12px"><option value="">All Tenancies</option><option>Tenancy A</option><option>Tenancy B</option><option>Tenancy C</option><option>Tenancy D</option><option>Tenancy E</option><option>Tenancy F</option><option>Tenancy G</option><option>Tenancy H</option></select>
           <select class="form-select" id="adminFilterLevel" style="height:34px;font-size:12px"><option value="">All Levels</option><option>Level 1</option><option>Level 2</option><option>Level 3</option><option>Level 4</option><option>Level 5</option><option>Level 6</option></select>
+          <select class="form-select" id="adminRecentMonthFilter" style="height:34px;font-size:12px"><option value="">All Months</option></select>
+          <select class="form-select" id="adminRecentArchiveView" style="height:34px;font-size:12px"><option value="active">Active Months</option><option value="archived">Archived Months</option><option value="all">All Months</option></select>
+          <button type="button" class="hvac-history-tool-btn" id="adminRecentArchiveBtn" disabled>Archive Month</button>
+          <button type="button" class="hvac-history-tool-btn hvac-history-tool-primary" id="openHvacVisibilityBtn">Manage Resident Visibility</button>
         </div>
+        <div class="hvac-history-retention-note">Original request records are retained. Hiding or archiving only changes what appears in this panel or in resident My Requests.</div>
         <div class="request-history-table-wrap">
-          <div class="request-history-head" id="adminCompletedHead" style="grid-template-columns:1fr .8fr 1fr 1.2fr .7fr"><span>Date &amp; Time</span><span>Unit</span><span>Request</span><span>Temperature Change</span><span>Status</span></div>
+          <div class="request-history-head" id="adminCompletedHead" style="grid-template-columns:1fr .8fr 1fr 1.2fr .7fr 1fr"><span>Date &amp; Time</span><span>Unit</span><span>Request</span><span>Temperature Change</span><span>Status</span><span>Resident View</span></div>
           <div class="card" id="completedList"><div class="empty-state">No completed requests yet</div></div>
         </div>
       </div>
@@ -2009,6 +2062,7 @@ body.observer-readonly .option-box{
         <div class="requests-header">
           <div class="requests-heading"><span class="requests-heading-icon">▤</span><div><div class="section-title">My Requests</div><div class="requests-subtitle">View and track your A/C temperature requests.</div></div></div>
         </div>
+        <div id="myHistoryVisibilityNotice" class="my-history-visibility-notice" style="display:none" role="status"></div>
         <div id="activeReqSection"></div>
         <div id="historyTableWrap" class="request-history-table-wrap">
           <div class="request-history-head"><span>Date &amp; Time</span><span>Request</span><span>Temperature Change</span><span>Status</span></div>
@@ -2037,6 +2091,39 @@ body.observer-readonly .option-box{
     </div>
   </div>
 </div>
+
+<div class="hvac-visibility-overlay" id="hvacVisibilityModal" aria-hidden="true">
+  <div class="hvac-visibility-modal" role="dialog" aria-modal="true" aria-labelledby="hvacVisibilityTitle">
+    <div class="hvac-visibility-modal-head">
+      <div>
+        <div class="hvac-visibility-kicker">ADMIN CONTROL</div>
+        <h3 id="hvacVisibilityTitle">Manage Resident Visibility</h3>
+        <p>Hide selected records from resident My Requests without deleting the database records.</p>
+      </div>
+      <button type="button" class="hvac-visibility-close" id="closeHvacVisibilityBtn" aria-label="Close">×</button>
+    </div>
+    <div class="hvac-visibility-form">
+      <label>Suite
+        <select id="hvacVisibilitySuite" class="form-select">
+          <option value="*">All Suites</option>
+        </select>
+      </label>
+      <div class="hvac-visibility-date-grid">
+        <label>Hide From<input id="hvacVisibilityFrom" type="date" class="form-select"></label>
+        <label>Hide To<input id="hvacVisibilityTo" type="date" class="form-select"></label>
+      </div>
+      <div class="hvac-visibility-info">Selected records will disappear from residents’ My Requests. They remain available in the Admin Temperature History and all original data stays in Supabase.</div>
+      <button type="button" class="hvac-history-tool-btn hvac-history-tool-primary hvac-visibility-save" id="saveHvacVisibilityPeriodBtn">Hide Selected Period</button>
+    </div>
+    <div class="hvac-visibility-existing">
+      <h4>Active Hidden Periods</h4>
+      <div id="hvacHiddenPeriodsList"><div class="hvac-visibility-empty">No hidden periods.</div></div>
+      <h4>Individually Hidden Requests</h4>
+      <div id="hvacHiddenRequestsList"><div class="hvac-visibility-empty">No individually hidden requests.</div></div>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script type="module">
@@ -2046,6 +2133,98 @@ if (!ctx) throw new Error('Layout init failed');
 const { supabase, user, role, name, profile } = ctx;
 const assignedUnit = String(profile?.unit || '').trim().toUpperCase();
 const isUnitObserver = ctx.isUnitAssignedObserver === true;
+
+const HVAC_HISTORY_VISIBILITY_KEY = 'hvac_history_visibility';
+let hvacHistoryVisibility = { version: 1, archivedMonths: [], hiddenPeriods: [], hiddenRequestIds: [] };
+let myHistoryHiddenCount = 0;
+
+function normaliseHvacHistoryVisibility(value) {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed); } catch (e) { parsed = {}; }
+  }
+  if (!parsed || typeof parsed !== 'object') parsed = {};
+  return {
+    version: 1,
+    archivedMonths: Array.isArray(parsed.archivedMonths) ? parsed.archivedMonths.filter(v => /^\\d{4}-\\d{2}$/.test(String(v))) : [],
+    hiddenPeriods: Array.isArray(parsed.hiddenPeriods) ? parsed.hiddenPeriods.filter(v => v && v.from && v.to) : [],
+    hiddenRequestIds: Array.isArray(parsed.hiddenRequestIds) ? parsed.hiddenRequestIds.map(String) : []
+  };
+}
+
+async function loadHvacHistoryVisibility() {
+  const { data, error } = await supabase.from('settings')
+    .select('value')
+    .eq('key', HVAC_HISTORY_VISIBILITY_KEY)
+    .maybeSingle();
+  if (error) {
+    console.error('[HVAC history visibility] Unable to read settings:', error);
+    return hvacHistoryVisibility;
+  }
+  hvacHistoryVisibility = normaliseHvacHistoryVisibility(data?.value);
+  return hvacHistoryVisibility;
+}
+
+async function saveHvacHistoryVisibility() {
+  const payload = {
+    version: 1,
+    archivedMonths: hvacHistoryVisibility.archivedMonths,
+    hiddenPeriods: hvacHistoryVisibility.hiddenPeriods,
+    hiddenRequestIds: hvacHistoryVisibility.hiddenRequestIds
+  };
+  const { error } = await supabase.from('settings').upsert({
+    key: HVAC_HISTORY_VISIBILITY_KEY,
+    value: JSON.stringify(payload)
+  }, { onConflict: 'key' });
+  if (error) throw error;
+  hvacHistoryVisibility = normaliseHvacHistoryVisibility(payload);
+}
+
+function sydneyDateKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const get = type => parts.find(p => p.type === type)?.value || '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+
+function hvacRequestMonthKey(row) {
+  return sydneyDateKey(row?.created_at).slice(0, 7);
+}
+
+function isResidentHistoryHidden(row) {
+  if (!row || !['completed', 'rejected', 'failed'].includes(String(row.status || '').toLowerCase())) return false;
+  if (hvacHistoryVisibility.hiddenRequestIds.includes(String(row.id))) return true;
+  const day = sydneyDateKey(row.created_at);
+  if (!day) return false;
+  return hvacHistoryVisibility.hiddenPeriods.some(rule => {
+    const suiteMatches = (!rule.level && !rule.tenancy) ||
+      (rule.level === row.level && rule.tenancy === row.tenancy);
+    return suiteMatches && day >= String(rule.from) && day <= String(rule.to);
+  });
+}
+
+function hvacMonthLabel(key) {
+  const [year, month] = String(key || '').split('-').map(Number);
+  if (!year || !month) return key;
+  return new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'Australia/Sydney' })
+    .format(new Date(Date.UTC(year, month - 1, 15, 12)));
+}
+
+function hvacSuiteLabel(rule) {
+  return rule.level && rule.tenancy
+    ? rule.level.replace('Level ', 'L') + ' – ' + rule.tenancy.replace('Tenancy ', '')
+    : 'All Suites';
+}
+
+async function refreshResidentHistoryViews() {
+  if (window._renderAdminCompleted) window._renderAdminCompleted();
+  if (role !== 'admin' && document.getElementById('userPanel')?.style.display !== 'none') {
+    await loadMyRequests();
+  }
+}
 
 let selectedType = null;
 let allMyRequests = [];
@@ -2071,6 +2250,197 @@ const dynamicHand = document.getElementById('dynamicHand');
 
 document.getElementById('dynamicColdImg').src = DYNAMIC_COLD_IMAGE;
 document.getElementById('dynamicHotImg').src = DYNAMIC_HOT_IMAGE;
+
+
+function refreshAdminRecentMonthOptions() {
+  const select = document.getElementById('adminRecentMonthFilter');
+  if (!select) return;
+  const selected = select.value;
+  const months = new Set([
+    ...(window._adminCompleted || []).map(hvacRequestMonthKey),
+    ...hvacHistoryVisibility.archivedMonths
+  ].filter(Boolean));
+  const options = Array.from(months).sort((a,b) => b.localeCompare(a));
+  select.innerHTML = '<option value="">All Months</option>' +
+    options.map(key => `<option value="${key}">${escapeAttr(hvacMonthLabel(key))}</option>`).join('');
+  if (options.includes(selected)) select.value = selected;
+  refreshAdminRecentArchiveButton();
+}
+
+function refreshAdminRecentArchiveButton() {
+  const select = document.getElementById('adminRecentMonthFilter');
+  const btn = document.getElementById('adminRecentArchiveBtn');
+  if (!select || !btn) return;
+  const month = select.value;
+  const isArchived = month && hvacHistoryVisibility.archivedMonths.includes(month);
+  btn.disabled = !month;
+  btn.textContent = isArchived ? 'Restore Month' : 'Archive Month';
+}
+
+function renderHvacVisibilityLists() {
+  const periodList = document.getElementById('hvacHiddenPeriodsList');
+  const requestList = document.getElementById('hvacHiddenRequestsList');
+  if (!periodList || !requestList) return;
+
+  if (!hvacHistoryVisibility.hiddenPeriods.length) {
+    periodList.innerHTML = '<div class="hvac-visibility-empty">No hidden periods.</div>';
+  } else {
+    periodList.innerHTML = hvacHistoryVisibility.hiddenPeriods.map(rule => {
+      const suite = hvacSuiteLabel(rule);
+      const id = escapeAttr(String(rule.id || ''));
+      return `<div class="hvac-visibility-rule">
+        <div class="hvac-visibility-rule-main">${escapeAttr(suite)}
+          <span class="hvac-visibility-rule-sub">${escapeAttr(rule.from)} to ${escapeAttr(rule.to)}</span>
+        </div>
+        <button type="button" class="hvac-visibility-restore" onclick="restoreHvacHiddenPeriod('${id}')">Restore</button>
+      </div>`;
+    }).join('');
+  }
+
+  if (!hvacHistoryVisibility.hiddenRequestIds.length) {
+    requestList.innerHTML = '<div class="hvac-visibility-empty">No individually hidden requests.</div>';
+  } else {
+    const lookup = new Map((window._adminCompleted || []).map(r => [String(r.id), r]));
+    requestList.innerHTML = hvacHistoryVisibility.hiddenRequestIds.map(id => {
+      const row = lookup.get(String(id));
+      const label = row
+        ? `${row.level}, ${row.tenancy} · ${sydneyDateKey(row.created_at)}`
+        : 'Request record ' + String(id).slice(0, 8);
+      return `<div class="hvac-visibility-rule">
+        <div class="hvac-visibility-rule-main">${escapeAttr(label)}
+          <span class="hvac-visibility-rule-sub">Hidden from resident My Requests</span>
+        </div>
+        <button type="button" class="hvac-visibility-restore" onclick="restoreHvacHiddenRequest('${escapeAttr(String(id))}')">Restore</button>
+      </div>`;
+    }).join('');
+  }
+}
+
+function openHvacVisibilityModal() {
+  const today = sydneyDateKey(new Date());
+  const [year, month] = today.split('-').map(Number);
+  const lastDay = new Date(year, month, 0).getDate();
+  const from = document.getElementById('hvacVisibilityFrom');
+  const to = document.getElementById('hvacVisibilityTo');
+  if (!from.value) from.value = year + '-' + String(month).padStart(2,'0') + '-01';
+  if (!to.value) to.value = year + '-' + String(month).padStart(2,'0') + '-' + String(lastDay).padStart(2,'0');
+  renderHvacVisibilityLists();
+  const modal = document.getElementById('hvacVisibilityModal');
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden','false');
+}
+
+function closeHvacVisibilityModal() {
+  const modal = document.getElementById('hvacVisibilityModal');
+  modal.classList.remove('show');
+  modal.setAttribute('aria-hidden','true');
+}
+
+function setupAdminHvacHistoryControls() {
+  const suite = document.getElementById('hvacVisibilitySuite');
+  for (let level = 1; level <= 6; level++) {
+    for (const letter of 'ABCDEFGH') {
+      const option = document.createElement('option');
+      option.value = 'Level ' + level + '|Tenancy ' + letter;
+      option.textContent = 'Level ' + level + ' – ' + letter;
+      suite.appendChild(option);
+    }
+  }
+
+  document.getElementById('openHvacVisibilityBtn').addEventListener('click', async () => {
+    await loadHvacHistoryVisibility();
+    openHvacVisibilityModal();
+  });
+  document.getElementById('closeHvacVisibilityBtn').addEventListener('click', closeHvacVisibilityModal);
+  document.getElementById('hvacVisibilityModal').addEventListener('click', event => {
+    if (event.target.id === 'hvacVisibilityModal') closeHvacVisibilityModal();
+  });
+  document.getElementById('adminRecentArchiveBtn').addEventListener('click', async () => {
+    const month = document.getElementById('adminRecentMonthFilter').value;
+    if (!month) { showToast('Select a month first.', true); return; }
+    const index = hvacHistoryVisibility.archivedMonths.indexOf(month);
+    if (index >= 0) hvacHistoryVisibility.archivedMonths.splice(index, 1);
+    else hvacHistoryVisibility.archivedMonths.push(month);
+    try {
+      await saveHvacHistoryVisibility();
+      const view = document.getElementById('adminRecentArchiveView');
+      view.value = hvacHistoryVisibility.archivedMonths.includes(month) ? 'archived' : 'active';
+      refreshAdminRecentMonthOptions();
+      refreshAdminRecentArchiveButton();
+      if (window._renderAdminCompleted) window._renderAdminCompleted();
+      showToast(index >= 0 ? 'Month restored to Recently Completed.' : 'Month archived. Original records remain in Temperature History.');
+    } catch (error) {
+      showToast('Unable to save month archive setting.', true);
+      console.error(error);
+    }
+  });
+  document.getElementById('saveHvacVisibilityPeriodBtn').addEventListener('click', async () => {
+    const suiteValue = document.getElementById('hvacVisibilitySuite').value;
+    const from = document.getElementById('hvacVisibilityFrom').value;
+    const to = document.getElementById('hvacVisibilityTo').value;
+    if (!from || !to || from > to) { showToast('Enter a valid date range.', true); return; }
+    let level = null, tenancy = null;
+    if (suiteValue !== '*') [level, tenancy] = suiteValue.split('|');
+    const duplicate = hvacHistoryVisibility.hiddenPeriods.some(rule =>
+      rule.level === level && rule.tenancy === tenancy && rule.from === from && rule.to === to
+    );
+    if (duplicate) { showToast('This hidden period already exists.', true); return; }
+    hvacHistoryVisibility.hiddenPeriods.push({
+      id: 'hp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8),
+      level, tenancy, from, to
+    });
+    try {
+      await saveHvacHistoryVisibility();
+      renderHvacVisibilityLists();
+      if (window._renderAdminCompleted) window._renderAdminCompleted();
+      showToast('Resident visibility updated. Original records are retained.');
+    } catch (error) {
+      showToast('Unable to save resident visibility settings.', true);
+      console.error(error);
+    }
+  });
+}
+
+window.toggleResidentRequestVisibility = async (id) => {
+  const key = String(id);
+  const index = hvacHistoryVisibility.hiddenRequestIds.indexOf(key);
+  if (index >= 0) hvacHistoryVisibility.hiddenRequestIds.splice(index, 1);
+  else hvacHistoryVisibility.hiddenRequestIds.push(key);
+  try {
+    await saveHvacHistoryVisibility();
+    if (window._renderAdminCompleted) window._renderAdminCompleted();
+    renderHvacVisibilityLists();
+    showToast(index >= 0 ? 'Request restored to resident My Requests.' : 'Request hidden from resident My Requests.');
+  } catch (error) {
+    showToast('Unable to save resident visibility setting.', true);
+    console.error(error);
+  }
+};
+
+window.restoreHvacHiddenPeriod = async (id) => {
+  hvacHistoryVisibility.hiddenPeriods = hvacHistoryVisibility.hiddenPeriods.filter(rule => String(rule.id) !== String(id));
+  try {
+    await saveHvacHistoryVisibility();
+    renderHvacVisibilityLists();
+    showToast('Hidden period restored.');
+  } catch (error) {
+    showToast('Unable to restore hidden period.', true);
+    console.error(error);
+  }
+};
+
+window.restoreHvacHiddenRequest = async (id) => {
+  hvacHistoryVisibility.hiddenRequestIds = hvacHistoryVisibility.hiddenRequestIds.filter(value => String(value) !== String(id));
+  try {
+    await saveHvacHistoryVisibility();
+    renderHvacVisibilityLists();
+    if (window._renderAdminCompleted) window._renderAdminCompleted();
+    showToast('Request restored to resident My Requests.');
+  } catch (error) {
+    showToast('Unable to restore hidden request.', true);
+    console.error(error);
+  }
+};
 
 function dynamicFmt(v) { return Number(v).toFixed(1); }
 
@@ -3105,7 +3475,16 @@ function renderMyRequests() {
   checkForCompletionCelebration(allMyRequests);
 
   const active = allMyRequests.filter(r => ['pending', 'approved', 'processing'].includes(r.status));
-  const visible = allMyRequests.filter(r => ['completed', 'rejected', 'failed'].includes(r.status));
+  const historical = allMyRequests.filter(r => ['completed', 'rejected', 'failed'].includes(r.status));
+  const visible = historical.filter(r => !isResidentHistoryHidden(r));
+  myHistoryHiddenCount = historical.length - visible.length;
+  const visibilityNotice = document.getElementById('myHistoryVisibilityNotice');
+  if (visibilityNotice) {
+    visibilityNotice.style.display = myHistoryHiddenCount ? 'block' : 'none';
+    visibilityNotice.textContent = myHistoryHiddenCount
+      ? myHistoryHiddenCount + ' historical request' + (myHistoryHiddenCount === 1 ? ' is' : 's are') + ' hidden by Building Management. Original records remain available to the Admin.'
+      : '';
+  }
 
   activeSection.innerHTML = active.length ? `
     <div class="active-request-label">ACTIVE REQUEST${active.length > 1 ? 'S' : ''}</div>
@@ -3177,6 +3556,7 @@ async function loadMyRequests() {
     query = query.eq('user_id', user.id);
   }
   const { data } = await query;
+  await loadHvacHistoryVisibility();
   allMyRequests = data || [];
   renderMyRequests();
 }
@@ -3187,6 +3567,7 @@ async function loadMyRequests() {
 // Observer = read-only Floor/Tenancy status lookup only (no requests, no right panel)
 // Owner/Tenant = My Requests + normal request controls
 if (role === 'admin') {
+  setupAdminHvacHistoryControls();
   document.getElementById('adminPanel').style.display = 'block';
   document.getElementById('tempLimitsBar').style.display = 'block';
   // Admin has no owned unit, so the tenant-only "Your Locations" auto-detect
@@ -3385,6 +3766,7 @@ function renderUnitSelection() {
 }
 async function loadAdminData() {
   try {
+    await loadHvacHistoryVisibility();
     const { data: settings } = await supabase.from('settings').select('*').in('key', ['temp_min', 'temp_max']);
     settings?.forEach(s => {
       if (s.key === 'temp_min') document.getElementById('tempMin').value = s.value;
@@ -3441,51 +3823,82 @@ async function loadAdminData() {
 
   (progress || []).filter(r => r.status === 'processing').forEach(ensureAdjustingSetpoint);
 
-  const { data: completed } = await supabase.from('hvac_requests').select('*').in('status', ['completed', 'failed', 'rejected']).order('created_at', {ascending: false}).limit(50);
+  const { data: completed } = await supabase.from('hvac_requests')
+    .select('*')
+    .in('status', ['completed', 'failed', 'rejected'])
+    .order('created_at', {ascending: false})
+    .limit(250);
   const cList = document.getElementById('completedList');
   window._adminCompleted = completed || [];
+  refreshAdminRecentMonthOptions();
+
   function renderAdminCompleted() {
     const t = document.getElementById('adminFilterTenancy').value;
     const l = document.getElementById('adminFilterLevel').value;
-    const filtered = window._adminCompleted.filter(r => (!t || r.tenancy === t) && (!l || r.level === l));
-    if (!filtered.length) { cList.innerHTML = '<div class="empty-state">No completed requests yet</div>'; return; }
+    const month = document.getElementById('adminRecentMonthFilter').value;
+    const archiveView = document.getElementById('adminRecentArchiveView').value;
+    const filtered = window._adminCompleted.filter(r => {
+      const key = hvacRequestMonthKey(r);
+      const isArchived = hvacHistoryVisibility.archivedMonths.includes(key);
+      return (!t || r.tenancy === t) &&
+        (!l || r.level === l) &&
+        (!month || key === month) &&
+        (archiveView === 'all' || (archiveView === 'archived' ? isArchived : !isArchived));
+    });
+    if (!filtered.length) {
+      cList.innerHTML = '<div class="empty-state">No requests in this view. Check the month/archive filter.</div>';
+      return;
+    }
     cList.innerHTML = filtered.map(r => {
       const isOpen = expandedRequestIds.has(String(r.id));
       const icon = r.type === 'hot'
-        ? '<span class="summary-request-image summary-request-down"><img src="/img/Temperature_Down_180x121.png" alt="Temperature will be lowered by 0.5°C"></span>'
-        : '<span class="summary-request-image summary-request-up"><img src="/img/Temperature_Up_180x121.png" alt="Temperature will be raised by 0.5°C"></span>';
+        ? '<span class="summary-request-image summary-request-down"><img src="/img/Temperature_Down_180x121.png" alt="Cooling request"></span>'
+        : '<span class="summary-request-image summary-request-up"><img src="/img/Temperature_Up_180x121.png" alt="Heating request"></span>';
       const date = new Date(r.created_at);
-      const dateText = date.toLocaleDateString('en-AU', {day:'2-digit', month:'short', year:'numeric'});
-      const timeText = date.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit'});
+      const dateText = date.toLocaleDateString('en-AU', {day:'2-digit', month:'short', year:'numeric', timeZone:'Australia/Sydney'});
+      const timeText = date.toLocaleTimeString('en-AU', {hour:'numeric', minute:'2-digit', timeZone:'Australia/Sydney'});
       const tempText = r.status === 'completed' && r.temp_before != null ? `${r.temp_before}°C → ${r.temp_after}°C` : '—';
+      const residentHidden = hvacHistoryVisibility.hiddenRequestIds.includes(String(r.id)) ||
+        isResidentHistoryHidden(r);
       return `
       <div class="my-req-row${isOpen ? ' my-req-open' : ''}">
-        <div class="my-req-summary" data-id="${r.id}" style="cursor:pointer">
-          <div class="hvac-summary-date">${dateText}<br><span>${timeText}</span></div>
-          <div class="hvac-summary-unit">${(r.level || '').replace('Level ','')}${(r.tenancy || '').replace('Tenancy ','')}<small>${r.level || ''}</small></div>
-          <div class="hvac-summary-request">${icon}</div>
-          <div class="hvac-summary-temp">${tempText}</div>
-          <div class="hvac-summary-status" style="display:flex;align-items:center;gap:10px;justify-content:space-between;justify-self:stretch">
-            <span class="badge ${r.status === 'completed' ? 'badge-green' : r.status === 'rejected' ? 'badge-red' : 'badge-gray'}" style="font-size:13px;font-weight:800;padding:7px 16px;border-radius:8px">${r.status}</span>
-            <button onclick="event.stopPropagation();deleteHvacRequest('${r.id}')" style="background:none;border:none;cursor:pointer;font-size:17px;padding:4px 6px;opacity:0.4;transition:opacity 0.15s" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.4'" title="Delete">🗑️</button>
-          </div>
+        <div class="hvac-admin-history-row my-req-summary" data-id="${r.id}" style="cursor:pointer">
+          <span class="hvac-summary-date">${dateText}<br><span>${timeText}</span></span>
+          <span class="hvac-summary-unit">${(r.level || '').replace('Level ','')}${(r.tenancy || '').replace('Tenancy ','')}<small>${r.level || ''}</small></span>
+          <span class="hvac-summary-request">${icon}</span>
+          <span class="hvac-summary-temp">${tempText}</span>
+          <span><span class="badge ${r.status === 'completed' ? 'badge-green' : r.status === 'rejected' ? 'badge-red' : 'badge-gray'}" style="font-size:12px;font-weight:800;padding:6px 10px;border-radius:8px">${r.status}</span></span>
+          <span class="hvac-admin-history-action">
+            <button class="hvac-admin-visibility-btn${residentHidden ? ' is-hidden' : ''}" onclick="event.stopPropagation();toggleResidentRequestVisibility('${r.id}')">
+              ${residentHidden ? 'Restore' : 'Hide from Resident'}
+            </button>
+          </span>
         </div>
         ${isOpen ? `
         <div class="my-req-detail">
-
           <div class="hvac-detail-grid">
             ${reqDetailsCardHtml(r, true)}
             ${renderAdjustmentRecordHtml(r)}
           </div>
         </div>` : ''}
-      </div>
-    `;
+      </div>`;
     }).join('');
     attachReqRowListeners(cList, renderAdminCompleted);
   }
+
+  window._renderAdminCompleted = renderAdminCompleted;
   renderAdminCompleted();
   document.getElementById('adminFilterTenancy').onchange = renderAdminCompleted;
   document.getElementById('adminFilterLevel').onchange = renderAdminCompleted;
+  document.getElementById('adminRecentMonthFilter').onchange = () => {
+    const selectedMonth = document.getElementById('adminRecentMonthFilter').value;
+    const isArchived = hvacHistoryVisibility.archivedMonths.includes(selectedMonth);
+    if (selectedMonth) document.getElementById('adminRecentArchiveView').value = isArchived ? 'archived' : 'active';
+    refreshAdminRecentArchiveButton();
+    renderAdminCompleted();
+  };
+  document.getElementById('adminRecentArchiveView').onchange = renderAdminCompleted;
+  refreshAdminRecentArchiveButton();
 }
 
 async function loadObserverData() {
@@ -3691,13 +4104,7 @@ window.rejectReq = async (id) => {
   await loadAdminData();
 };
 
-window.deleteHvacRequest = async (id) => {
-  if (!confirm('Delete this request? This cannot be undone.')) return;
-  const { error } = await supabase.from('hvac_requests').delete().eq('id', id);
-  if (error) { showToast('Failed to delete', true); return; }
-  showToast('Request deleted ✓');
-  await loadAdminData();
-};
+
 </script>
 <!-- Cooldown Modal -->
 <div class="cooldown-overlay" id="cooldownModal">
