@@ -10,8 +10,8 @@
   if(!slider||!dot||!bubble||!status||!request)return;
 
   const CURRENT=20.0;
-  const MIN=18.0;
-  const MAX=22.0;
+  const MIN=17.0;
+  const MAX=23.0;
 
   function update(){
     const value=Number(slider.value);
