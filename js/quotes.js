@@ -1401,9 +1401,9 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       // Move only the actual voting controls. Keep result status, tallies and vote roster in the left panel.
       const qcVoteActions = document.createElement('div');
       qcVoteActions.className = 'qc-vote-actions';
-      const voteControls = votingSection.querySelector('.vote-controls-wrap');
+      const voteButtons = votingSection.querySelectorAll('.vote-controls-wrap button');
       const resultActions = votingSection.querySelector('.result-panel .result-actions');
-      if (voteControls) qcVoteActions.appendChild(voteControls);
+      voteButtons.forEach(button => qcVoteActions.appendChild(button));
       if (resultActions && resultActions.childElementCount) qcVoteActions.appendChild(resultActions);
       if (qcVoteActions.childElementCount) qcMain.appendChild(qcVoteActions);
 
