@@ -1041,7 +1041,15 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     voteTitle.innerHTML = 'Voting Status' + voteTallyHTML;
     const voteStatusHeading = document.createElement('div');
     voteStatusHeading.className = 'voting-status-heading';
-    voteStatusHeading.textContent = 'VOTING STATUS';
+    voteStatusHeading.innerHTML =
+      '<span class="voting-status-icon" aria-hidden="true">' +
+        '<svg viewBox="0 0 48 48" focusable="false">' +
+          '<path d="M15 10H11.5A3.5 3.5 0 0 0 8 13.5v28A3.5 3.5 0 0 0 11.5 45h25a3.5 3.5 0 0 0 3.5-3.5v-28A3.5 3.5 0 0 0 36.5 10H33"/>' +
+          '<path d="M18 7h12a3 3 0 0 1 3 3v6H15v-6a3 3 0 0 1 3-3Z"/>' +
+          '<path d="M18 23h13M18 30h13M18 37h9"/>' +
+        '</svg>' +
+      '</span>' +
+      '<span class="voting-status-label">VOTING STATUS</span>';
     voteStatusFrag.appendChild(voteStatusHeading);
     voteStatusFrag.appendChild(voteTitle);
 
