@@ -1316,7 +1316,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     if (resultApproved) {
       resultClass = 'result-approved';
       const displayVendor = winnerQuote ? escHtml(winnerQuote.vendor) : (selectedQuote ? escHtml(selectedQuote.vendor) : '—');
-      resultHTML  = '' + displayVendor + ' selected by majority';
+      resultHTML  = '✓ ' + displayVendor + ' selected by majority';
     } else if (resultDeclined) {
       resultClass = 'result-declined';
       resultHTML  = 'RESULT: Declined';
