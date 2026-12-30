@@ -491,6 +491,12 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     });
     const resultDetermined = resultApproved || resultDeclined || (resultHold && !isTieHold);
     const isLocked         = resultDetermined;
+    const finalizedStatus  = group.find(q => ['approved','declined','onhold','force_approved'].includes(q.status))?.status || '';
+    const isFinalized      = !!finalizedStatus;
+    const isVotingClosed   = isLocked || isFinalized;
+    const isApprovedOutcome = resultApproved || finalizedStatus === 'approved' || finalizedStatus === 'force_approved';
+    const finalizedApprovalQuoteId = group.find(q => ['approved','force_approved'].includes(q.status))?.id || null;
+    const committeeWorkflow = role === 'committee' && useProjectAccordion;
 
     // Winning vendor (for approved result)
     const winnerQuoteId = resultApproved && !isSingle
@@ -613,7 +619,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const hasSelection = !!selectedQuoteId;
 
       const vendorItem = document.createElement('div');
-      const isWinner = resultApproved && (isSingle || quoteId === winnerQuoteId);
+      const displayWinnerId = winnerQuoteId || finalizedApprovalQuoteId || selectedQuoteId;
+      const isWinner = isApprovedOutcome && (isSingle || quoteId === displayWinnerId);
       vendorItem.className = `vendor-item${isSelected ? ' is-selected' : ''}${isWinner ? ' is-winner' : ''}`;
       vendorItem.id = `vendor-${quoteId}`;
       const vColor = vendorColorMap[quoteId];
@@ -649,7 +656,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const statusDiv = document.createElement('div');
       statusDiv.className = 'vendor-status';
 
-      if (isVoting && isMultiVendorVoting) {
+      if (isVoting && isMultiVendorVoting && !(role === 'committee' && (userAlreadyVoted || isVotingClosed))) {
         // Multi-vendor selection is shown beside View Details below.
       } else if (isVoting) {
         if (isSingle) {
@@ -712,7 +719,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const vendorMetaRow = vendorContent.querySelector('.vendor-meta-row');
       vendorMetaRow.appendChild(viewBtn);
 
-      if (isVoting && isMultiVendorVoting) {
+      if (isVoting && isMultiVendorVoting && !(role === 'committee' && (userAlreadyVoted || isVotingClosed))) {
         const selectBtn = document.createElement('button');
         selectBtn.type = 'button';
         selectBtn.className = 'btn-select-vendor' + (isSelected ? ' is-selected' : '');
@@ -1032,6 +1039,10 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     voteTitle.className = 'section-title';
     const voteTallyHTML = isVoting ? `<span class="tally-inline"><span class="tally-pill" style="background:#dcfce7;color:#166534">${totalApprovals}</span><span class="tally-pill" style="background:#fee2e2;color:#991b1b">${declines}</span><span class="tally-pill" style="background:#fef3c7;color:#92400e">${holds}</span></span>` : '';
     voteTitle.innerHTML = 'Voting Status' + voteTallyHTML;
+    const voteStatusHeading = document.createElement('div');
+    voteStatusHeading.className = 'voting-status-heading';
+    voteStatusHeading.textContent = 'VOTING STATUS';
+    voteStatusFrag.appendChild(voteStatusHeading);
     voteStatusFrag.appendChild(voteTitle);
 
     // Vote tally bars (display only — uses the numbers already calculated above)
@@ -1066,14 +1077,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const voteStepLabel = role === 'committee' ? 'Your vote' : 'Voting result';
     voteStepTitle.innerHTML = '<span class="step-num">2</span>' + voteStepLabel +
       (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
-    if (isVoting && !isDraft) voteTop.appendChild(voteStepTitle); // Repositioned into the right column during layout assembly.
+    if ((isVoting || isVotingClosed) && !isDraft) voteTop.appendChild(voteStepTitle); // Repositioned into the right column during layout assembly.
 
     voteStatusFrag.appendChild(voteTop);
 
     const voteGrid = document.createElement('div');
     voteGrid.className = 'voting-grid';
 
-    const isFinalized = group.some(q => ['approved','declined','onhold','force_approved'].includes(q.status));
     const membersToShow = committeeMembers.length
       ? committeeMembers
       : [...new Map(projectVotes
@@ -1087,59 +1097,35 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
             }];
           })).values()];
 
-    // My vote status banner + inline action buttons (committee only)
-    if (role === 'committee' && isVoting && !isLocked) {
-      const myVoteRow = getUserVoteRow(projectKey);
-      const hasVoted = myVoteRow && myVoteRow.vote && myVoteRow.vote !== '';
-
-      const bannerWrap = document.createElement('div');
-      bannerWrap.className = 'vote-controls-wrap';
-      bannerWrap.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap';
-
-      const myVoteBanner = document.createElement('div');
-      if (hasVoted) {
-        const myVoteLabel = myVoteRow.vote === 'approve' ? 'Approve' : myVoteRow.vote === 'hold' ? 'Hold' : 'Decline';
-        const mySelQ = myVoteRow.selected_quote_id
-          ? group.find(q => q.id === myVoteRow.selected_quote_id)
-          : (isSingle && myVoteRow.vote === 'approve' ? group[0] : null);
-        const myVendorText = mySelQ ? ' → ' + escHtml(mySelQ.vendor) : '';
-        myVoteBanner.style.cssText = 'padding:6px 12px;background:#dcfce7;border:1.5px solid #16a34a;border-radius:8px;font-size:13px;font-weight:800;color:#14532d;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.02em;width:auto';
-        myVoteBanner.innerHTML = 'YOU VOTED: ' + myVoteLabel + myVendorText;
-      } else {
-        myVoteBanner.className = 'vote-status-banner vote-status-banner-unvoted';
-        myVoteBanner.style.cssText = 'padding:14px 16px;background:#fee2e2;border:2px solid #dc2626;border-radius:10px;font-size:17px;font-weight:900;color:#7f1d1d;display:flex;align-items:center;justify-content:center;gap:9px;letter-spacing:0.05em;width:100%;min-height:54px;box-sizing:border-box;animation:pulseVote 1.8s ease-in-out infinite';
-        myVoteBanner.innerHTML = 'YOU HAVE NOT VOTED YET';
-      }
-      bannerWrap.appendChild(myVoteBanner);
-
-      // Inline action buttons next to the banner
+    // Committee action controls are rendered in the right column during layout assembly.
+    let committeeActionWrap = null;
+    if (committeeWorkflow && isVoting && !isVotingClosed) {
+      const hasVoted = userAlreadyVoted;
       const inlineActions = document.createElement('div');
-      inlineActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
-
-      const canVoteNow = (selectedQuote || isSingle);
+      inlineActions.className = 'qc-committee-vote-row' + (hasVoted ? ' is-single' : '');
 
       if (hasVoted) {
-        // Change Vote button
+        // Reuse the existing Change Vote action and its existing database update behaviour.
         const changeBtn = document.createElement('button');
-        changeBtn.className = 'btn-action';
-        changeBtn.style.cssText = 'padding:7px 14px;font-size:12px;background:#475569;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;letter-spacing:0.02em';
-        changeBtn.textContent = 'Change Vote';
+        changeBtn.className = 'btn-action qc-change-vote-btn';
+        changeBtn.type = 'button';
+        changeBtn.textContent = 'CHANGE VOTE';
         changeBtn.onclick = async () => {
           changeBtn.disabled = true;
           await doUpsert(projectKey, { vote: null, selected_quote_id: null }, changeBtn, 'Change Vote');
           changeBtn.disabled = false;
         };
         inlineActions.appendChild(changeBtn);
-      } else if (canVoteNow) {
+      } else if (selectedQuote || isSingle) {
         ['approve','hold','decline'].forEach(type => {
           const btn = document.createElement('button');
-          btn.className = `btn-action btn-${type}`;
-          btn.style.cssText = 'padding:7px 16px;font-size:12px;border:none;border-radius:8px;color:#fff;font-weight:700;cursor:pointer;letter-spacing:0.02em';
+          btn.className = 'btn-action btn-' + type;
+          btn.type = 'button';
           btn.textContent = type.charAt(0).toUpperCase() + type.slice(1);
           btn.onclick = async () => {
             inlineActions.querySelectorAll('button').forEach(b => { b.disabled = true; });
             const payload = { vote: type };
-            if (!isSingle && type === 'approve' && !myVoteRow?.selected_quote_id && selectedQuote) {
+            if (!isSingle && type === 'approve' && !userVoteRow?.selected_quote_id && selectedQuote) {
               payload.selected_quote_id = selectedQuote.id;
             }
             await doUpsert(projectKey, payload, btn, btn.textContent);
@@ -1149,16 +1135,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         });
       }
 
-      if (!hasVoted && !isSingle && !selectedQuote) {
-        const selectionHint = document.createElement('div');
-        selectionHint.className = 'vendor-selection-hint';
-        selectionHint.style.cssText = 'padding:8px 14px;background:#fff7ed;border:1.5px solid #fb923c;border-radius:8px;font-size:14px;font-weight:700;color:#7c2d12;display:inline-flex;align-items:center;gap:8px;letter-spacing:0.01em';
-        selectionHint.innerHTML = '👉 <span>Select a vendor on the right to enable your vote.</span>';
-        inlineActions.appendChild(selectionHint);
-      }
-
-      bannerWrap.appendChild(inlineActions);
-      voteTop.appendChild(bannerWrap);
+      if (inlineActions.children.length) committeeActionWrap = inlineActions;
     }
 
     if (membersToShow.length > 0) {
@@ -1392,45 +1369,81 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     }
 
     if (resultActions.childElementCount) resultRow.appendChild(resultActions);
-    if (isVoting && !isDraft) voteTop.appendChild(resultRow);
+    if (isVoting && !isDraft && !committeeWorkflow) voteTop.appendChild(resultRow);
 
-    // Layout (display only): keep voting results on the left; place only voting action buttons above vendor cards.
+    // Current Voting layout: fixed left status panel; committee workflow and controls on the right.
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
 
-      // Put the unvoted warning at the very top of the right column, above Step 1.
-      const unvotedBanner = votingSection.querySelector('.vote-status-banner-unvoted');
-      if (unvotedBanner) {
-        const bannerWrap = unvotedBanner.closest('.vote-controls-wrap');
-        qcMain.appendChild(unvotedBanner);
-        const inlineActions = bannerWrap?.querySelector(':scope > div');
-        if (inlineActions && !inlineActions.children.length) inlineActions.remove();
-        if (bannerWrap && !bannerWrap.children.length) bannerWrap.remove();
+      if (committeeWorkflow && !isDraft) {
+        const statusBanner = document.createElement('div');
+        statusBanner.className = 'vote-status-banner ' +
+          (isVotingClosed ? 'vote-status-banner-closed' : userAlreadyVoted ? 'vote-status-banner-voted' : 'vote-status-banner-unvoted');
+
+        if (isVotingClosed) {
+          statusBanner.innerHTML =
+            '<span class="vote-status-icon" aria-hidden="true">✓</span>' +
+            '<span class="vote-status-copy"><strong>VOTING CLOSED</strong><small>The voting process has been completed.</small></span>';
+        } else if (userAlreadyVoted) {
+          statusBanner.innerHTML =
+            '<span class="vote-status-icon" aria-hidden="true">✓</span>' +
+            '<span class="vote-status-copy"><strong>YOUR VOTE HAS BEEN RECORDED</strong><small>Thank you for your participation.</small></span>';
+        } else {
+          statusBanner.innerHTML =
+            '<span class="vote-status-icon" aria-hidden="true">!</span>' +
+            '<span class="vote-status-copy"><strong>YOU HAVE NOT VOTED YET</strong></span>';
+        }
+        qcMain.appendChild(statusBanner);
+      } else {
+        // Existing non-committee/admin warning behaviour.
+        const unvotedBanner = votingSection.querySelector('.vote-status-banner-unvoted');
+        if (unvotedBanner) {
+          const bannerWrap = unvotedBanner.closest('.vote-controls-wrap');
+          qcMain.appendChild(unvotedBanner);
+          const inlineActions = bannerWrap?.querySelector(':scope > div');
+          if (inlineActions && !inlineActions.children.length) inlineActions.remove();
+          if (bannerWrap && !bannerWrap.children.length) bannerWrap.remove();
+        }
       }
 
-      const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
-      if (voteStepTitle && voteStepTitle.parentNode) qcMain.appendChild(voteStepTitle);
+      const s1 = card.querySelector(':scope > .step-title');
+      if (s1) qcMain.appendChild(s1);
 
-      // Keep status and vote history on the left; group all operational actions above vendors on the right.
+      if (voteStepTitle && voteStepTitle.parentNode) {
+        const step2Row = document.createElement('div');
+        step2Row.className = 'qc-step2-row';
+        step2Row.appendChild(voteStepTitle);
+
+        if (committeeWorkflow) {
+          const resultBadge = document.createElement('div');
+          const resultLabel = isVotingClosed
+            ? (isApprovedOutcome ? 'RESULT: APPROVED'
+              : resultDeclined || finalizedStatus === 'declined' ? 'RESULT: DECLINED'
+              : resultHold || finalizedStatus === 'onhold' ? 'RESULT: ON HOLD'
+              : 'RESULT: CLOSED')
+            : 'RESULT: PENDING';
+          resultBadge.className = 'qc-result-badge' + (isVotingClosed ? ' is-closed' : ' is-pending');
+          resultBadge.innerHTML = (isVotingClosed ? '<span aria-hidden="true">✓</span>' : '<span aria-hidden="true">◷</span>') +
+            '<strong>' + resultLabel + '</strong>';
+          step2Row.appendChild(resultBadge);
+        }
+        qcMain.appendChild(step2Row);
+      }
+
       const qcVoteActions = document.createElement('div');
       qcVoteActions.className = 'qc-vote-actions';
 
-      // Completed-result panel stays intact so its green result, Voting Closed label and email buttons remain together.
+      // Existing result notification controls remain available to administrators only.
       const resultPanel = votingSection.querySelector('.result-panel');
       if (resultPanel) qcVoteActions.appendChild(resultPanel);
 
-      // Keep the three committee voting choices together in one horizontal row.
-      const voteButtons = Array.from(votingSection.querySelectorAll('.vote-controls-wrap button'));
-      if (voteButtons.length) {
-        const committeeVoteRow = document.createElement('div');
-        committeeVoteRow.className = 'qc-committee-vote-row' + (voteButtons.length === 1 ? ' is-single' : '');
-        voteButtons.forEach(button => committeeVoteRow.appendChild(button));
-        qcVoteActions.appendChild(committeeVoteRow);
+      if (committeeWorkflow && committeeActionWrap && !isVotingClosed) {
+        qcVoteActions.appendChild(committeeActionWrap);
       }
 
-      // Admin controls and reminder actions also belong with the right-side action area.
-      const adminTitle = votingSection.querySelector(':scope > .section-title');
+      // Admin controls and reminder actions remain in their existing right-side group.
+      const adminTitle = committeeWorkflow ? null : votingSection.querySelector(':scope > .section-title');
       const adminRow = votingSection.querySelector(':scope > .btn-admin-row');
       const remindRow = votingSection.querySelector(':scope > .qc-admin-reminders');
       if (adminTitle || adminRow || remindRow) {
