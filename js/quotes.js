@@ -1408,9 +1408,14 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const resultPanel = votingSection.querySelector('.result-panel');
       if (resultPanel) qcVoteActions.appendChild(resultPanel);
 
-      // Committee voting buttons move right; the user's vote-status banner remains with the left-side status.
-      const voteButtons = votingSection.querySelectorAll('.vote-controls-wrap button');
-      voteButtons.forEach(button => qcVoteActions.appendChild(button));
+      // Keep the three committee voting choices together in one horizontal row.
+      const voteButtons = Array.from(votingSection.querySelectorAll('.vote-controls-wrap button'));
+      if (voteButtons.length) {
+        const committeeVoteRow = document.createElement('div');
+        committeeVoteRow.className = 'qc-committee-vote-row' + (voteButtons.length === 1 ? ' is-single' : '');
+        voteButtons.forEach(button => committeeVoteRow.appendChild(button));
+        qcVoteActions.appendChild(committeeVoteRow);
+      }
 
       // Admin controls and reminder actions also belong with the right-side action area.
       const adminTitle = votingSection.querySelector(':scope > .section-title');
