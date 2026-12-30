@@ -914,7 +914,19 @@ function renderLiftMatrix() {
       const isFirst = ri === 0;
       const rowSpan = isFirst ? rows.length : 0;
       const groupCellHtml = isFirst
-        ? `<td class="sr-mx-group ${unitCls}" rowspan="${rowSpan}">${unitLabel}</td>`
+        ? `<td class="sr-mx-group ${unitCls}" rowspan="${rowSpan}">
+            <div class="sr-lift-visual" role="img" aria-label="${unitLabel}">
+              <div class="sr-lift-indicator"><span>▲</span><b>${unit === 'lift_1' ? '1' : '2'}</b></div>
+              <div class="sr-lift-frame">
+                <div class="sr-lift-doors">
+                  <span class="sr-lift-door sr-lift-door-left"></span>
+                  <span class="sr-lift-door sr-lift-door-right"></span>
+                </div>
+                <div class="sr-lift-call-panel"><span>▲</span></div>
+              </div>
+              <div class="sr-lift-name">${unitLabel.toUpperCase()}</div>
+            </div>
+          </td>`
         : '';
       let cellsHtml = '';
       slots.forEach((s, si) => {
