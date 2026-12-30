@@ -1066,7 +1066,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const voteStepLabel = role === 'committee' ? 'Your vote' : 'Voting result';
     voteStepTitle.innerHTML = '<span class="step-num">2</span>' + voteStepLabel +
       (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
-    if (isVoting && !isDraft) voteTop.appendChild(voteStepTitle);
+    if (isVoting && !isDraft) voteTop.appendChild(voteStepTitle); // Repositioned into the right column during layout assembly.
 
     voteStatusFrag.appendChild(voteTop);
 
@@ -1398,6 +1398,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
+      if (voteStepTitle && voteStepTitle.parentNode) qcMain.appendChild(voteStepTitle);
 
       // Keep status and vote history on the left; group all operational actions above vendors on the right.
       const qcVoteActions = document.createElement('div');
