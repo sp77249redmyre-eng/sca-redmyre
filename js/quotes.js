@@ -1106,7 +1106,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         myVoteBanner.style.cssText = 'padding:6px 12px;background:#dcfce7;border:1.5px solid #16a34a;border-radius:8px;font-size:13px;font-weight:800;color:#14532d;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.02em;width:auto';
         myVoteBanner.innerHTML = 'YOU VOTED: ' + myVoteLabel + myVendorText;
       } else {
-        myVoteBanner.style.cssText = 'padding:6px 12px;background:#fee2e2;border:1.5px solid #dc2626;border-radius:8px;font-size:13px;font-weight:800;color:#7f1d1d;display:inline-flex;align-items:center;gap:6px;letter-spacing:0.02em;width:auto;animation:pulseVote 1.8s ease-in-out infinite';
+        myVoteBanner.className = 'vote-status-banner vote-status-banner-unvoted';
+        myVoteBanner.style.cssText = 'padding:14px 16px;background:#fee2e2;border:2px solid #dc2626;border-radius:10px;font-size:17px;font-weight:900;color:#7f1d1d;display:flex;align-items:center;justify-content:center;gap:9px;letter-spacing:0.05em;width:100%;min-height:54px;box-sizing:border-box;animation:pulseVote 1.8s ease-in-out infinite';
         myVoteBanner.innerHTML = 'YOU HAVE NOT VOTED YET';
       }
       bannerWrap.appendChild(myVoteBanner);
