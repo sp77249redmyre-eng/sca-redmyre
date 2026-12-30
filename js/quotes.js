@@ -1379,6 +1379,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
+      const resultSummaryRow = votingSection.querySelector(':scope > .result-row');
+      if (resultSummaryRow && !isDraft) qcMain.appendChild(resultSummaryRow);
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
       qcMain.appendChild(vendorList);
       const qcDisc = document.createElement('div'); qcDisc.className = 'qc-discuss';
