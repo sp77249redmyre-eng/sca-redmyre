@@ -1420,23 +1420,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const resultPanel = votingSection.querySelector('.result-panel');
       if (resultPanel) qcVoteActions.appendChild(resultPanel);
 
-      // Committee voting choices are shown only while the project is genuinely open for voting.
-      const voteControlsWrap = votingSection.querySelector('.vote-controls-wrap');
-      const votingClosed = !isVoting || isLocked || isFinalized;
-      if (votingClosed) {
-        // Never leave faded or disabled Approve / Hold / Decline controls on a closed project.
-        voteControlsWrap?.querySelectorAll('button').forEach(button => button.remove());
-        const inlineActions = voteControlsWrap?.querySelector(':scope > div');
-        if (inlineActions) inlineActions.remove();
-        if (voteControlsWrap && !voteControlsWrap.children.length) voteControlsWrap.remove();
-      } else if (role === 'committee' && voteControlsWrap) {
-        const voteButtons = Array.from(voteControlsWrap.querySelectorAll('button'));
-        if (voteButtons.length) {
-          const committeeVoteRow = document.createElement('div');
-          committeeVoteRow.className = 'qc-committee-vote-row' + (voteButtons.length === 1 ? ' is-single' : '');
-          voteButtons.forEach(button => committeeVoteRow.appendChild(button));
-          qcVoteActions.appendChild(committeeVoteRow);
-        }
+      // Keep the three committee voting choices together in one horizontal row.
+      const voteButtons = Array.from(votingSection.querySelectorAll('.vote-controls-wrap button'));
+      if (voteButtons.length) {
+        const committeeVoteRow = document.createElement('div');
+        committeeVoteRow.className = 'qc-committee-vote-row' + (voteButtons.length === 1 ? ' is-single' : '');
+        voteButtons.forEach(button => committeeVoteRow.appendChild(button));
+        qcVoteActions.appendChild(committeeVoteRow);
       }
 
       // Admin controls and reminder actions also belong with the right-side action area.
