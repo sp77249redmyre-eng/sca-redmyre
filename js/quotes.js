@@ -1392,11 +1392,21 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     if (resultActions.childElementCount) resultRow.appendChild(resultActions);
     if (isVoting && !isDraft) voteTop.appendChild(resultRow);
 
-    // Layout (display only): left = vote panel, right = vendor compare; discussion spans full width below both.
+    // Layout (display only): keep voting results on the left; place only voting action buttons above vendor cards.
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
+
+      // Move only the actual voting controls. Keep result status, tallies and vote roster in the left panel.
+      const qcVoteActions = document.createElement('div');
+      qcVoteActions.className = 'qc-vote-actions';
+      const voteControls = votingSection.querySelector('.vote-controls-wrap');
+      const resultActions = votingSection.querySelector('.result-panel .result-actions');
+      if (voteControls) qcVoteActions.appendChild(voteControls);
+      if (resultActions && resultActions.childElementCount) qcVoteActions.appendChild(resultActions);
+      if (qcVoteActions.childElementCount) qcMain.appendChild(qcVoteActions);
+
       qcMain.appendChild(vendorList);
       const qcDisc = document.createElement('div'); qcDisc.className = 'qc-discuss';
       [commTitle, thread, inputTitle].forEach(n => qcDisc.appendChild(n));
