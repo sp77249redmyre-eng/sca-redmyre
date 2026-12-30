@@ -918,6 +918,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
       if (pendingMs.length > 0) {
         const remindRow = document.createElement('div');
+        remindRow.className = 'qc-admin-reminders';
         remindRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center';
 
         const isSingleVendor = group.length === 1;
@@ -1398,13 +1399,31 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
 
-      // Move only the actual voting controls. Keep result status, tallies and vote roster in the left panel.
+      // Keep status and vote history on the left; group all operational actions above vendors on the right.
       const qcVoteActions = document.createElement('div');
       qcVoteActions.className = 'qc-vote-actions';
+
+      // Completed-result panel stays intact so its green result, Voting Closed label and email buttons remain together.
+      const resultPanel = votingSection.querySelector('.result-panel');
+      if (resultPanel) qcVoteActions.appendChild(resultPanel);
+
+      // Committee voting buttons move right; the user's vote-status banner remains with the left-side status.
       const voteButtons = votingSection.querySelectorAll('.vote-controls-wrap button');
-      const resultActions = votingSection.querySelector('.result-panel .result-actions');
       voteButtons.forEach(button => qcVoteActions.appendChild(button));
-      if (resultActions && resultActions.childElementCount) qcVoteActions.appendChild(resultActions);
+
+      // Admin controls and reminder actions also belong with the right-side action area.
+      const adminTitle = votingSection.querySelector(':scope > .section-title');
+      const adminRow = votingSection.querySelector(':scope > .btn-admin-row');
+      const remindRow = votingSection.querySelector(':scope > .qc-admin-reminders');
+      if (adminTitle || adminRow || remindRow) {
+        const adminGroup = document.createElement('div');
+        adminGroup.className = 'qc-admin-action-group';
+        if (adminTitle) adminGroup.appendChild(adminTitle);
+        if (adminRow) adminGroup.appendChild(adminRow);
+        if (remindRow) adminGroup.appendChild(remindRow);
+        qcVoteActions.appendChild(adminGroup);
+      }
+
       if (qcVoteActions.childElementCount) qcMain.appendChild(qcVoteActions);
 
       qcMain.appendChild(vendorList);
