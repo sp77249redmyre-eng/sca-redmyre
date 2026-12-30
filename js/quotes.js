@@ -859,10 +859,13 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       vendorList.appendChild(vendorItem);
     });
 
-    if (isVoting && group.length > 1) {
+    if (isVoting) {
       const step1 = document.createElement('div');
       step1.className = 'step-title';
-      step1.innerHTML = '<span class="step-num">1</span>' + (isMultiVendorVoting ? 'Quotes (' + group.length + ') · Choose a vendor' : 'Choose a vendor');
+      const step1Label = group.length > 1
+        ? 'Quotes (' + group.length + ') · Choose a vendor'
+        : 'Quote · Review quotation';
+      step1.innerHTML = '<span class="step-num">1</span>' + step1Label;
       card.appendChild(step1);
     }
     card.appendChild(vendorList);
@@ -1056,6 +1059,14 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       tallyRow('hold', 'Hold', holds, votingRules.holdsToAutoHold) +
       tallyRow('no', 'Decline', declines, votingRules.declinesToAutoDecline);
     voteTop.appendChild(tallyBox);
+
+    const voteStepTitle = document.createElement('div');
+    voteStepTitle.className = 'step-title step-vote vote-step-title';
+    const voteStepLabel = role === 'committee' ? 'Your vote' : 'Voting result';
+    voteStepTitle.innerHTML = '<span class="step-num">2</span>' + voteStepLabel +
+      (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
+    if (isVoting && !isDraft) voteTop.appendChild(voteStepTitle);
+
     voteStatusFrag.appendChild(voteTop);
 
     const voteGrid = document.createElement('div');
@@ -1081,6 +1092,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       const hasVoted = myVoteRow && myVoteRow.vote && myVoteRow.vote !== '';
 
       const bannerWrap = document.createElement('div');
+      bannerWrap.className = 'vote-controls-wrap';
       bannerWrap.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap';
 
       const myVoteBanner = document.createElement('div');
@@ -1144,10 +1156,6 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       }
 
       bannerWrap.appendChild(inlineActions);
-      const step2 = document.createElement('div');
-      step2.className = 'step-title step-vote';
-      step2.innerHTML = '<span class="step-num">2</span>Your vote' + (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
-      bannerWrap.insertBefore(step2, bannerWrap.firstChild);
       voteTop.appendChild(bannerWrap);
     }
 
@@ -1326,18 +1334,28 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     resultBox.className = 'result-box ' + resultClass;
     resultBox.innerHTML = resultHTML;
 
-    // Build a row that will hold result + confirm button, placed at the TOP of voting section
+    // Result panel – shown directly beneath Step 2 in the voting panel.
     const resultRow = document.createElement('div');
-    resultRow.className = 'result-row';
+    const resultPanelState = resultApproved ? 'approved'
+      : resultDeclined ? 'declined'
+      : resultHold ? 'hold'
+      : 'pending';
+    resultRow.className = 'result-row result-panel result-panel-' + resultPanelState;
 
-    resultRow.appendChild(resultBox);
+    const resultInfo = document.createElement('div');
+    resultInfo.className = 'result-panel-info';
+    resultInfo.appendChild(resultBox);
 
     if (resultDetermined) {
       const lockNotice = document.createElement('div');
-      lockNotice.style.cssText = 'font-size:15px;font-weight:800;color:#dc2626;display:flex;align-items:center;gap:6px';
-      lockNotice.innerHTML = 'Voting Closed';
-      resultRow.appendChild(lockNotice);
+      lockNotice.className = 'result-lock-notice';
+      lockNotice.textContent = 'VOTING CLOSED';
+      resultInfo.appendChild(lockNotice);
     }
+    resultRow.appendChild(resultInfo);
+
+    const resultActions = document.createElement('div');
+    resultActions.className = 'result-actions';
 
     // Confirm button – only when result determined
     if (role === 'admin' && isVoting && resultDetermined) {
@@ -1360,27 +1378,24 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       confirmBtn.className = 'confirm-btn';
       confirmBtn.innerHTML = 'Confirm &amp; Send Notification';
       confirmBtn.onclick = () => confirmSelection(confirmQuoteId, group, confirmBtn, calcResult);
-      resultRow.appendChild(confirmBtn);
+      resultActions.appendChild(confirmBtn);
 
       // NEW: Test Email button — sends preview to admin's own inbox only.
       // Does NOT touch quotes/votes tables (no status change, no vote deletion).
       const testBtn = document.createElement('button');
-      testBtn.className = 'confirm-btn';
-      testBtn.style.cssText = 'background:#f59e0b;margin-left:8px;';
+      testBtn.className = 'confirm-btn result-test-btn';
       testBtn.innerHTML = 'Send Test Email';
       testBtn.onclick = () => sendTestEmail(confirmQuoteId, group, calcResult, votedRows, totalApprovals, approvals, declines, holds, testBtn);
-      resultRow.appendChild(testBtn);
+      resultActions.appendChild(testBtn);
     }
 
-    // Insert the result row at the TOP of the voting section (before Voting Status)
-    votingSection.insertBefore(resultRow, votingSection.firstChild);
+    if (resultActions.childElementCount) resultRow.appendChild(resultActions);
+    if (isVoting && !isDraft) voteTop.appendChild(resultRow);
 
     // Layout (display only): left = vote panel, right = vendor compare; discussion spans full width below both.
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
-      const resultSummaryRow = votingSection.querySelector(':scope > .result-row');
-      if (resultSummaryRow && !isDraft) qcMain.appendChild(resultSummaryRow);
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
       qcMain.appendChild(vendorList);
       const qcDisc = document.createElement('div'); qcDisc.className = 'qc-discuss';
