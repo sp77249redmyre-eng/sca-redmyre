@@ -1398,6 +1398,17 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     {
       const qcBody = document.createElement('div'); qcBody.className = 'qc-body';
       const qcMain = document.createElement('div'); qcMain.className = 'qc-main';
+
+      // Put the unvoted warning at the very top of the right column, above Step 1.
+      const unvotedBanner = votingSection.querySelector('.vote-status-banner-unvoted');
+      if (unvotedBanner) {
+        const bannerWrap = unvotedBanner.closest('.vote-controls-wrap');
+        qcMain.appendChild(unvotedBanner);
+        const inlineActions = bannerWrap?.querySelector(':scope > div');
+        if (inlineActions && !inlineActions.children.length) inlineActions.remove();
+        if (bannerWrap && !bannerWrap.children.length) bannerWrap.remove();
+      }
+
       const s1 = card.querySelector(':scope > .step-title'); if (s1) qcMain.appendChild(s1);
       if (voteStepTitle && voteStepTitle.parentNode) qcMain.appendChild(voteStepTitle);
 
