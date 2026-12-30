@@ -866,7 +866,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       vendorList.appendChild(vendorItem);
     });
 
-    if (isVoting) {
+    if (isVoting && role !== 'admin') {
       const step1 = document.createElement('div');
       step1.className = 'step-title';
       const step1Label = group.length > 1
@@ -895,8 +895,8 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     // Admin force controls – always visible when voting
     if (role === 'admin' && isVoting) {
       const adminTitle = document.createElement('div');
-      adminTitle.className = 'section-title';
-      adminTitle.innerHTML = 'Admin Controls';
+      adminTitle.className = 'section-title qc-admin-title';
+      adminTitle.textContent = 'ADMIN CONTROLS';
       votingSection.appendChild(adminTitle);
 
       const adminRow = document.createElement('div');
@@ -1085,7 +1085,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const voteStepLabel = role === 'committee' ? 'Your vote' : 'Voting result';
     voteStepTitle.innerHTML = '<span class="step-num">2</span>' + voteStepLabel +
       (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
-    if ((isVoting || isVotingClosed) && !isDraft) voteTop.appendChild(voteStepTitle); // Repositioned into the right column during layout assembly.
+    if (role !== 'admin' && (isVoting || isVotingClosed) && !isDraft) voteTop.appendChild(voteStepTitle); // Committee-facing step guidance only.
 
     voteStatusFrag.appendChild(voteTop);
 
@@ -1403,8 +1403,22 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
             '<span class="vote-status-copy"><strong>YOU HAVE NOT VOTED YET</strong></span>';
         }
         qcMain.appendChild(statusBanner);
+      } else if (role === 'admin' && !isDraft && (isVoting || isVotingClosed)) {
+        const statusBanner = document.createElement('div');
+        statusBanner.className = 'vote-status-banner ' +
+          (isVotingClosed ? 'vote-status-banner-closed' : 'vote-status-banner-admin');
+        if (isVotingClosed) {
+          statusBanner.innerHTML =
+            '<span class="vote-status-icon" aria-hidden="true">✓</span>' +
+            '<span class="vote-status-copy"><strong>VOTING CLOSED</strong><small>The voting process has been completed.</small></span>';
+        } else {
+          statusBanner.innerHTML =
+            '<span class="vote-status-icon" aria-hidden="true">◷</span>' +
+            '<span class="vote-status-copy"><strong>VOTING IN PROGRESS</strong><small>Committee voting is currently open.</small></span>';
+        }
+        qcMain.appendChild(statusBanner);
       } else {
-        // Existing non-committee/admin warning behaviour.
+        // Existing non-committee / observer warning behaviour.
         const unvotedBanner = votingSection.querySelector('.vote-status-banner-unvoted');
         if (unvotedBanner) {
           const bannerWrap = unvotedBanner.closest('.vote-controls-wrap');
@@ -1451,7 +1465,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       }
 
       // Admin controls and reminder actions remain in their existing right-side group.
-      const adminTitle = committeeWorkflow ? null : votingSection.querySelector(':scope > .section-title');
+      const adminTitle = committeeWorkflow ? null : votingSection.querySelector(':scope > .qc-admin-title');
       const adminRow = votingSection.querySelector(':scope > .btn-admin-row');
       const remindRow = votingSection.querySelector(':scope > .qc-admin-reminders');
       if (adminTitle || adminRow || remindRow) {
