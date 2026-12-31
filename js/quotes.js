@@ -572,7 +572,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     // Admin Actions – relocated from the former Management Archive (Add Quote / Edit Project / Mark Expired)
     if (role === 'admin') {
       const adminActionsRow = document.createElement('div');
-      adminActionsRow.style.cssText = 'padding:10px 20px 0;display:flex;gap:8px;flex-wrap:wrap';
+      adminActionsRow.className = 'project-admin-actions-row';
 
       const addQuoteBtn = document.createElement('button');
       addQuoteBtn.className = 'btn-mgmt btn-mgmt-green';
