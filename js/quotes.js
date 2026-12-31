@@ -865,7 +865,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
       vendorList.appendChild(vendorItem);
     });
 
-    if (isVoting && role !== 'admin') {
+    if (isVoting && role === 'committee') {
       const step1 = document.createElement('div');
       step1.className = 'step-title';
       const step1Label = group.length > 1
@@ -1082,7 +1082,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     const voteStepLabel = role === 'committee' ? 'Your vote' : 'Voting result';
     voteStepTitle.innerHTML = '<span class="step-num">2</span>' + voteStepLabel +
       (selectedQuote ? ' on ' + escHtml(selectedQuote.vendor) : '');
-    if (role !== 'admin' && (isVoting || isVotingClosed) && !isDraft) voteTop.appendChild(voteStepTitle); // Committee-facing step guidance only.
+    if (role === 'committee' && (isVoting || isVotingClosed) && !isDraft) voteTop.appendChild(voteStepTitle); // Committee-only voting guidance.
 
     voteStatusFrag.appendChild(voteTop);
 
