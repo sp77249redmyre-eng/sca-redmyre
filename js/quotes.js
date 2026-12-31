@@ -976,8 +976,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
         remindRow.appendChild(remindAllBtn);
 
         const testBtn = document.createElement('button');
-        testBtn.className = 'btn-mgmt';
-        testBtn.style.cssText = 'background:#fff7ed;color:#9a3412;border-color:#fdba74;font-size:12px;';
+        testBtn.className = 'btn-mgmt btn-mgmt-test';
         testBtn.textContent = 'Test (Me)';
         testBtn.onclick = async () => {
           testBtn.disabled = true;
@@ -1002,8 +1001,7 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
 
         pendingMs.forEach(m => {
           const pb = document.createElement('button');
-          pb.className = 'btn-mgmt';
-          pb.style.cssText = 'background:#f0fdf4;color:#166534;border-color:#86efac;font-size:12px;';
+          pb.className = 'btn-mgmt btn-mgmt-committee';
           pb.textContent = m.name.split(' ')[0];
           pb.onclick = async () => {
             pb.disabled = true;
