@@ -569,26 +569,25 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     }
     card.appendChild(header);
 
-    // Admin Actions – relocated from the former Management Archive (Add Quote / Edit Project / Mark Expired)
+    // Admin Actions – placed at the top of the left Voting Status panel.
+    let projectAdminActionsRow = null;
     if (role === 'admin') {
-      const adminActionsRow = document.createElement('div');
-      adminActionsRow.className = 'project-admin-actions-row';
+      projectAdminActionsRow = document.createElement('div');
+      projectAdminActionsRow.className = 'project-admin-actions-row';
 
       const addQuoteBtn = document.createElement('button');
       addQuoteBtn.className = 'btn-mgmt btn-mgmt-green';
       addQuoteBtn.textContent = '➕ Add Quote';
       addQuoteBtn.onclick = () => openAddQuoteToProject(projectKey, first.project || first.project_title || 'Project', cat, parsed.priority || 'Normal');
-      adminActionsRow.appendChild(addQuoteBtn);
+      projectAdminActionsRow.appendChild(addQuoteBtn);
 
       const expireBtn = document.createElement('button');
       expireBtn.className = 'btn-mgmt btn-mgmt-red';
       expireBtn.textContent = 'Mark as Expired';
       expireBtn.onclick = () => markExpired(group, expireBtn);
-      adminActionsRow.appendChild(expireBtn);
+      projectAdminActionsRow.appendChild(expireBtn);
 
-      card.appendChild(adminActionsRow);
-
-
+      // The row is inserted into the left Voting Status panel below.
     }
 
     // Vote summary bar (visible during voting)
@@ -1182,8 +1181,11 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     rosterTitle.textContent = 'Votes so far';
     voteStatusFrag.appendChild(rosterTitle);
     voteStatusFrag.appendChild(voteGrid);
-    // Insert the entire Voting Status block at the TOP of the voting section
-    votingSection.insertBefore(voteStatusFrag, votingSection.firstChild);
+    // Put the two admin actions above the Voting Status header inside the same left panel.
+    if (projectAdminActionsRow) votingSection.appendChild(projectAdminActionsRow);
+
+    // Insert the entire Voting Status block directly after the admin action row.
+    votingSection.insertBefore(voteStatusFrag, projectAdminActionsRow || votingSection.firstChild);
 
     // Discussion
     const commTitle = document.createElement('div');
