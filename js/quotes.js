@@ -1181,11 +1181,14 @@ function renderPendingQuotes(quotes, containerId = 'pendingList', emptyMessage =
     rosterTitle.textContent = 'Votes so far';
     voteStatusFrag.appendChild(rosterTitle);
     voteStatusFrag.appendChild(voteGrid);
-    // Put the two admin actions above the Voting Status header inside the same left panel.
-    if (projectAdminActionsRow) votingSection.appendChild(projectAdminActionsRow);
+    // Put the admin action row FIRST inside the left-panel status fragment.
+    // This guarantees it appears above the VOTING STATUS header and tally, never below the roster.
+    if (projectAdminActionsRow) {
+      voteStatusFrag.insertBefore(projectAdminActionsRow, voteStatusFrag.firstChild);
+    }
 
-    // Insert the entire Voting Status block directly after the admin action row.
-    votingSection.insertBefore(voteStatusFrag, projectAdminActionsRow || votingSection.firstChild);
+    // Insert the complete toolbar + Voting Status block at the top of the left panel.
+    votingSection.insertBefore(voteStatusFrag, votingSection.firstChild);
 
     // Discussion
     const commTitle = document.createElement('div');
